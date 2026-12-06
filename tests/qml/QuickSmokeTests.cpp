@@ -508,6 +508,8 @@ QtObject {
     property var pushKbm: ({built: true, on: false, available: false, captured: false, target: "", releaseName: "F12", waiting: "", waitingText: "", listenControl: -1, listenSlot: -1})
     // PushFPS Discord status (bridge/PushDiscord.cpp): the connection's state.
     property var pushDiscord: ({on: false, state: "off", showing: false, picture: false})
+    property bool launchAtLogin: false
+    function setLaunchAtLogin(v) { launchAtLogin = v }
     // PushFPS 4.7 Native mode (tst_push_native.qml): ui/PushNativeMode.h, every call kept in `calls`.
     property QtObject pushNative: QtObject {
         property bool installed: true

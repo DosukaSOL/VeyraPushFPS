@@ -13,10 +13,119 @@
 #include "veyra/source/CaptureAudioClock.h"
 #include "veyra/source/DeckLinkInputConnection.h"
 #include "veyra/ui/InterfaceRenderer.h"
+#include "../../src/ui/LoginStartup.h"
+#include <fstream>
 #include <iostream>
 #include <vector>
 #include <stdexcept>
 void require(bool value,const char* why){if(!value)throw std::runtime_error(why);}
+
+void loginStartupContracts(const std::filesystem::path& output) {
+    namespace fs = std::filesystem;
+    namespace startup = veyra::ui::login_startup;
+    using namespace veyra::portable;
+
+    const auto dir = fs::absolute(output).lexically_normal().make_preferred() /
+        (L"login-startup-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()));
+    const auto package = dir / L"Veyra 便携版";
+    const auto version = package / versionsFolder / L"2.2.1" / playerName;
+    const auto nextVersion = package / versionsFolder / L"2.2.2-012345abcdef" / playerName;
+    const auto launcher = package / launcherName;
+    const auto standalone = dir / L"Standalone" / playerName;
+    fs::create_directories(version.parent_path());
+    fs::create_directories(nextVersion.parent_path());
+    fs::create_directories(standalone.parent_path());
+    std::ofstream(package / packageMarker, std::ios::binary) << "VEYRA_PORTABLE_V1\nNVIDIA\n";
+    std::ofstream(launcher, std::ios::binary).put('v');
+    std::ofstream(standalone, std::ios::binary).put('v');
+
+    require(startup::executableForPlayer(version) == launcher && startup::executableForPlayer(nextVersion) == launcher,
+            "update or rollback keeps the same root launcher");
+    require(startup::executableForPlayer(standalone) == standalone, "standalone resolves its actual player");
+    const auto command = startup::commandFor(launcher);
+    const auto standaloneCommand = startup::commandFor(standalone);
+    require(command == L"\"" + launcher.wstring() + L"\"", "the command quotes the Unicode path and contains no arguments");
+    require(startup::commandFor(playerName).empty(), "do not register a path that depends on the login working directory");
+
+    struct PrivateHive {
+        HKEY handle = nullptr;
+        ~PrivateHive() { if (handle) RegCloseKey(handle); }
+    } hive;
+    require(RegLoadAppKeyW((dir / L"private.hiv").c_str(), &hive.handle, KEY_ALL_ACCESS, REG_PROCESS_APPKEY, 0) == ERROR_SUCCESS,
+            "open a process-private test hive on disk");
+    const auto key = hive.handle;
+    const auto entry = [&] { return startup::entryStatus(key, command); };
+    const auto toggle = [&](bool enabled) { return startup::setEnabled(key, launcher, enabled); };
+    require(entry() == ERROR_FILE_NOT_FOUND && toggle(false) == ERROR_SUCCESS && entry() == ERROR_FILE_NOT_FOUND,
+            "a fresh login setting is off and turning it off is a no-op");
+    require(toggle(true) == ERROR_SUCCESS && toggle(true) == ERROR_SUCCESS && entry() == ERROR_SUCCESS,
+            "enable registers the exact command and is idempotent");
+    require(startup::entryStatus(key, standaloneCommand) == ERROR_ALREADY_EXISTS &&
+            startup::setEnabled(key, standalone, true) == ERROR_ALREADY_EXISTS &&
+            startup::setEnabled(key, standalone, false) == ERROR_SUCCESS && entry() == ERROR_SUCCESS,
+            "another copy cannot replace or remove the owner");
+
+    constexpr DWORD extra = 42;
+    require(RegSetKeyValueW(key, startup::runKey, L"Other app", REG_DWORD, &extra, sizeof(extra)) == ERROR_SUCCESS,
+            "seed an unrelated startup entry in the private hive");
+    require(toggle(false) == ERROR_SUCCESS && toggle(false) == ERROR_SUCCESS && entry() == ERROR_FILE_NOT_FOUND,
+            "disable removes the owner's command and is idempotent");
+    DWORD unchanged = 0, bytes = sizeof(unchanged);
+    require(RegGetValueW(key, startup::runKey, L"Other app", RRF_RT_REG_DWORD, nullptr, &unchanged, &bytes) == ERROR_SUCCESS &&
+            unchanged == extra, "other startup entries are left alone");
+
+    require(RegSetKeyValueW(key, startup::runKey, startup::valueName, REG_EXPAND_SZ, command.c_str(),
+                            static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS,
+            "seed a value not created by Veyra");
+    require(entry() == ERROR_ALREADY_EXISTS && toggle(true) == ERROR_ALREADY_EXISTS &&
+            toggle(false) == ERROR_SUCCESS && entry() == ERROR_ALREADY_EXISTS,
+            "a value of a different type stays intact");
+    require(RegDeleteKeyValueW(key, startup::runKey, startup::valueName) == ERROR_SUCCESS, "reset the private fixture");
+    require(startup::setEnabled(key, package / L"missing.exe", true) == ERROR_FILE_NOT_FOUND && entry() == ERROR_FILE_NOT_FOUND,
+            "missing launcher cannot create an unusable entry");
+    const auto longPath = package / (std::wstring(245, L'a') + L".exe");
+    require(startup::setEnabled(key, longPath, true) == ERROR_FILENAME_EXCED_RANGE && entry() == ERROR_FILE_NOT_FOUND,
+            "commands beyond the Windows Run limit are reported and never saved");
+    std::cout << "PASS login startup: process-private hive, Unicode launcher, ownership, on/off, missing file and path limit\n";
+}
+
+void startupFullscreenContracts() {
+    using veyra::ui::StartupFullscreenRequest;
+    StartupFullscreenRequest resume;
+    require(!resume.take(1, false, true, 1), "startup fullscreen defaults off");
+    require(resume.arm() && resume.awaitingSession(), "an automatic request can wait for async open");
+    require(!resume.take(1, false, true, 1), "a frame before the resume opens cannot satisfy it");
+    resume.bind(2);
+    resume.bind(3);
+    require(resume.hasSession() && !resume.awaitingSession(), "the request binds exactly one session");
+    require(!resume.take(1, true, true, 1), "late shutdown of the previous session is ignored");
+    require(!resume.take(2, false, true, 0), "playing without an actual present waits");
+    require(!resume.take(2, false, true, 1), "a cached present from another session cannot trigger fullscreen");
+    require(!resume.take(2, false, false, 2), "a paused source remains in its current view");
+    require(resume.take(2, false, true, 2), "first real present of the resumed session enters fullscreen");
+    require(!resume.take(2, false, true, 2) && !resume.arm(), "startup fullscreen is a one-shot request");
+
+    StartupFullscreenRequest stopped;
+    require(stopped.arm(), "arm a delayed source");
+    stopped.cancel();
+    stopped.bind(4);
+    require(!stopped.awaitingSession() && !stopped.take(4, false, true, 4), "stop before async completion bars a stale open");
+
+    StartupFullscreenRequest manual;
+    manual.cancel();
+    require(!manual.arm(), "a manual source selected before the startup timer wins");
+
+    StartupFullscreenRequest replaced;
+    require(replaced.arm(), "arm a source before it is replaced");
+    replaced.bind(5);
+    require(!replaced.take(6, false, true, 6) && !replaced.take(5, false, true, 5), "a newer session invalidates the request");
+
+    StartupFullscreenRequest failed;
+    require(failed.arm(), "arm a source before it fails");
+    failed.bind(7);
+    require(!failed.take(7, true, true, 7) && !failed.take(7, false, true, 7), "terminal state wins even if a frame was submitted");
+}
+
 // Judge intentional rate changes against policy, never against measured output.
 void outputRateContracts(){
     using namespace veyra;
@@ -134,6 +243,7 @@ static void interfaceRendererContracts(){
 int wmain(int argc,wchar_t** argv){try{
     using namespace veyra;
     outputRateContracts();
+    if (argc > 1) loginStartupContracts(argv[1]);
     interfaceRendererContracts();
     {
         engine::EnhancementSettings fresh;

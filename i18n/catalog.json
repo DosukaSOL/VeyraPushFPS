@@ -9487,6 +9487,24 @@
    "ru": "VeyraPushFPS может измерять только собственное время обработки. Съемка в замедленном режиме с помощью телефона показывает всю дополнительную задержку от консоли до монитора"
   },
   {
+   "zh": "VeyraPushFPS 启动项已指向其他位置。请先移除原来的启动项。",
+   "src": "src/ui/bridge/Preferences.cpp",
+   "zh-TW": "VeyraPushFPS 啟動項目已指向其他位置。請先移除原來的啟動項目。",
+   "en": "The VeyraPushFPS startup entry already points to a different location. Remove the existing entry first.",
+   "ja": "VeyraPushFPS のスタートアップ項目は別の場所を指しています。既存の項目を先に削除してください。",
+   "ko": "VeyraPushFPS 시작 항목이 이미 다른 위치를 가리킵니다. 기존 항목을 먼저 제거하세요.",
+   "nl": "Het opstartitem van VeyraPushFPS wijst al naar een andere plek. Verwijder eerst het oude opstartitem.",
+   "de": "Der VeyraPushFPS-Autostart verweist bereits auf einen anderen Speicherort. Entfernen Sie zuerst den vorhandenen Eintrag.",
+   "es": "La entrada de inicio de VeyraPushFPS ya apunta a otra ubicación. Elimina primero la entrada existente.",
+   "fr": "L’entrée de démarrage de VeyraPushFPS pointe déjà vers un autre emplacement. Supprimez d’abord l’entrée existante.",
+   "it": "La voce di avvio di VeyraPushFPS punta già a un'altra posizione. Rimuovi prima la vecchia voce di avvio.",
+   "pt-BR": "A entrada de inicialização do VeyraPushFPS já aponta para outro local. Remova primeiro a entrada existente.",
+   "tr": "VeyraPushFPS başlangıç kaydı zaten başka bir konumu gösteriyor. Önce mevcut kaydı kaldırın.",
+   "ar": "يشير عنصر بدء التشغيل الخاص بـ VeyraPushFPS إلى مكان آخر. أزل عنصر بدء التشغيل القديم أولًا.",
+   "pl": "Wpis autostartu VeyraPushFPS wskazuje już inne miejsce. Najpierw usuń stary wpis autostartu.",
+   "ru": "Запись автозагрузки VeyraPushFPS уже указывает на другое расположение. Сначала удалите существующую запись."
+  },
+  {
    "zh": "VeyraPushFPS 基于 Veyra 打造。Veyra 开源免费，也需要你的支持",
    "src": "qml/SponsorPanel.qml",
    "zh-TW": "VeyraPushFPS 基於 Veyra 打造。Veyra 開源免費，也需要你的支持",
@@ -13445,6 +13463,24 @@
    "ar": "لِمَ ألتقطت 30 مباراة في الـ60؟ عند 60 كيلو فولت هناك فرصة للقبض على كل 16.7 ms، مقارنة مع 33.3 ms في 30 fps. ويمكن أن تصل الأطر الجديدة إلى PC عاجلا. التأخير الفعلي يعتمد على بطاقتك وسائقك",
    "pl": "Po co przechwytywać mecz 30 Fps po 60? Przy 60 fps istnieje możliwość schwytania co 16,7 ms, w porównaniu z 33,3 ms przy 30 fps. Nowe ramy mogą dotrzeć do PC wcześniej. Rzeczywiste opóźnienie zależy od karty i sterowniki.",
    "ru": "Зачем играть в 30 кадров в 60? При 60 fps есть возможность захвата примерно каждые 16,7 ms, по сравнению с 33,3 ms при 30 fps. Новые кадры могут достичь PC раньше. Фактическая задержка зависит от вашей карты и драйвера."
+  },
+  {
+   "zh": "为当前 Windows 账户添加启动项，是否运行也受 Windows 启动应用设置控制",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "為目前的 Windows 帳戶新增啟動項目，是否執行也受 Windows 啟動應用程式設定控制。",
+   "en": "Adds a startup entry for this Windows account. Windows Startup apps settings also control whether it runs.",
+   "ja": "現在の Windows アカウントにスタートアップ項目を追加します。起動するかどうかは Windows のスタートアップ アプリ設定にも従います。",
+   "ko": "현재 Windows 계정에 시작 항목을 추가합니다. 실행 여부는 Windows 시작 앱 설정에도 따릅니다.",
+   "nl": "Voegt een opstartitem toe voor dit Windows-account; of het start, hangt ook af van de opstart-apps in Windows.",
+   "de": "Fügt für dieses Windows-Konto einen Autostarteintrag hinzu. Ob Veyra startet, hängt auch von den Windows-Autostarteinstellungen ab.",
+   "es": "Añade una entrada de inicio para esta cuenta de Windows. La configuración de aplicaciones de inicio de Windows también controla si se abre.",
+   "fr": "Ajoute une entrée de démarrage pour ce compte Windows. Les paramètres des applications de démarrage de Windows s’appliquent également.",
+   "it": "Aggiunge una voce di avvio per questo account Windows; se viene avviato dipende anche dalle app di avvio di Windows.",
+   "pt-BR": "Adiciona uma entrada de inicialização para esta conta do Windows. As configurações de aplicativos de inicialização do Windows também controlam a execução.",
+   "tr": "Bu Windows hesabı için bir başlangıç kaydı ekler. Çalışıp çalışmayacağını Windows Başlangıç uygulamaları ayarları da belirler.",
+   "ar": "يضيف عنصر بدء تشغيل لحساب Windows هذا؛ وتشغيله يعتمد أيضًا على إعدادات تطبيقات بدء التشغيل في Windows.",
+   "pl": "Dodaje wpis autostartu dla tego konta Windows; czy się uruchomi, zależy też od ustawień aplikacji autostartu w Windows.",
+   "ru": "Добавляет запись автозагрузки для этой учётной записи Windows. Запуск также зависит от настроек автозагрузки Windows."
   },
   {
    "zh": "为我的电脑优化",
@@ -56417,6 +56453,24 @@
    "ru": "Он не мог начаться на этом PC; генерация кадров работает как обычно (в журнале говорится, почему)"
   },
   {
+   "zh": "没能更改 Windows 启动项（错误 %1）",
+   "src": "src/ui/bridge/Preferences.cpp",
+   "zh-TW": "沒能變更 Windows 啟動項目（錯誤 %1）",
+   "en": "Could not change the Windows startup entry (error %1)",
+   "ja": "Windows のスタートアップ項目を変更できませんでした（エラー %1）",
+   "ko": "Windows 시작 항목을 변경하지 못했습니다(오류 %1).",
+   "nl": "Kan het Windows-opstartitem niet wijzigen (fout %1)",
+   "de": "Der Windows-Autostart-Eintrag konnte nicht geändert werden (Fehler %1)",
+   "es": "No se pudo cambiar la entrada de inicio de Windows (error %1)",
+   "fr": "Impossible de modifier l’entrée de démarrage de Windows (erreur %1)",
+   "it": "Impossibile modificare la voce di avvio di Windows (errore %1)",
+   "pt-BR": "Não foi possível alterar a entrada de inicialização do Windows (erro %1)",
+   "tr": "Windows başlangıç kaydı değiştirilemedi (hata %1)",
+   "ar": "تعذّر تغيير عنصر بدء التشغيل في Windows (الخطأ %1)",
+   "pl": "Nie udało się zmienić wpisu autostartu Windows (błąd %1)",
+   "ru": "Не удалось изменить элемент автозагрузки Windows (ошибка %1)"
+  },
+  {
    "zh": "没能继续上次的 PC 串流，请在 PC 串流窗口里重新选择",
    "src": "src/ui/bridge/View.cpp",
    "zh-TW": "沒能繼續上次的 PC 串流，請在 PC 串流視窗裡重新選擇",
@@ -60717,6 +60771,24 @@
    "ar": "يجب أن يتكون رمز PIN من أرقام فقط.",
    "pl": "PIN logowania może zawierać tylko cyfry.",
    "ru": "PIN-код входа должен состоять из цифр."
+  },
+  {
+   "zh": "登录 Windows 时启动 VeyraPushFPS",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "登入 Windows 時啟動 VeyraPushFPS",
+   "en": "Start VeyraPushFPS when signing in to Windows",
+   "ja": "Windows へのサインイン時に VeyraPushFPS を起動",
+   "ko": "Windows 로그인 시 VeyraPushFPS 시작",
+   "nl": "VeyraPushFPS starten bij aanmelden bij Windows",
+   "de": "VeyraPushFPS bei der Windows-Anmeldung starten",
+   "es": "Abrir VeyraPushFPS al iniciar sesión en Windows",
+   "fr": "Lancer VeyraPushFPS à l’ouverture de session Windows",
+   "it": "Avvia VeyraPushFPS all'accesso a Windows",
+   "pt-BR": "Iniciar o VeyraPushFPS ao entrar no Windows",
+   "tr": "Windows'ta oturum açılınca VeyraPushFPS'yı başlat",
+   "ar": "تشغيل VeyraPushFPS عند تسجيل الدخول إلى Windows",
+   "pl": "Uruchamiaj VeyraPushFPS po zalogowaniu do Windows",
+   "ru": "Запускать VeyraPushFPS при входе в Windows"
   },
   {
    "zh": "登录信息加密保存在本机；退出会删除它",
