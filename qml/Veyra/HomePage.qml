@@ -470,13 +470,43 @@ VPage {
                         VRise { page: root; target: slot; d: 3 + slot.index }
                         Rectangle {
                             id: srcCard
+                            objectName: "home-source-" + modelData.act
                             width: parent.width
                             height: parent.height
                             radius: 12
                             color: cardHover.hovered ? Theme.card2 : Theme.card
                             border.width: 1
-                            // (The new design: the edge lights up in the accent under the pointer.)
-                            border.color: cardHover.hovered ? (Theme.modern ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.7) : Theme.stroke2) : Theme.stroke
+                            // (The new design: the edge lights up in the accent under the pointer.) A card
+                            // with keyboard focus shows the accent edge in both designs.
+                            border.color: activeFocus ? Theme.accent
+                                        : cardHover.hovered ? (Theme.modern ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.7) : Theme.stroke2) : Theme.stroke
+                            // From Veyra: the cards are reached with Tab and opened with Enter or Space, and
+                            // a screen reader reads them as buttons with their title and line.
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: sourceTitle.text
+                            Accessible.description: sourceSubtitle.text
+                            Accessible.onPressAction: activate()
+                            signal activated(string act)
+                            function activationKey(key) { return key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space }
+                            Keys.onShortcutOverride: event => { if (activationKey(event.key)) event.accepted = true }
+                            Keys.onPressed: event => {
+                                if (!activationKey(event.key)) return
+                                event.accepted = true
+                                if (!event.isAutoRepeat) activate()
+                            }
+                            function activate() {
+                                veyra.logUi("ui-source", "home card act=" + modelData.act)
+                                activated(modelData.act)
+                                switch (modelData.act) {
+                                case "file": veyra.openFileDialog(); break
+                                case "ps5": veyra.openPs5Dialog(); break
+                                case "moonlight": veyra.openMoonlightDialog(); break
+                                case "xbox": veyra.openXboxDialog(); break
+                                case "screen": veyra.openScreenCaptureDialog(); break
+                                case "frameinput": veyra.navigate("frameinput"); break
+                                }
+                            }
                             Behavior on border.color { ColorAnimation { duration: Theme.d(160) } }
                             y: cardHover.hovered ? -2 : 0
                             Behavior on y { NumberAnimation { duration: Theme.d(500); easing.bezierCurve: Theme.spring } }
@@ -497,6 +527,7 @@ VPage {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     Text {
+                                        id: sourceTitle
                                         Layout.fillWidth: true
                                         text: modelData.title
                                         color: Theme.t1
@@ -506,6 +537,7 @@ VPage {
                                         elide: Text.ElideRight
                                     }
                                     Text {
+                                        id: sourceSubtitle
                                         Layout.fillWidth: true
                                         text: srcGrid.cardSub(modelData.act)
                                         color: Theme.t3
@@ -518,17 +550,7 @@ VPage {
                             HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
                             TapHandler {
                                 id: cardTap
-                                onTapped: {
-                                    veyra.logUi("ui-source", "home card act=" + modelData.act)
-                                    switch (modelData.act) {
-                                    case "file": veyra.openFileDialog(); break
-                                    case "ps5": veyra.openPs5Dialog(); break
-                                    case "moonlight": veyra.openMoonlightDialog(); break
-                                    case "xbox": veyra.openXboxDialog(); break
-                                    case "screen": veyra.openScreenCaptureDialog(); break
-                                    case "frameinput": veyra.navigate("frameinput"); break
-                                    }
-                                }
+                                onTapped: srcCard.activate()
                             }
                         }
                     }

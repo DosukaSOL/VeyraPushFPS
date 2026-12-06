@@ -401,5 +401,25 @@ Item {
             mouseClick(control(look, "pushfps-appearance-more"))
             compare(moreSettings.count, 1)
         }
+        // From Veyra: the source cards are reached with Tab, opened with Enter or Space, and read by a screen
+        // reader as buttons with their title.
+        function test_source_cards_work_from_the_keyboard() {
+            home.visible = true
+            const card = control(home, "home-source-file")
+            tryVerify(function() { return drawn(card) }, 3000)
+            verify(card.activeFocusOnTab, "reached with Tab")
+            compare(card.Accessible.role, Accessible.Button)
+            verify(card.Accessible.name.length > 0, "named for a screen reader")
+            let opened = []
+            const take = function(act) { opened.push(act) }
+            card.activated.connect(take)
+            card.forceActiveFocus()
+            tryVerify(function() { return card.activeFocus }, 3000)
+            keyClick(Qt.Key_Return)
+            keyClick(Qt.Key_Space)
+            card.activated.disconnect(take)
+            compare(opened.join(), "file,file", "Enter and Space open it")
+            home.visible = false
+        }
     }
 }
