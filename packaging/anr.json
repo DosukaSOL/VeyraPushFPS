@@ -1,0 +1,11 @@
+{
+ "about": "ANR FG (Apex Neural Rendering) by Apex Compute, shipped in runtime\\experimental\\anr with Apex Compute's approval (the owner's word, December 2026; keep their written approval with the project's records). The build takes this release from apex-compute/ANR and checks the package and ANR's own runtime file against these SHA-256 values; only ANR's own folder is taken (not OptiScaler or the installers). No Apex Compute logo anywhere: they asked for text credit only.",
+ "repo": "apex-compute/ANR",
+ "tag": "FG-V.B20",
+ "version": "V.B20",
+ "asset": "anr-fg-V.B20-full.zip",
+ "sha256": "999e8b08ac177749880d75018bbe02f6d184730bbd3bb13b68633860bf491598",
+ "folder": "game/OptiScaler/custom/Apex Neural Rendering FG/dlssg/",
+ "runtime": "nvngx_dlssg.dll",
+ "runtime_sha256": "94dc4f10b20d8034d9c1342385a545c60a92de9b6ddea86fd0012c7883a6e0a4"
+}

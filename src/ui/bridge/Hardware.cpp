@@ -145,6 +145,13 @@ static QVariantMap scanEffectCapabilities() {
                                                   : QObject::tr("先在 设置 → 组件与许可 中安装 Apex 的 ANR"));
     add("dlss", H::Nvidia, exists(nr / "nvngx_dlssg.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
     add("vfg", H::Vfg, pipeline::VfgBackend::runtimeAvailable(nr.wstring()), QObject::tr("需要 NVIDIA RTX 30 / 40 / 50（30 系为实验兼容）"));
+    // VeyraPushFPS: NVIDIA's Video Effects runtime is installed by the user from NVIDIA's own download, so a card that
+    // could run it is told where (the same for VideoSuperRes, which uses the same files).
+    for (const QString id : {QStringLiteral("vfg"), QStringLiteral("sr16"), QStringLiteral("sr17"), QStringLiteral("sr18"),
+                             QStringLiteral("sr19"), QStringLiteral("sr21"), QStringLiteral("sr23")}) {
+        auto cap = out.value(id).toMap();
+        if (cap.value("missingFiles").toBool()) { cap["reason"] = QObject::tr("先在 设置 → 组件与许可 中安装 NVIDIA 的视频补帧文件"); out[id] = cap; }
+    }
     add("xess", H::CrossVendor, exists(data / "intel/experimental/libxess_fg.dll") && exists(data / "intel/experimental/libxell.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     add("fsr3", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_framegeneration_dx12.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     add("fsr4", H::Fsr4, fsrLoader && exists(fsr / "amd_fidelityfx_framegeneration_dx12.dll"), QObject::tr("需要 AMD RX 9000"));

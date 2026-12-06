@@ -57,6 +57,15 @@ inline constexpr const char* kAnrName = "Apex Neural Rendering (ANR)";
 inline constexpr const char* kAnrMaker = "Apex Compute";
 inline constexpr const char* kAnrUrl = "https://github.com/apex-compute/ANR";
 inline constexpr const char* kAnrReleasesUrl = "https://github.com/apex-compute/ANR/releases";
+// NVIDIA Video Effects (NVIDIA's frame generation, VFG, and VideoSuperRes): NVIDIA's own runtime, from NVIDIA's
+// official nvidia-vfx package on PyPI. Its terms do not let VeyraPushFPS pass it on, so it is not in the Steam
+// depot: the user downloads NVIDIA's file and Settings -> Components installs the NVIDIA-signed DLLs from it
+// into runtime\experimental\vfg (pushInstallNvidiaVfx). kNvidiaVfxWheelSha256 is the file the engine was
+// built and tested against (THIRD_PARTY_NOTICES.md); another version is still taken when every DLL in it
+// carries NVIDIA's valid signature.
+inline constexpr const char* kNvidiaVfxPageUrl = "https://pypi.org/project/nvidia-vfx/0.2.0.0/#files";
+inline constexpr const char* kNvidiaVfxWheel = "nvidia_vfx-0.2.0.0-cp311-cp311-win_amd64.whl";
+inline constexpr const char* kNvidiaVfxWheelSha256 = "5aaf6a42bc6b6dbbf52fcb714194c994a6893cbbf7ada38bc2165a1f83e4a6fc";
 // PushFlow (PushFPS's own frame generation) runs RIFE (MIT, hzwer); credited in About.
 inline constexpr const char* kRifeUrl = "https://github.com/hzwer/Practical-RIFE";
 inline constexpr const char* kApexUrl = "https://apexcompute.com";

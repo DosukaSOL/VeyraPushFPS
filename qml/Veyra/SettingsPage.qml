@@ -19,6 +19,8 @@ VPage {
 
     property string section: "look"
     property var anrState: ({ installed: false, folder: "" })
+    // VeyraPushFPS: NVIDIA's Video Effects runtime, installed from NVIDIA's own download (pushInstallNvidiaVfx).
+    property var vfxState: ({ installed: false, superRes: false, folder: "", wheel: "" })
     property bool hdrAdvancedExpanded: false
     // The shortcut row waiting for a new key ("" = none).
     property string capturingKey: ""
@@ -2008,7 +2010,8 @@ VPage {
                     Layout.fillWidth: true
                     spacing: 12
                     visible: root.section === "comp"
-                    onVisibleChanged: if (visible) { veyra.refreshComponentList(); root.anrState = veyra.pushAnrState() }
+                    onVisibleChanged: if (visible) { veyra.refreshComponentList(); root.anrState = veyra.pushAnrState()
+                                                     if (typeof veyra.pushNvidiaVfxState === "function") root.vfxState = veyra.pushNvidiaVfxState() }
                     VH1 { text: qsTr("组件与许可") }
                     // PushFPS 4.7: PushFPS Native, the optional package for PC games (Native mode). Installed by the copy
                     // of the installer beside VeyraPushFPS.exe (ui/PushNativeMode.h); the page appears once it is there.
@@ -2062,15 +2065,52 @@ VPage {
                             }
                         }
                     }
-                    // PushFPS: Apex Neural Rendering. ANR may not be redistributed, so PushFPS links to
-                    // Apex's releases and installs the package the user downloaded on this PC.
+                    // VeyraPushFPS: NVIDIA Video Effects (NVIDIA's frame generation and VideoSuperRes). NVIDIA's terms do not
+                    // let VeyraPushFPS pass this runtime on, so the user downloads NVIDIA's own package and only its
+                    // NVIDIA-signed DLLs are installed from it (docs/STEAM.md).
+                    VGroup {
+                        objectName: "set-nvidia-vfx"
+                        visible: typeof veyra.pushNvidiaVfxState === "function"
+                        VRow {
+                            label: qsTr("NVIDIA 视频补帧与视频超分辨率")
+                            hint: root.vfxState.installed
+                                  ? qsTr("已安装：可以在补帧方式中选择 NVIDIA 视频补帧（VFG）。需要 NVIDIA RTX 30 / 40 / 50 显卡")
+                                  : qsTr("NVIDIA 视频补帧（VFG）和视频超分辨率使用 NVIDIA 自己的运行时，VeyraPushFPS 不能随程序提供它。从 NVIDIA 在 PyPI 上的官方页面下载 %1（约 420 MB，下载即接受 NVIDIA 的许可条款），再在这里选择它：只会安装带有效 NVIDIA 签名的文件。").arg(root.vfxState.wheel || "nvidia-vfx")
+                            VTag {
+                                objectName: "set-nvidia-vfx-status"
+                                text: root.vfxState.installed ? qsTr("已安装") : qsTr("未安装")
+                                kind: root.vfxState.installed ? "ok" : ""
+                            }
+                        }
+                        VRow {
+                            label: qsTr("获取与安装")
+                            hint: String(root.vfxState.folder || "")
+                            RowLayout {
+                                spacing: 6
+                                VButton {
+                                    objectName: "set-nvidia-vfx-download"
+                                    text: qsTr("打开 NVIDIA 的下载页")
+                                    iconName: "external"
+                                    onClicked: veyra.pushOpenLink("nvidiaVfx")
+                                }
+                                VButton {
+                                    objectName: "set-nvidia-vfx-install"
+                                    primary: !root.vfxState.installed
+                                    text: root.vfxState.installed ? qsTr("更新…") : qsTr("从下载安装…")
+                                    onClicked: { veyra.pushInstallNvidiaVfx(); root.vfxState = veyra.pushNvidiaVfxState() }
+                                }
+                            }
+                        }
+                    }
+                    // Apex Neural Rendering by Apex Compute: shipped with VeyraPushFPS with Apex Compute's approval
+                    // (packaging/anr.json); a newer release can still be installed from Apex's download here.
                     VGroup {
                         objectName: "set-anr"
                         VRow {
                             label: "Apex Neural Rendering (ANR)"
                             hint: root.anrState.installed
-                                  ? qsTr("已安装。ANR 补帧由 Apex Compute 制作，可在专业模式的补帧方式中选择")
-                                  : qsTr("ANR 补帧由 Apex Compute 制作，支持 GTX 16 系列及更新的显卡。它不能随 VeyraPushFPS 一起分发：从 Apex 的 GitHub 下载 anr-fg 压缩包，再在这里选择它")
+                                  ? qsTr("随 VeyraPushFPS 提供（经 Apex Compute 同意）。ANR 补帧由 Apex Compute 制作，支持 GTX 16 系列及更新的显卡，可在补帧方式中选择；Apex 发布新版本时也可以在这里安装")
+                                  : qsTr("ANR 随 VeyraPushFPS 提供，但程序文件夹里找不到它：请在 Steam 中验证文件完整性，或从 Apex 的 GitHub 下载 anr-fg 压缩包再在这里选择它")
                             VTag {
                                 objectName: "set-anr-status"
                                 text: root.anrState.installed ? qsTr("已安装") : qsTr("未安装")

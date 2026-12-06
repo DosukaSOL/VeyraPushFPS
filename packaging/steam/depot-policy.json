@@ -1,0 +1,85 @@
+{
+ "about": "What may go into the VeyraPushFPS Steam depot. Read by packaging/steam/make_depot.py; docs/STEAM.md says why. Everything that is not allowed here is left out and listed with its reason. Change this file only with a reason in the commit, and never widen it to let in a file whose licence does not allow it to be passed on.",
+ "remove_program_files": [
+  "veyra_qml_ui.exe",
+  "veyra_update_worker.exe",
+  "Install-PushFPS.ps1",
+  "Install-PushFPS.cmd"
+ ],
+ "deny_paths": [
+  {
+   "pattern": "(^|/)nr-ampere/",
+   "why": "community-modified NVIDIA file (not an NVIDIA original): never in the depot"
+  },
+  {
+   "pattern": "(^|/)dlssg-kernels/",
+   "why": "community kernels with no licence granted: never in the depot"
+  },
+  {
+   "pattern": "(^|/)fallback-[^/]+/",
+   "why": "a second copy kept as a manual fallback: not needed"
+  },
+  {
+   "pattern": "(^|/)amd-nr[^/]*/",
+   "why": "runs NVIDIA's model on non-NVIDIA graphics, outside the terms NVIDIA licenses it under"
+  },
+  {
+   "pattern": "(^|/)vfg/",
+   "why": "NVIDIA Video Effects runtime (nvidia-vfx): not ours to pass on; the user installs NVIDIA's own download in the program"
+  },
+  {
+   "pattern": "(^|/)nvidia-vfg/",
+   "why": "NVIDIA Video Effects runtime (nvidia-vfx): not ours to pass on; the user installs NVIDIA's own download in the program"
+  },
+  {
+   "pattern": "(^|/)nvngx_dlssnr\\.dll$",
+   "why": "community-modified NVIDIA file: never in the depot"
+  },
+  {
+   "pattern": "(^|/)nvngx_vsr\\.dll$",
+   "why": "NVIDIA RTX Video Super Resolution (RTX Video SDK): meant to ship inside applications, but its licence text is not yet checked here. Left out until a developer who has accepted the RTX Video SDK licence confirms it allows this (then move it to nvidia_allowed with the licence's name)"
+  },
+  {
+   "pattern": "(^|/)nvngx_truehdr\\.dll$",
+   "why": "NVIDIA RTX Video HDR (RTX Video SDK): meant to ship inside applications, but its licence text is not yet checked here. Left out until a developer who has accepted the RTX Video SDK licence confirms it allows this (then move it to nvidia_allowed with the licence's name)"
+  },
+  {
+   "pattern": "(^|/)nvVFX[^/]*\\.dll$",
+   "why": "NVIDIA Video Effects runtime (nvidia-vfx): the user installs NVIDIA's own download in the program"
+  },
+  {
+   "pattern": "(?i)(lecram|sf-v2|transfusion)",
+   "why": "community build: never in the depot"
+  },
+  {
+   "pattern": "(^|/)media/startup-music\\.mp3$",
+   "why": "Veyra's startup music: its notice limits it to Veyra's own packages until Likely7 says it covers VeyraPushFPS"
+  }
+ ],
+ "nvidia_allowed": [
+  {
+   "pattern": "(^|/)nvngx_dlss\\.dll$",
+   "licence": "NVIDIA RTX SDKs License (DLSS Super Resolution): redistribution of the unmodified, NVIDIA-signed runtime in an application"
+  },
+  {
+   "pattern": "(^|/)nvngx_dlssg\\.dll$",
+   "licence": "NVIDIA RTX SDKs License (DLSS Frame Generation): redistribution of the unmodified, NVIDIA-signed runtime in an application"
+  },
+  {
+   "pattern": "(^|/)nvngx_dlssd\\.dll$",
+   "licence": "NVIDIA RTX SDKs License (DLSS Ray Reconstruction): redistribution of the unmodified, NVIDIA-signed runtime in an application"
+  },
+  {
+   "pattern": "(^|/)cudart64_12\\.dll$",
+   "licence": "NVIDIA CUDA Toolkit EULA, Attachment A: cudart is a redistributable runtime"
+  }
+ ],
+ "anr": {
+  "dir": "runtime/experimental/anr",
+  "why": "Apex Neural Rendering FG by Apex Compute, shipped with Apex Compute's approval (packaging/anr.json)"
+ },
+ "native": {
+  "dir": "native",
+  "why": "PushFPS Native (GPL-3.0, DosukaSOL), built in (packaging/native.json)"
+ }
+}

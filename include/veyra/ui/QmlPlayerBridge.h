@@ -1598,6 +1598,10 @@ public:
     // (a .zip, or its nvngx_dlssg.dll) into runtime\experimental\anr; nothing is downloaded.
     Q_INVOKABLE QVariantMap pushAnrState() const;
     Q_INVOKABLE bool pushInstallAnr();
+    // VeyraPushFPS: NVIDIA's Video Effects runtime (VFG, VideoSuperRes) from NVIDIA's own nvidia-vfx download:
+    // {installed, superRes, folder, wheel}; the install copies only NVIDIA-signed DLLs into runtime\experimental\vfg.
+    Q_INVOKABLE QVariantMap pushNvidiaVfxState() const;
+    Q_INVOKABLE bool pushInstallNvidiaVfx();
     Q_INVOKABLE bool pushOpenAnrFolder();
     // Credits and links from Brand.h: "repo", "veyra", "anr", "anrReleases", "apex".
     Q_INVOKABLE bool pushOpenLink(const QString& key);

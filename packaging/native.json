@@ -1,0 +1,9 @@
+{
+ "about": "PushFPS Native, built into VeyraPushFPS (<program folder>\\native). The build takes this release from PushFPS Native's own GitHub release and checks it against this SHA-256 (packaging/steam/make_depot.py). Keep version equal to brand::kNativeVersion (include/veyra/Brand.h).",
+ "repo": "DosukaSOL/PushFPS-Native",
+ "tag": "v1.0.1",
+ "version": "1.0.1",
+ "asset": "PushFPS-Native-1.0.1-win64.zip",
+ "sha256": "521e9b95144d9d4728c527471265e192ed266c9a32e001cab6335ba56bf135c0",
+ "required": ["PushFPS Native.exe", "pushfps-native-dxgi.dll", "LICENSE"]
+}

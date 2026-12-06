@@ -15,6 +15,12 @@
 #include "veyra/Brand.h"
 #include "veyra/RuntimePaths.h"
 #include "veyra/ngx/AnrProvider.h"
+#include "veyra/FileIdentity.h"
+#include "veyra/pipeline/VfgBackend.h"
+#include "veyra/pipeline/VfxSrBackend.h"
+#include <QMap>
+#include <array>
+#include <span>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -451,6 +457,124 @@ bool QmlPlayerBridge::pushInstallAnr() {
     return true;
 }
 
+// VeyraPushFPS: NVIDIA's Video Effects runtime, installed from NVIDIA's own download (Brand.h kNvidiaVfx*). The
+// package is NVIDIA's Python wheel (a zip); only the DLLs the engine loads are taken from it, each only with a
+// valid Authenticode signature from NVIDIA, into a new folder that then takes the place of the old one.
+namespace {
+constexpr std::array<const char*, 5> kVfgFiles = {"NVVideoEffects.dll", "NVCVImage.dll", "nvngxruntime.dll", "cudart64_12.dll",
+                                                  "nvVFXVideoFrameGeneration.dll"};
+constexpr std::array<const char*, 2> kVfxSrFiles = {"nvVFXVideoSuperRes.dll", "nvngx_vsr.dll"};
+QString vfgInstallDirectory() { return QString::fromStdWString((runtime::localRuntimeDirectory() / L"vfg").wstring()); }
+}  // namespace
+
+QVariantMap QmlPlayerBridge::pushNvidiaVfxState() const {
+    const auto root = runtime::localRuntimeDirectory().wstring();
+    const QDir dir(QString::fromStdWString(pipeline::VfgBackend::runtimeDirectory(root)));
+    bool superRes = true;
+    for (const char* name : kVfxSrFiles) superRes = superRes && QFileInfo::exists(dir.filePath(QString::fromLatin1(name)));
+    return {{QStringLiteral("installed"), pipeline::VfgBackend::runtimeAvailable(root)},
+            {QStringLiteral("superRes"), superRes && pipeline::VfxSrBackend::runtimeAvailable(root)},
+            {QStringLiteral("folder"), QDir::toNativeSeparators(vfgInstallDirectory())},
+            {QStringLiteral("wheel"), QString::fromLatin1(brand::kNvidiaVfxWheel)}};
+}
+
+bool QmlPlayerBridge::pushInstallNvidiaVfx() {
+    const QString picked = QFileDialog::getOpenFileName(nullptr, tr("选择从 NVIDIA 下载的 nvidia-vfx 文件"),
+        QStandardPaths::writableLocation(QStandardPaths::DownloadLocation),
+        tr("NVIDIA Video Effects (nvidia_vfx-*.whl);;所有文件 (*)"));
+    if (picked.isEmpty()) return false;
+    const QString wheelHash = sha256Of(picked);
+    const QString tar = QDir(QProcessEnvironment::systemEnvironment().value(QStringLiteral("SystemRoot"), QStringLiteral("C:/Windows")))
+                            .filePath(QStringLiteral("System32/tar.exe"));
+    QProcess list;
+    list.start(tar, {QStringLiteral("-tf"), picked});
+    if (!list.waitForFinished(120000) || list.exitStatus() != QProcess::NormalExit || list.exitCode() != 0) {
+        emit notice(tr("无法打开这个文件：%1").arg(QFileInfo(picked).fileName()), true);
+        return false;
+    }
+    const QStringList entries = QString::fromUtf8(list.readAllStandardOutput()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    if (entries.isEmpty() || entries.size() > engine::archive::kMaxFiles * 2) {
+        emit notice(tr("这个文件不是 NVIDIA 的 nvidia-vfx 包"), true);
+        return false;
+    }
+    // One entry per DLL the engine loads, found by its name wherever NVIDIA put it in the package.
+    QMap<QString, QString> wanted;
+    for (const QString& raw : entries) {
+        const QString entry = raw.trimmed();
+        if (!engine::archive::safeEntry(entry.toStdString())) {
+            veyra::log::warn("vfx-install", std::format("refused archive entry: {}", entry.toStdString()));
+            emit notice(tr("这个文件里有指向安装文件夹以外的路径，为了安全已停止安装"), true);
+            return false;
+        }
+        const QString base = entry.section(QLatin1Char('/'), -1);
+        for (const auto& group : {std::span<const char* const>(kVfgFiles), std::span<const char* const>(kVfxSrFiles)})
+            for (const char* name : group)
+                if (base.compare(QString::fromLatin1(name), Qt::CaseInsensitive) == 0 && !wanted.contains(QString::fromLatin1(name)))
+                    wanted.insert(QString::fromLatin1(name), entry);
+    }
+    for (const char* name : kVfgFiles) {
+        if (!wanted.contains(QString::fromLatin1(name))) {
+            emit notice(tr("这个文件里没有 NVIDIA 视频补帧需要的 %1，请选择 NVIDIA 的 nvidia-vfx 包（%2）").arg(QString::fromLatin1(name), QString::fromLatin1(brand::kNvidiaVfxWheel)), true);
+            return false;
+        }
+    }
+    QTemporaryDir staging;
+    if (!staging.isValid()) { emit notice(tr("无法创建临时文件夹"), true); return false; }
+    QStringList args{QStringLiteral("-xf"), picked, QStringLiteral("-C"), staging.path()};
+    args += wanted.values();
+    QProcess unzip;
+    unzip.start(tar, args);
+    if (!unzip.waitForFinished(300000) || unzip.exitStatus() != QProcess::NormalExit || unzip.exitCode() != 0) {
+        emit notice(tr("无法打开这个文件：%1").arg(QFileInfo(picked).fileName()), true);
+        return false;
+    }
+    // Only NVIDIA's originals: every file must carry a valid signature whose signer is NVIDIA.
+    const QString target = vfgInstallDirectory();
+    const QString fresh = target + QStringLiteral(".new"), previous = target + QStringLiteral(".old");
+    QDir(fresh).removeRecursively();
+    QDir(previous).removeRecursively();
+    if (!QDir().mkpath(fresh)) { emit notice(tr("无法复制文件到 %1").arg(QDir::toNativeSeparators(target)), true); return false; }
+    QStringList installed;
+    for (auto it = wanted.cbegin(); it != wanted.cend(); ++it) {
+        const QString from = QDir(staging.path()).filePath(it.value());
+        FileIdentity identity;
+        IdentityError error = IdentityError::None;
+        if (!computeFileIdentity(from.toStdWString(), identity, error) || !identity.signatureValid || !identity.signerIsNvidia) {
+            QDir(fresh).removeRecursively();
+            veyra::log::warn("vfx-install", std::format("not an NVIDIA original: {} winTrust=0x{:08X}", it.key().toStdString(), identity.winTrustError));
+            emit notice(tr("%1 没有有效的 NVIDIA 签名，所以没有安装任何文件。请从 NVIDIA 的官方页面重新下载").arg(it.key()), true);
+            return false;
+        }
+        if (!QFile::copy(from, QDir(fresh).filePath(it.key()))) {
+            QDir(fresh).removeRecursively();
+            emit notice(tr("无法复制文件到 %1").arg(QDir::toNativeSeparators(target)), true);
+            return false;
+        }
+        installed << QStringLiteral("%1 %2").arg(it.key(), QString::fromStdString(identity.sha256Upper).left(16));
+    }
+    const bool hadOld = QFileInfo::exists(target);
+    if (hadOld && !QDir().rename(target, previous)) {
+        QDir(fresh).removeRecursively();
+        emit notice(tr("这些文件正在使用中，请关闭画面后再安装"), true);
+        return false;
+    }
+    if (!QDir().rename(fresh, target)) {
+        if (hadOld) QDir().rename(previous, target);
+        QDir(fresh).removeRecursively();
+        emit notice(tr("无法复制文件到 %1").arg(QDir::toNativeSeparators(target)), true);
+        return false;
+    }
+    QDir(previous).removeRecursively();
+    const bool known = wheelHash.compare(QString::fromLatin1(brand::kNvidiaVfxWheelSha256), Qt::CaseInsensitive) == 0;
+    veyra::log::info("vfx-install", std::format("installed {} files from {} (sha256 {}{}): {}", installed.size(),
+                                                QFileInfo(picked).fileName().toStdString(), wheelHash.toStdString(),
+                                                known ? ", the version the engine was built against" : ", another version",
+                                                installed.join(QStringLiteral("; ")).toStdString()));
+    refreshComponentList();
+    emit notice(tr("NVIDIA 的视频补帧文件已安装（%1 个文件，均有 NVIDIA 签名）。重新启动 VeyraPushFPS 后可以选择 NVIDIA 视频补帧").arg(installed.size()), false);
+    return true;
+}
+
 bool QmlPlayerBridge::pushOpenAnrFolder() {
     const QString dir = anrDirectory();
     QDir().mkpath(dir);
@@ -467,6 +591,7 @@ QString QmlPlayerBridge::pushLinkUrl(const QString& key) const {
     if (key == QLatin1String("anr")) return QString::fromLatin1(brand::kAnrUrl);
     if (key == QLatin1String("rife")) return QString::fromLatin1(brand::kRifeUrl);
     if (key == QLatin1String("anrReleases")) return QString::fromLatin1(brand::kAnrReleasesUrl);
+    if (key == QLatin1String("nvidiaVfx")) return QString::fromLatin1(brand::kNvidiaVfxPageUrl);
     if (key == QLatin1String("apex")) return QString::fromLatin1(brand::kApexUrl);
     if (key == QLatin1String("creator")) return QString::fromLatin1(brand::kCreatorUrl);
     if (key == QLatin1String("discord")) return QString::fromLatin1(brand::kDiscordUrl);
