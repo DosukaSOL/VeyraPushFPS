@@ -84,14 +84,19 @@ def files_under(root: pathlib.Path) -> dict[str, pathlib.Path]:
 def windows_pe_facts(paths: dict[str, pathlib.Path]) -> dict:
     """Maker and Authenticode signature of each file, from Windows itself."""
     script = r'''
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 $out = @{}
 foreach ($line in (Get-Content -LiteralPath $args[0] -Encoding UTF8)) {
     $rel, $p = $line -split "`t", 2
-    $sig = Get-AuthenticodeSignature -LiteralPath $p
-    $out[$rel] = @{ company = [string](Get-Item -LiteralPath $p).VersionInfo.CompanyName;
-                    signed = ($sig.Status -eq 'Valid');
-                    signer = $(if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' }) }
+    try {
+        $sig = Get-AuthenticodeSignature -LiteralPath $p -ErrorAction Stop
+        $out[$rel] = @{ company = [string](Get-Item -LiteralPath $p -ErrorAction Stop).VersionInfo.CompanyName;
+                        signed = ($sig.Status -eq 'Valid');
+                        signer = $(if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' }) }
+    } catch {
+        # Not readable here: counted as unsigned, so the policy leaves a vendor file out.
+        $out[$rel] = @{ company = ''; signed = $false; signer = ''; error = [string]$_.Exception.Message }
+    }
 }
 $out | ConvertTo-Json -Depth 3 -Compress
 '''
@@ -99,10 +104,18 @@ $out | ConvertTo-Json -Depth 3 -Compress
         listing = pathlib.Path(t) / 'pe.txt'
         listing.write_text('\n'.join(f'{rel}\t{path}' for rel, path in paths.items()), encoding='utf-8')
         ps = pathlib.Path(t) / 'facts.ps1'
-        ps.write_text(script, encoding='utf-8')
-        res = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(ps), str(listing)],
-                             capture_output=True, text=True, check=True)
-        return json.loads(res.stdout or '{}')
+        ps.write_text(script, encoding='utf-8-sig')
+        # PowerShell 7 first (long paths); Windows PowerShell where it is the only one.
+        shell = shutil.which('pwsh') or 'powershell'
+        res = subprocess.run([shell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(ps), str(listing)],
+                             capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if res.returncode != 0:
+            raise SystemExit(f'reading signatures failed ({shell}, exit {res.returncode}):\n{res.stderr[-4000:]}')
+        facts = json.loads(res.stdout or '{}')
+        bad = {k: v.get('error') for k, v in facts.items() if v.get('error')}
+        for k, e in sorted(bad.items())[:20]:
+            print(f'signature not read, counted as unsigned: {k}: {e}', file=sys.stderr)
+        return facts
 
 
 def guessed_facts(rels: list[str]) -> dict:

@@ -208,7 +208,7 @@ void UpdateChecker::failInstall(const QString& reason) {
 }
 void UpdateChecker::download(const QUrl& url, qint64 limit, std::function<void(QByteArray)> done, QString file) {
     QNetworkRequest request(url);
-    request.setRawHeader("User-Agent", "PushFPS-Update");
+    request.setRawHeader("User-Agent", "VeyraPushFPS-Update");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setMaximumRedirectsAllowed(5);
     request.setTransferTimeout(60000);
