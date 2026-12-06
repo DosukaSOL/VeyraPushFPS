@@ -39,7 +39,7 @@ inline constexpr const char* kUpdatePublicKeyPem =
     "-----END PUBLIC KEY-----\n";
 inline constexpr const char* kReleaseDownloadPathPrefix = "/DosukaSOL/VeyraPushFPS/releases/download/";
 
-// The two projects VeyraPushFPS joins; both are credited in About, the README and the store page.
+// The two projects VeyraPushFPS joins, credited equally in About, the README, the website and the store page.
 inline constexpr const char* kUpstreamName = "Veyra";
 inline constexpr const char* kUpstreamUrl = "https://github.com/Likely7/Veyra-NRVideo";
 inline constexpr const char* kVeyraMaker = "Likely7";
@@ -69,13 +69,19 @@ inline constexpr const char* kNvidiaVfxWheelSha256 = "5aaf6a42bc6b6dbbf52fcb7141
 // PushFlow (PushFPS's own frame generation) runs RIFE (MIT, hzwer); credited in About.
 inline constexpr const char* kRifeUrl = "https://github.com/hzwer/Practical-RIFE";
 inline constexpr const char* kApexUrl = "https://apexcompute.com";
-// VeyraPushFPS is made by DosukaSOL and Likely7; both are credited in About.
-inline constexpr const char* kCreatorName = "DosukaSOL";
-inline constexpr const char* kCreatorUrl = "https://x.com/DosukaSOL";
-inline constexpr const char* kCoCreatorName = "Likely7";
-inline constexpr const char* kCoCreatorUrl = "https://github.com/Likely7";
-// The community (the PushFPS Discord, shared by the family); About row about-open-discord.
-inline constexpr const char* kDiscordUrl = "https://discord.gg/N88znNpSgC";
+// VeyraPushFPS is a collaboration of Veyra (Likely7) and PushFPS (DosukaSOL): the two are credited equally and in
+// the same order everywhere (Veyra first, as in the name), in About, the README and the website.
+inline constexpr const char* kVeyraMakerName = "Likely7";
+inline constexpr const char* kVeyraMakerUrl = "https://github.com/Likely7";
+inline constexpr const char* kPushFpsMakerName = "DosukaSOL";
+inline constexpr const char* kPushFpsMakerUrl = "https://x.com/DosukaSOL";
+inline constexpr const char* kCreatorName = kPushFpsMakerName;   // older name, kept for the link key "creator"
+inline constexpr const char* kCreatorUrl = kPushFpsMakerUrl;
+inline constexpr const char* kCoCreatorName = kVeyraMakerName;
+inline constexpr const char* kCoCreatorUrl = kVeyraMakerUrl;
+// Each project's own community; About shows both.
+inline constexpr const char* kVeyraDiscordUrl = "https://discord.gg/qetVZTRkC";
+inline constexpr const char* kDiscordUrl = "https://discord.gg/N88znNpSgC";   // PushFPS's
 // VeyraPushFPS's website (the button of the Discord status points to it).
 inline constexpr const char* kWebsiteUrl = "https://dosukasol.github.io/VeyraPushFPS/";
 // PushFPS Native: built into VeyraPushFPS (<program folder>\native), always there. kNativeVersion is the release

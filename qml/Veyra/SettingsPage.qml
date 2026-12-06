@@ -2234,16 +2234,12 @@ VPage {
                         wrapMode: Text.WordWrap
                     }
                     VGroup {
+                        // VeyraPushFPS is a collaboration: Veyra and PushFPS, Likely7 and DosukaSOL, credited equally and in
+                        // the same order (Veyra first, as in the name). Keep these rows the same size.
                         VRow {
                             objectName: "about-creator-row"
                             label: "VeyraPushFPS"
-                            hint: qsTr("由 DosukaSOL 与 Likely7 共同制作 · X：@DosukaSOL")
-                            VButton {
-                                objectName: "about-open-creator"
-                                text: qsTr("在 X 上关注")
-                                iconName: "external"
-                                onClicked: veyra.pushOpenLink("creator")
-                            }
+                            hint: qsTr("Veyra 与 PushFPS 的合作版本，由 Likely7 与 DosukaSOL 共同制作")
                         }
                         VRow {
                             label: qsTr("许可证")
@@ -2256,7 +2252,7 @@ VPage {
                         }
                         VRow {
                             label: "Veyra"
-                            hint: qsTr("Likely7 的视频增强引擎，VeyraPushFPS 建立在它之上")
+                            hint: qsTr("Likely7 的实时视频引擎：AI 画质增强、超分辨率、HDR 和补帧")
                             VButton {
                                 objectName: "about-open-veyra"
                                 text: qsTr("访问页面")
@@ -2266,7 +2262,7 @@ VPage {
                         }
                         VRow {
                             label: "PushFPS"
-                            hint: qsTr("DosukaSOL 的主机补帧程序：快速设置、PushFlow 和 PushFPS Native 来自这里")
+                            hint: qsTr("DosukaSOL 的主机补帧程序：快速设置、PushFlow 和 HUD 工具")
                             VButton {
                                 objectName: "about-open-pushfps"
                                 text: qsTr("访问页面")
@@ -2350,8 +2346,12 @@ VPage {
                         VRow {
                             objectName: "about-discord-row"
                             label: qsTr("社区")
-                            hint: qsTr("VeyraPushFPS 的 Discord：提问、分享设置和片段")
-                            VButton { objectName: "about-open-discord"; iconName: "external"; text: qsTr("加入 Discord"); onClicked: veyra.pushOpenLink("discord") }
+                            hint: qsTr("Veyra 和 PushFPS 各自的 Discord：提问、分享设置和片段")
+                            RowLayout {
+                                spacing: 6
+                                VButton { objectName: "about-open-veyra-discord"; iconName: "external"; text: qsTr("Veyra 的 Discord"); onClicked: veyra.pushOpenLink("veyraDiscord") }
+                                VButton { objectName: "about-open-discord"; iconName: "external"; text: qsTr("PushFPS 的 Discord"); onClicked: veyra.pushOpenLink("discord") }
+                            }
                         }
                         VRow {
                             label: qsTr("诊断信息")
