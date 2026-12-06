@@ -87,6 +87,13 @@ See the checklist at the end of [docs/STEAM.md](docs/STEAM.md): Likely7's signat
 RTX Video SDK licence check, the startup music, Apex Compute's written approval kept on record, VeyraPushFPS's own
 Discord application, code signing, the store page.
 
-From Veyra's newer releases, not yet in this code (each conflicts in core files and needs a build to bring in): native
-Y210/P210 capture, opt-in HLG auto-detection, Lanczos-2 scaling, the RTX VSR strength slider, the Xbox WebView2
-transport, PSN streaming over the internet, the GPU overload and border guards. Likely7 knows these best.
+From Veyra's newer releases, brought in one feature at a time (each its own commit, "From Veyra: ..."): starting with
+Windows, the automatic Windows HDR switch, HLG auto-detection and keyboard access to the home page's source cards.
+Not yet in this code (each conflicts in core files and needs a build to bring in): native Y210/P210 capture, Lanczos-2
+scaling, the RTX VSR strength slider (it needs Veyra's earlier VSR strength and NIS work first), the BT.2390
+screenshots, the Xbox WebView2 transport, PSN streaming over the internet, the GPU overload and border guards.
+Likely7 knows these best.
+
+The startup animation, the README's animated logo and the videos' logo intro are one timeline:
+`scripts/brand/veyrapushfps_motion.py` (draws them) and `qml/Veyra/VeyraPushFpsIntro.qml` (the app's copy of its
+numbers): change both together. The introduction video is `scripts/brand/make_veyrapushfps_video.py`.
