@@ -14923,6 +14923,24 @@
    "ru": "Только лица"
   },
   {
+   "zh": "仅在全屏播放 HDR 片源（或开启 RTX Video HDR）且未强制 SDR 预览时自动开启 Windows HDR，退出全屏或关闭后恢复",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "僅在全螢幕播放 HDR 片源（或開啟 RTX Video HDR）且未強制 SDR 預覽時自動開啟 Windows HDR，退出全螢幕或關閉後恢復",
+   "en": "Automatically enables Windows HDR only when playing HDR sources (or with RTX Video HDR on) in fullscreen without forced SDR preview, and restores it upon exiting fullscreen or closing",
+   "ja": "フルスクリーンで HDR ソースを再生中（または RTX Video HDR 有効時）かつ SDR プレビュー強制オフの場合のみ Windows HDR を自動有効化し、フルスクリーン解除または終了時に元に戻します",
+   "ko": "전체 화면에서 HDR 소스 재생 중(또는 RTX Video HDR 활성화 시)이며 강제 SDR 미리보기가 꺼져 있을 때만 Windows HDR을 자동으로 켜고, 전체 화면 종료 또는 앱 종료 시 복원합니다",
+   "nl": "Zet Windows HDR alleen aan bij het schermvullend afspelen van een HDR-bron (of met RTX Video HDR aan) als SDR-voorbeeld niet is geforceerd; bij het verlaten van volledig scherm of sluiten wordt het teruggezet",
+   "de": "Aktiviert Windows HDR nur dann automatisch, wenn HDR-Quellen (oder mit aktiviertem RTX Video HDR) im Vollbild ohne erzwungene SDR-Vorschau wiedergegeben werden, und stellt es beim Beenden des Vollbilds oder Schließen wieder her",
+   "es": "Activa automáticamente Windows HDR solo al reproducir fuentes HDR (o con RTX Video HDR activado) en pantalla completa sin vista previa SDR forzada, y lo restaura al salir de pantalla completa o cerrar",
+   "fr": "Active automatiquement Windows HDR uniquement lors de la lecture en plein écran de sources HDR (ou avec RTX Video HDR activé) sans aperçu SDR forcé, puis le restaure en quittant le plein écran ou l'application",
+   "it": "Attiva Windows HDR solo durante la riproduzione a schermo intero di una sorgente HDR (o con RTX Video HDR attivo) quando l'anteprima SDR non è forzata; uscendo dallo schermo intero o chiudendo viene ripristinato",
+   "pt-BR": "Ativa automaticamente o Windows HDR apenas ao reproduzir fontes HDR (ou com RTX Video HDR ligado) em tela cheia sem pré-visualização SDR forçada, restaurando ao sair da tela cheia ou fechar",
+   "tr": "Yalnızca zorunlu SDR önizleme kapalıyken tam ekranda HDR kaynak oynatırken (veya RTX Video HDR açıkken) Windows HDR'ı otomatik etkinleştirir, tam ekrandan çıkıldığında veya kapatıldığında eski hâline döndürür",
+   "ar": "يشغّل HDR في Windows فقط عند تشغيل مصدر HDR بملء الشاشة (أو عند تشغيل RTX Video HDR) ما لم تُفرَض معاينة SDR، ويُعاد كما كان عند الخروج من ملء الشاشة أو الإغلاق",
+   "pl": "Włącza HDR Windows tylko przy odtwarzaniu źródła HDR na pełnym ekranie (lub z włączonym RTX Video HDR), gdy podgląd SDR nie jest wymuszony; po wyjściu z pełnego ekranu lub zamknięciu przywraca poprzedni stan",
+   "ru": "Автоматически включает Windows HDR только при полноэкранном воспроизведении HDR-источников (или с включённым RTX Video HDR) без принудительного предпросмотра SDR и восстанавливает состояние при выходе из полноэкранного режима или закрытии"
+  },
+  {
    "zh": "仅在游戏模式中接管按键；支持 Ctrl、Alt、Shift 组合",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "僅在遊戲模式中接管按鍵；支援 Ctrl、Alt、Shift 組合",
@@ -17677,6 +17695,24 @@
    "ru": "Полноэкранный режим"
   },
   {
+   "zh": "全屏播放 HDR 片源（或开启 RTX Video HDR）时自动开启 Windows HDR，退出全屏后恢复",
+   "src": "qml/ProDisplayPanel.qml",
+   "zh-TW": "全螢幕播放 HDR 片源（或開啟 RTX Video HDR）時自動開啟 Windows HDR，退出全螢幕後恢復",
+   "en": "Automatically enables Windows HDR when playing HDR sources (or with RTX Video HDR on) in fullscreen, and restores it upon exiting fullscreen",
+   "ja": "フルスクリーンで HDR ソースを再生時（または RTX Video HDR 有効時）に Windows HDR を自動有効化し、フルスクリーン解除時に元に戻します",
+   "ko": "전체 화면에서 HDR 소스 재생 시(또는 RTX Video HDR 활성화 시) Windows HDR을 자동으로 켜고, 전체 화면 종료 시 복원합니다",
+   "nl": "Zet Windows HDR automatisch aan bij het schermvullend afspelen van een HDR-bron (of met RTX Video HDR aan) en zet het terug na volledig scherm",
+   "de": "Aktiviert Windows HDR automatisch bei der Vollbildwiedergabe von HDR-Quellen (oder mit RTX Video HDR) und stellt es beim Verlassen des Vollbilds wieder her",
+   "es": "Activa automáticamente Windows HDR al reproducir fuentes HDR (o con RTX Video HDR activado) en pantalla completa y lo restaura al salir",
+   "fr": "Active automatiquement Windows HDR lors de la lecture en plein écran de sources HDR (ou avec RTX Video HDR activé), puis le restaure en quittant le plein écran",
+   "it": "Attiva automaticamente Windows HDR durante la riproduzione a schermo intero di una sorgente HDR (o con RTX Video HDR attivo) e lo ripristina all'uscita",
+   "pt-BR": "Ativa automaticamente o Windows HDR ao reproduzir fontes HDR (ou com RTX Video HDR ligado) em tela cheia e restaura ao sair da tela cheia",
+   "tr": "Tam ekranda HDR kaynak oynatırken (veya RTX Video HDR açıkken) Windows HDR'ı otomatik etkinleştirir, tam ekrandan çıkıldığında eski hâline döndürür",
+   "ar": "يشغّل HDR في Windows تلقائيًا عند تشغيل مصدر HDR بملء الشاشة (أو مع RTX Video HDR) ويعيده كما كان بعد الخروج من ملء الشاشة",
+   "pl": "Automatycznie włącza HDR Windows przy odtwarzaniu źródła HDR na pełnym ekranie (lub z RTX Video HDR) i przywraca poprzedni stan po wyjściu z pełnego ekranu",
+   "ru": "Автоматически включает Windows HDR при полноэкранном воспроизведении HDR-источников (или с RTX Video HDR) и восстанавливает при выходе из полноэкранного режима"
+  },
+  {
    "zh": "全屏时也能用，不用退出全屏",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "全螢幕時也能用，不必退出全螢幕",
@@ -17783,6 +17819,24 @@
    "ar": "وينشط توسيع نطاق الشاشة الكاملة. لوحة المفاتيح و لوحة اللعب تتحكم في نافذة المصدر ونقرات الفأر مُغلقة لتجنب سوء الفهم عُدْ إلى مواءِ الريحِ الأصليةِ لإختراقِ الفأرِ.",
    "pl": "Pełna skalowanie ekranu jest aktywne. Klawiatura i gamepad kontrolują okno źródłowe; kliknięcia myszki są zablokowane, aby uniknąć pomyłki. Powrót do ustawienia oryginalnego okna dla przejazdu myszą.",
    "ru": "Полноэкранное масштабирование активно. Клавиатура и геймпад контролируют окно источника; щелчки мыши блокируются, чтобы избежать смещения. Вернитесь к выравниванию исходного окна для прохождения мыши."
+  },
+  {
+   "zh": "全屏自动开启系统 HDR",
+   "src": "qml/ProDisplayPanel.qml",
+   "zh-TW": "全螢幕自動開啟系統 HDR",
+   "en": "Auto-enable system HDR in fullscreen",
+   "ja": "フルスクリーン時にシステム HDR を自動有効化",
+   "ko": "전체 화면 시 시스템 HDR 자동 켜기",
+   "nl": "Windows HDR automatisch aan bij volledig scherm",
+   "de": "System-HDR im Vollbild automatisch aktivieren",
+   "es": "Activar HDR del sistema automáticamente en pantalla completa",
+   "fr": "Activer automatiquement le HDR système en plein écran",
+   "it": "Attiva Windows HDR a schermo intero",
+   "pt-BR": "Ativar HDR do sistema automaticamente em tela cheia",
+   "tr": "Tam ekranda sistem HDR'ını otomatik etkinleştir",
+   "ar": "تشغيل HDR في Windows تلقائيًا بملء الشاشة",
+   "pl": "Automatyczny HDR Windows na pełnym ekranie",
+   "ru": "Автоматически включать системный HDR в полноэкранном режиме"
   },
   {
    "zh": "全屏（双击画面 / F11）· 全屏后按 %1 打开快速调节",

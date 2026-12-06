@@ -666,6 +666,11 @@ struct QmlPlayerBridge::Impl {
     uint64_t displayRecheckGeneration=0;
     std::chrono::steady_clock::time_point displayRecheckSince{};
     DisplayChangeFilter displayChangeFilter;
+    // From Veyra: the automatic Windows HDR switch (syncAutoWindowsHdr).
+    bool autoHdrManaged=false,autoHdrLastSignal=false;
+    HMONITOR autoHdrMonitor=nullptr;
+    std::optional<bool> autoHdrSavedState,autoHdrPendingWant;
+    std::chrono::steady_clock::time_point autoHdrPendingSince{},autoHdrCooldownUntil{};
     std::atomic<double> gpuUtil{-1.0};
     // Hardware adapters in Windows' high-performance order (discrete first). The
     // sampler only counts engines of the adapter whose LUID is in gpuMonitorLuid

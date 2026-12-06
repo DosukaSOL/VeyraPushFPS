@@ -327,6 +327,7 @@ void QmlPlayerBridge::setPresentationFullscreen(bool value) {
         if(impl_->presentation.fullscreen)updateGameMode();
     },Qt::QueuedConnection);
     else updateGameMode();
+    syncAutoWindowsHdr();
 }
 double QmlPlayerBridge::previewAspect() const {
     const int mode=impl_->screenFillActive?2:impl_->aspectMode;

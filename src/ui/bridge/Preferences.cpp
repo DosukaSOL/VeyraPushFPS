@@ -406,7 +406,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
                                    // PushFPS: PushFlow half precision, turned on after PushFlowBench --fp16-probe passed.
                                    "pushFlowHalf",
                                    // PushFPS encoder tuning (NVENC): psycho-visual AQ for recordings and streams.
-                                   "recordPsychoAq", "streamPsychoAq"};
+                                   "recordPsychoAq", "streamPsychoAq",
+                                   // From Veyra: Windows HDR switched on for full-screen HDR playback (syncAutoWindowsHdr).
+                                   "autoWindowsHdr"};
     QVariant stored;
     if (ranges.contains(key)) {
         bool ok = false; const int n = value.toInt(&ok);
@@ -720,6 +722,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     }
     if(key==QLatin1String("overlayCompat"))updateLiveCompanionCompat();
     if(key==QLatin1String("fullscreenMemoryProtection")){impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));emit snapshotChanged();}
+    if(key==QLatin1String("autoWindowsHdr"))syncAutoWindowsHdr(true);   // From Veyra
     if(key==QLatin1String("captureShowAllFrameRates"))emit captureChanged();
     if (key == QLatin1String("audioDevice")) sink::setPreferredRenderEndpoint(impl_->prefString("audioDevice").toStdWString());
     else if (key == QLatin1String("audioForceStereo")) sink::setForceStereoDownmix(impl_->prefBool("audioForceStereo", false));

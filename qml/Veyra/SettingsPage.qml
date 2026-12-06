@@ -639,6 +639,16 @@ VPage {
                             hint: qsTr("HDR10 默认；补帧固定 HDR10，需要 Windows HDR 开启")
                             VSeg { options: [{id:"0",label:"HDR10"},{id:"1",label:qsTr("scRGB 浮点")}]; current: String(veyra.hdrOutputMode); onPicked: id => veyra.hdrOutputMode = Number(id) }
                         }
+                        // From Veyra: Windows HDR switched on for full-screen HDR playback and back off afterwards.
+                        VRow {
+                            label: qsTr("全屏自动开启系统 HDR")
+                            hint: qsTr("仅在全屏播放 HDR 片源（或开启 RTX Video HDR）且未强制 SDR 预览时自动开启 Windows HDR，退出全屏或关闭后恢复")
+                            VSwitch {
+                                objectName: "set-auto-windows-hdr"
+                                checked: veyra.preferences.autoWindowsHdr === true
+                                onToggled: checked => veyra.setPreference("autoWindowsHdr", checked)
+                            }
+                        }
                         VRow {
                             label: qsTr("HDR 亮度曲线") + " / " + qsTr("HDR 元数据")
                             VButton {
