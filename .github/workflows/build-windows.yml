@@ -978,7 +978,7 @@ jobs:
           # Latest OBS (33+) with only the new plugin layout: what OBS 34 will require.
           ./obs-plugin/ci/obs-load-test.ps1 -PackageDir $pkg -NewLayoutOnly -StopWhen 'capture method' `
             -Expect '\[pushfps-obs\] loaded version 1\.2\.0', '\[pushfps-obs\] source created',
-                    '\[pushfps-obs\] capture method: game_capture', '\[pushfps-obs\] PushFPS is not running yet'
+                    '\[pushfps-obs\] capture method: game_capture', '\[pushfps-obs\] VeyraPushFPS is not running yet'
 
       - uses: actions/upload-artifact@v4
         if: always()
