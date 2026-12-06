@@ -5617,6 +5617,24 @@
    "ru": "Файл LUT"
   },
   {
+   "zh": "Likely7 与 DosukaSOL 共同制作（GPL-3.0）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "Likely7 與 DosukaSOL 共同製作（GPL-3.0）",
+   "en": "Made together by Likely7 and DosukaSOL (GPL-3.0)",
+   "ja": "Likely7 と DosukaSOL の共同制作（GPL-3.0）",
+   "ko": "Likely7과 DosukaSOL이 함께 만듦 (GPL-3.0)",
+   "nl": "Samen gemaakt door Likely7 en DosukaSOL (GPL-3.0)",
+   "de": "Gemeinsam gemacht von Likely7 und DosukaSOL (GPL-3.0)",
+   "es": "Hecho en conjunto por Likely7 y DosukaSOL (GPL-3.0)",
+   "fr": "Créé ensemble par Likely7 et DosukaSOL (GPL-3.0)",
+   "it": "Creato insieme da Likely7 e DosukaSOL (GPL-3.0)",
+   "pt-BR": "Feito em conjunto por Likely7 e DosukaSOL (GPL-3.0)",
+   "tr": "Likely7 ve DosukaSOL tarafından birlikte yapıldı (GPL-3.0)",
+   "ar": "من صنع Likely7 وDosukaSOL معًا (GPL-3.0)",
+   "pl": "Stworzony wspólnie przez Likely7 i DosukaSOL (GPL-3.0)",
+   "ru": "Сделано вместе Likely7 и DosukaSOL (GPL-3.0)"
+  },
+  {
    "zh": "Likely7 的实时视频引擎：AI 画质增强、超分辨率、HDR 和补帧",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "Likely7 的即時影像引擎：AI 畫質增強、超解析度、HDR 和補幀",
@@ -17678,7 +17696,7 @@
   },
   {
    "zh": "免费开源 · 基于 Veyra 构建",
-   "src": "qml/HomePage.qml",
+   "src": "portable/app/qml/HomePage.qml",
    "zh-TW": "免費開源 · 基於 Veyra 構建",
    "en": "Free and open source · built on Veyra",
    "ja": "無料・オープンソース · Veyra をベースに構築",
@@ -17693,6 +17711,24 @@
    "ar": "مصدر حر ومفتوح مبني على Veyra",
    "pl": "Wolne i otwarte źródło · zbudowany na Veyra",
    "ru": "Свободный и открытый исходный код, построенный на Veyra"
+  },
+  {
+   "zh": "免费开源 · 由 Likely7 与 DosukaSOL 共同制作",
+   "src": "qml/HomePage.qml",
+   "zh-TW": "免費開源 · 由 Likely7 與 DosukaSOL 共同製作",
+   "en": "Free and open source · made by Likely7 and DosukaSOL",
+   "ja": "無料・オープンソース · Likely7 と DosukaSOL の共同制作",
+   "ko": "무료 오픈 소스 · Likely7과 DosukaSOL이 함께 만듦",
+   "nl": "Gratis en open source · gemaakt door Likely7 en DosukaSOL",
+   "de": "Kostenlos und quelloffen · gemacht von Likely7 und DosukaSOL",
+   "es": "Gratis y de código abierto · hecho por Likely7 y DosukaSOL",
+   "fr": "Gratuit et open source · créé par Likely7 et DosukaSOL",
+   "it": "Gratuito e open source · creato da Likely7 e DosukaSOL",
+   "pt-BR": "Gratuito e de código aberto · feito por Likely7 e DosukaSOL",
+   "tr": "Ücretsiz ve açık kaynak · Likely7 ve DosukaSOL tarafından",
+   "ar": "مجاني ومفتوح المصدر · من صنع Likely7 وDosukaSOL",
+   "pl": "Darmowy i otwartoźródłowy · stworzony przez Likely7 i DosukaSOL",
+   "ru": "Бесплатно и с открытым исходным кодом · сделано Likely7 и DosukaSOL"
   },
   {
    "zh": "入点 I",
@@ -26622,24 +26658,6 @@
    "ar": "بناء على %1، معدل",
    "pl": "Na podstawie %1, zmodyfikowany",
    "ru": "На основании %1, изменено"
-  },
-  {
-   "zh": "基于 Veyra %1 构建（GPL-3.0，作者 Likely7）",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "基於 Veyra %1 構建（GPL-3.0，作者 Likely7）",
-   "en": "Built on Veyra %1 (GPL-3.0, by Likely7)",
-   "ja": "Veyra %1 をベースに構築（GPL-3.0、作者 Likely7）",
-   "ko": "Veyra %1 기반 (GPL-3.0, Likely7 제작)",
-   "nl": "Gebouwd op Veyra %1 (GPL-3,0, met Likely7)",
-   "de": "Gebaut auf Veyra %1 (GPL-3.0, von Likely7)",
-   "es": "Construido en Veyra %1 (GPL-3.0, por Likely7)",
-   "fr": "Construit sur Veyra %1 (GPL-3.0, par Likely7)",
-   "it": "Costruito su Veyra %1 (GPL-3.0, di Likely7)",
-   "pt-BR": "Construído em Veyra %1 (GPL-3.0, em Likely7)",
-   "tr": "Built on Veyra %1 (GPL-3.0, by Likely7)",
-   "ar": "Built on Veyra %1 (GPL-3.0, by Likely7)",
-   "pl": "Zbudowany na Veyra %1 (GPL- 3.0, przez Likely7)",
-   "ru": "Построен на Veyra %1 (GPL-3.0, на Likely7)"
   },
   {
    "zh": "基于开源项目 Veyra（GPL-3.0）打造，感谢原作者 Likely7",

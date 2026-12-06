@@ -2213,7 +2213,7 @@ VPage {
                             }
                             Text {
                                 objectName: "about-upstream-credit"
-                                text: qsTr("基于 Veyra %1 构建（GPL-3.0，作者 Likely7）").arg(veyra.upstreamVersion || "")
+                                text: qsTr("Likely7 与 DosukaSOL 共同制作（GPL-3.0）")
                                 color: Theme.t2
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsBody
