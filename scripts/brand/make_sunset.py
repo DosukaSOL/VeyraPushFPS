@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 DosukaSOL and the PushFPS contributors. Part of PushFPS, a modified version of Veyra.
-"""The PushFPS "Sunset City" look: the logo filled with a neon sunset over a palm-lined city, and
+# Copyright (C) 2026 DosukaSOL, Likely7 and the VeyraPushFPS contributors.
+"""The "Sunset City" look: the VeyraPushFPS logo filled with a neon sunset over a palm-lined city, and
 the layers of the startup intro (qml/Veyra/PushIntro.qml) and the website.
 
 Everything here is drawn from scratch (gradients, a striped sun, a procedural skyline, palm
@@ -19,8 +19,26 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parents[2]
 QML = ROOT / "qml/Veyra"
 WEB = ROOT / "website/assets"
-LOGO = Image.open(ROOT / "assets/pushfps-logo.png").convert("RGBA")   # 1200x410
-LW, LH = LOGO.size
+LW, LH = 1200, 410   # the canvas the intro (qml/Veyra/PushIntro.qml) was laid out for
+
+
+def _veyrapushfps_logo():
+    """The VeyraPushFPS horizontal logo (assets/brand) without its dark background, fitted into LW x LH."""
+    src = Image.open(ROOT / "assets/brand/veyrapushfps-logo.png").convert("RGBA")
+    px = np.array(src).astype(np.int32)
+    d = np.max(np.abs(px[:, :, :3] - np.array([13, 13, 15])), axis=2)
+    alpha = np.clip((d - 6) * 255 // 34, 0, 255).astype(np.uint8)
+    px[:, :, 3] = alpha
+    img = Image.fromarray(px.astype(np.uint8), "RGBA")
+    img = img.crop(img.getbbox())
+    scale = min((LW - 40) / img.width, (LH - 40) / img.height)
+    img = img.resize((round(img.width * scale), round(img.height * scale)), Image.LANCZOS)
+    canvas = Image.new("RGBA", (LW, LH), (0, 0, 0, 0))
+    canvas.alpha_composite(img, ((LW - img.width) // 2, (LH - img.height) // 2))
+    return canvas
+
+
+LOGO = _veyrapushfps_logo()
 S = 2                                                                  # logo art scale (2400x820)
 
 # Palette: night violet -> magenta -> hot pink -> coral -> gold at the horizon, teal water.
@@ -141,21 +159,29 @@ def palm(h, color=(20, 6, 40), lean=0.18, seed=3):
 
 
 def masks():
-    """Logo alpha split into parts: "Push" (white), "FPS" + swoosh (green, left of the
-    chevrons or above them) and the two chevrons."""
+    """Logo alpha split into the parts the intro moves: "push" = the gamepad, "fps" = the words, and the two
+    lime chevrons (the names are the intro's own)."""
     arr = np.array(LOGO).astype(np.int32)
     a = arr[:, :, 3]
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
-    yy, xx = np.mgrid[0:LH, 0:LW]
-    white = (r > 185) & (g > 185) & (b > 185) & (abs(r - g) < 35)
-    # Grow "Push" over its anti-aliased edge, inside the letters' own box only, and never onto green.
-    white = np.array(Image.fromarray((white * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 0
-    white &= (xx < 600) & (yy > 130) & (yy < 345) & ~(g - r > 25)
-    chev_zone = (xx >= 1036) & (yy >= 200) & ~((xx < 1062) & (yy < 300))
-    chev2 = chev_zone & (xx >= 1112) & ~white
-    chev1 = chev_zone & (xx < 1112) & ~white
-    push = white & ~chev_zone
-    fps = ~white & ~chev_zone
+    lime = (g > 150) & (g - b > 80) & (a > 0)
+    xx = np.mgrid[0:LH, 0:LW][1]
+    # The gamepad is the first run of filled columns; the words are everything after it. Only lime inside the
+    # gamepad counts as the chevrons (anti-aliased edges of the white words can read as a stray lime pixel).
+    filled_cols = (a > 40).any(axis=0)
+    x = 0
+    while x < LW and not filled_cols[x]:
+        x += 1
+    while x < LW and filled_cols[x]:
+        x += 1
+    pad_end = x
+    lime &= xx < pad_end
+    cols = np.where(lime.any(axis=0))[0]
+    mid = (cols.min() + cols.max()) // 2 if cols.size else pad_end // 2
+    chev1 = lime & (xx <= mid)
+    chev2 = lime & (xx > mid)
+    push = (a > 0) & ~lime & (xx < pad_end)
+    fps = (a > 0) & ~lime & (xx >= pad_end)
     out = {}
     for name, m in [("push", push), ("fps", fps), ("chev1", chev1), ("chev2", chev2)]:
         out[name] = Image.fromarray(np.where(m, a, 0).astype(np.uint8), "L")
@@ -271,7 +297,7 @@ def main():
     shade.putalpha(Image.fromarray(alpha, "L"))
     shade.save(QML / "sunset-shade.png", optimize=True)
 
-    if WEB.is_dir():
+    if False:   # VeyraPushFPS's website has its own look (website/); only the app's files are written
         home.resize((1100, int(home.height * 1100 / home.width)), Image.LANCZOS).save(WEB / "sunset-logo.webp", quality=90, method=6)
         home.resize((560, int(home.height * 560 / home.width)), Image.LANCZOS).save(WEB / "sunset-logo-560.webp", quality=90, method=6)
         city.resize((1600, 280), Image.LANCZOS).save(WEB / "sunset-skyline.webp", quality=88, method=6)

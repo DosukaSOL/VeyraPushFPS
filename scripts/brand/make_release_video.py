@@ -561,7 +561,7 @@ def scene_outro(canvas, t):
     t0 = beat(80)
     k = out_expo(at(t, t0, t0 + 0.7))
     fade = 1 - at(t, DURATION - 0.9, DURATION - 0.15)
-    logo = Image.open(os.path.join(ROOT, "assets", "pushfps-logo.png")).convert("RGBA")
+    logo = Image.open(os.path.join(ROOT, "website", "assets", "logo-wordmark.png")).convert("RGBA")   # VeyraPushFPS
     lw = int(880 * (1.1 - 0.1 * k))
     logo = logo.resize((lw, int(lw * logo.height / logo.width)), Image.LANCZOS)
     put(canvas, logo, 960 - lw / 2, 430 - logo.height / 2 - 40, k * fade)
