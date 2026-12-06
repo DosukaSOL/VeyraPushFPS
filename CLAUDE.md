@@ -31,8 +31,11 @@ feature before changing it. `AGENTS.md` is the engine's older work log (Chinese)
    commit. Never: community-modified NVIDIA files, community kernels, NVIDIA's model on non-NVIDIA cards. NVIDIA's
    Video Effects runtime (VFG, VideoSuperRes) is installed by the user from NVIDIA's own download
    (`pushInstallNvidiaVfx`, Settings → Components). No Steamworks SDK and no DRM in the code.
-5. **ANR ships with Apex Compute's approval** (`packaging/anr.json`, pinned by SHA-256). Credit as text only, never
-   their logo (their request). Only ANR's own folder is taken from their package.
+5. **ANR ships with Apex Compute's approval** (`packaging/anr.json`, pinned by SHA-256), but it is **not open
+   source**: never commit, publish or attach ANR's files or code (the repository, a release, a public artifact, the
+   depot's `source` folder, a website or a video all leave them out) until Apex Compute open-sources it themselves.
+   Using it and naming them is fine. Credit as text only, never their logo (their request). Only ANR's own folder is
+   taken from their package, at build time.
 6. **PushFPS Native is built in** (`native\`, `packaging/native.json`, `brand::kNativeVersion`: change both together).
    Every text that explains installing it says: single-player games without anti-cheat only, and why (anti-cheat cannot
    tell it from a cheat; accounts get banned).

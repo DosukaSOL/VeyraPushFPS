@@ -92,7 +92,10 @@ CORPORATION & AFFILIATES) under the MIT License, in `third_party/nis`; the licen
 - Never: community-modified NVIDIA files, community kernels without a licence, NVIDIA's model on non-NVIDIA cards.
 - NVIDIA's Video Effects runtime (NVIDIA frame generation and VideoSuperRes) is not in the build. The user
   downloads NVIDIA's own package and *Settings → Components and licences* installs the NVIDIA-signed files from it.
-- ANR by Apex Compute is included with Apex Compute's approval (packaging/anr.json), credited as text only.
+- ANR by Apex Compute is included with Apex Compute's approval (packaging/anr.json), credited as text only. ANR is
+  Apex Compute's own closed software, not open source and not covered by VeyraPushFPS's licence: its source and its
+  files are not in this repository and this project does not publish them. Only VeyraPushFPS's code that loads it
+  is here (`src/ngx/AnrProvider.cpp`).
 
 ## Source code
 

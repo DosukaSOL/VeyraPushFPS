@@ -1220,12 +1220,17 @@ licence text with the program (`usr/share/doc/pushfps` in the AppImage and folde
 no NVIDIA binary is included, and MIT is compatible with GPL-3.0. PushFPS's use of NIS is not endorsed by
 NVIDIA.
 
-### ANR in PushFPS
+### ANR in VeyraPushFPS
 
-PushFPS offers ANR frame generation exactly as Veyra 2.1.6 does: Veyra's independently written host is in the
-program, and PushFPS ships, downloads and mirrors no ANR file (provider DLL, models, configuration or loader).
-The choice stays unavailable until the user places ANR's own files in `runtime\experimental\anr` themselves,
-under ANR's terms. `brand::kAnrFrameGeneration` in `include/veyra/Brand.h` can hide it again.
+ANR (Apex Neural Rendering FG) is Apex Compute's own software. It is **not open source** and is not covered by
+VeyraPushFPS's licence: neither its source code nor its files are part of this repository, and this project does
+not publish them anywhere (no GitHub release, no public build artifact, nothing in the Steam build's `source`
+folder). VeyraPushFPS's Steam build carries ANR's unmodified runtime in `runtime\experimental\anr` with Apex
+Compute's approval; the build takes it from Apex Compute's own release and checks it against the SHA-256 values in
+`packaging/anr.json`. What is in this repository is VeyraPushFPS's own code that loads it (Veyra's independently
+written host, `include/veyra/ngx/AnrProvider.h` and `src/ngx/AnrProvider.cpp`). The GPL section 7 permission in
+`NOTICE.md` names ANR, so conveying VeyraPushFPS with ANR never requires ANR's source. Apex Compute is credited as
+text only, never with their logo (their request). The dated notes below are history from before that approval.
 
 ## Apex Neural Rendering FG local experiment (2026-11-12)
 
