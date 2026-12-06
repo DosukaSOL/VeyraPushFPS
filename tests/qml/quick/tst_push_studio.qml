@@ -450,7 +450,7 @@ Item {
             const desktop = control(studio, "mixer-desktop")
             compare(desktop.subtitle, qsTr("关闭：不进入录制和直播"))
             veyra.setPreference("mixDesktopOn", true)
-            compare(desktop.subtitle, qsTr("除 PushFPS 外的所有声音"))
+            compare(desktop.subtitle, qsTr("除 VeyraPushFPS 外的所有声音"))
             desktop.moved(-12.3)
             compare(veyra.preferences.mixDesktopDb, -12)
             desktop.muteToggled()

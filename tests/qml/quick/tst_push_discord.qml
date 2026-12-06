@@ -26,7 +26,7 @@ Item {
         function test_off_until_switched_on_and_the_game_name_follows() {
             compare(status.objectName, "set-discord-presence-row")
             verify(control(status, "set-discord-presence").checked === false, "nothing saved: off")
-            compare(status.hint, qsTr("在 Discord 个人资料上向好友显示你正在用 PushFPS 玩什么：游戏配置的名称、主机和帧率。只在播放主机画面时显示，需要这台电脑上运行 Discord"))
+            compare(status.hint, qsTr("在 Discord 个人资料上向好友显示你正在用 VeyraPushFPS 玩什么：游戏配置的名称、主机和帧率。只在播放主机画面时显示，需要这台电脑上运行 Discord"))
             verify(!game.visible, "the game row only while the status is on")
             control(status, "set-discord-presence").toggled(true)
             verify(veyra.preferences.pushDiscordPresence === true)
@@ -43,7 +43,7 @@ Item {
         function test_the_hint_says_what_the_connection_does() {
             veyra.setPreference("pushDiscordPresence", true)
             // Switched on a moment ago: the bridge has not answered yet; nothing is said about Discord.
-            compare(status.hint, qsTr("在 Discord 个人资料上向好友显示你正在用 PushFPS 玩什么：游戏配置的名称、主机和帧率。只在播放主机画面时显示，需要这台电脑上运行 Discord"))
+            compare(status.hint, qsTr("在 Discord 个人资料上向好友显示你正在用 VeyraPushFPS 玩什么：游戏配置的名称、主机和帧率。只在播放主机画面时显示，需要这台电脑上运行 Discord"))
             veyra.pushDiscord = ({on: true, state: "looking", showing: false, picture: false})
             compare(status.hint, qsTr("没有找到 Discord：请在这台电脑上打开 Discord 应用（网页版不行）"))
             compare(status.hintColor, Theme.warn, "said as a warning")
@@ -55,7 +55,7 @@ Item {
             veyra.pushDiscord = ({on: true, state: "connected", showing: true, picture: true})
             compare(status.hint, qsTr("正在 Discord 上显示。好友看不到时，请在 Discord 的设置 → 活动隐私中打开活动分享"))
             veyra.pushDiscord = ({on: true, state: "refused", showing: false, picture: true})
-            compare(status.hint, qsTr("Discord 不认识 PushFPS 的应用 ID，请更新 PushFPS"))
+            compare(status.hint, qsTr("Discord 不认识 VeyraPushFPS 的应用 ID，请更新 VeyraPushFPS"))
             compare(status.hintColor, Theme.warn)
             compare(game.hint, qsTr("显示所选游戏配置的名称；关闭后只显示主机和帧率"))
         }
