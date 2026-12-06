@@ -267,6 +267,9 @@ struct QmlPlayerBridge::Impl {
     QProcess* pushCardTest = nullptr;       // PushFlowBench while the card test runs
     QString pushCardScene;                  // the card scene now shown in recordings and streams (its name); empty: the game
     QVariantMap pushCardTestResult;         // its last result
+    // Once-per-session hint that the source looks like an undeclared HLG feed.
+    // Same pattern as tearingNoticeSession above.
+    uint64_t iptvHlgHintSession = 0;
 
     // The chain the UI edits, kept in step with the facade's pending settings.
     engine::EffectChain chain;

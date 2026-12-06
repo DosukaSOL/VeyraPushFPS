@@ -644,6 +644,15 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             else emit notice(tr("显存在设置未变时增加了 %1 GB，正在尝试回收；回收结果见诊断日志。原因尚未确认。")
                                  .arg(impl_->snapshot.vramRunawayMiB / 1024.0, 0, 'f', 1), true);
         }
+        const auto& displayed = impl_->snapshot;
+        // The source looks like an undeclared IPTV HLG feed and the switch is off.
+        // Nothing is inferred - the picture stays SDR - this only says where the
+        // switch is. Said once per session.
+        if (displayed.running && !displayed.image && displayed.sourceLooksLikeUndeclaredHlg
+            && displayed.sourceLooksLikeUndeclaredHlgSession != impl_->iptvHlgHintSession) {
+            impl_->iptvHlgHintSession = displayed.sourceLooksLikeUndeclaredHlgSession;
+            emit notice(tr("当前视频可能是 HLG（码流未声明），画面按 SDR 显示。可在「专业 → 显示」开启「HLG 自动识别」修正。"), true);
+        }
         updateMaskOverlay();
         tickSubtitles();
         tickImageBatch();
