@@ -11,7 +11,7 @@
 //    reason the part itself gives), off, on. "Asked for" and "running" are told apart: a part that was
 //    asked for and could not start says so, and PushFlow runs as it does without it.
 //  - One emergency stop for all of them, for this run of the program only: the environment variable
-//    VEYRA_PUSHFLOW2_OFF, which `PushFPS.exe --safe-mode` sets. Saved choices are not touched by it.
+//    VEYRA_PUSHFLOW2_OFF, which `VeyraPushFPS.exe --safe-mode` sets. Saved choices are not touched by it.
 //  - Nothing here is part of the settings a preset stores: the preference `pushFlow2` is the only
 //    place, a small JSON object of yes/no values, so an older PushFPS reads its own settings as before.
 #pragma once

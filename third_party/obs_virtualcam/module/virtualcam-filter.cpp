@@ -122,7 +122,7 @@ VCamFilter::~VCamFilter()
 
 const wchar_t *VCamFilter::FilterName() const
 {
-	return L"PushFPS Virtual Camera";
+	return L"VeyraPushFPS Virtual Camera";
 }
 
 STDMETHODIMP VCamFilter::Pause()

@@ -46,7 +46,7 @@ bool sameFile(const std::filesystem::path& a,const std::filesystem::path& b){
 bool machineCurrent(){
     for(bool x86:{false,true}){
         const auto path=virtualcam::registeredModule(x86,true);
-        if(path.empty()||!sameFile(path,modules()/(x86?L"pushfps-virtualcam32.dll":L"pushfps-virtualcam64.dll")))return false;
+        if(path.empty()||!sameFile(path,modules()/(x86?L"veyrapushfps-virtualcam32.dll":L"veyrapushfps-virtualcam64.dll")))return false;
     }
     return true;
 }
@@ -183,12 +183,12 @@ struct VirtualCamera::State {
         return process==GetCurrentProcessId()?window:nullptr;
     }
     bool setup(bool remove,std::wstring& why){
-        const auto file=modules()/L"pushfps-camera-setup.exe";
+        const auto file=modules()/L"veyrapushfps-camera-setup.exe";
         {
             std::lock_guard lock(control);pollSetupLocked();
             if(setupProcess||installing){why=L"正在安装摄像机组件，请等待";return false;}
             std::error_code ec;
-            if(!std::filesystem::is_regular_file(file,ec)){why=L"虚拟摄像机组件不完整，请重新安装 PushFPS";return false;}
+            if(!std::filesystem::is_regular_file(file,ec)){why=L"虚拟摄像机组件不完整，请重新安装 VeyraPushFPS";return false;}
             setupRemoves=remove;installing=true;
             {std::lock_guard text(textMutex);setupError.clear();}
         }
@@ -318,15 +318,15 @@ bool VirtualCamera::start(uint32_t rate,std::wstring& error){
     }
     if(s.ownership){CloseHandle(s.ownership);s.ownership=nullptr;}
     const auto directory=modules();
-    const auto x64=directory/L"pushfps-virtualcam64.dll",x86=directory/L"pushfps-virtualcam32.dll";
+    const auto x64=directory/L"veyrapushfps-virtualcam64.dll",x86=directory/L"veyrapushfps-virtualcam32.dll";
     std::error_code ec;
     if(!std::filesystem::is_regular_file(x64,ec)||!std::filesystem::is_regular_file(x86,ec)){
-        error=L"虚拟摄像机组件不完整，请重新安装 PushFPS";s.fail(error);return false;
+        error=L"虚拟摄像机组件不完整，请重新安装 VeyraPushFPS";s.fail(error);return false;
     }
-    SetLastError(0);HANDLE owner=CreateMutexW(nullptr,FALSE,L"Local\\PushFPSVirtualCameraProducerV1");
+    SetLastError(0);HANDLE owner=CreateMutexW(nullptr,FALSE,L"Local\\VeyraPushFPSVirtualCameraProducerV1");
     const DWORD last=GetLastError();
     if(!owner||last==ERROR_ALREADY_EXISTS){
-        if(owner)CloseHandle(owner);error=L"另一个 PushFPS 窗口已启用虚拟摄像机";s.fail(error);return false;
+        if(owner)CloseHandle(owner);error=L"另一个 VeyraPushFPS 窗口已启用虚拟摄像机";s.fail(error);return false;
     }
     s.pollSetupLocked();s.systemInstalled=machineRegistered();
     s.systemOutdated=s.systemInstalled.load()&&!machineCurrent();

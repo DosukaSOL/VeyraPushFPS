@@ -5,7 +5,7 @@
     Install-PushFPS.cmd        double-click to install
     Install-PushFPS.ps1        the installer (Veyra runtime package hashes pinned in it)
     READ ME FIRST.txt
-    PushFPS-files\             PushFPS.exe, its QML interface, shaders and licence files
+    PushFPS-files\             VeyraPushFPS.exe, its QML interface, shaders and licence files
     PushFPS-files\runtime\experimental\pushflow\   PushFlow: ONNX Runtime + DirectML and the RIFE models
 #>
 [CmdletBinding()]
@@ -57,7 +57,7 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $files | Out-Null
 
 # The program and everything built next to it that the runtime package does not already have newer.
-Copy-Item (Join-Path $BuildDir 'PushFPS.exe') $files
+Copy-Item (Join-Path $BuildDir 'VeyraPushFPS.exe') $files
 # PushFlowBench: PushFlow timings on the player's graphics card (docs/PUSHFLOW.md), when it was built.
 $bench = Join-Path $BuildDir 'PushFlowBench.exe'
 if (Test-Path $bench) { Copy-Item $bench $files } else { Write-Warning 'PushFlowBench.exe not built: not packaged' }
@@ -78,7 +78,7 @@ if (Test-Path $dovi) {
 # (src/virtualcam; licences in licenses\virtual-camera, copied with the licenses folder below). Nothing is
 # registered by installing PushFPS: the user turns the camera on in Settings.
 $camera = Join-Path $BuildDir 'virtualcam'
-$cameraFiles = 'pushfps-virtualcam64.dll', 'pushfps-virtualcam32.dll', 'pushfps-camera-setup.exe'
+$cameraFiles = 'veyrapushfps-virtualcam64.dll', 'veyrapushfps-virtualcam32.dll', 'veyrapushfps-camera-setup.exe'
 if (@($cameraFiles | Where-Object { -not (Test-Path (Join-Path $camera $_)) }).Count -eq 0) {
     $cameraOut = Join-Path $files 'virtualcam'
     New-Item -ItemType Directory -Force $cameraOut | Out-Null

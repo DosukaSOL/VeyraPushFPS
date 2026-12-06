@@ -628,7 +628,7 @@ target_compile_options(veyra_push_gpu_tests PRIVATE /utf-8)
 target_link_libraries(veyra_push_gpu_tests PRIVATE veyra_pipeline)
 add_dependencies(veyra_push_gpu_tests veyra_shader_push_overlay veyra_shader_push_overlay_fill veyra_shader_push_overlay_compose veyra_shader_push_guard veyra_shader_push_predict veyra_shader_nr_residual veyra_shader_push_hud_lock_update veyra_shader_push_hud_lock_compose veyra_shader_push_hud_still veyra_shader_push_compare_sbs veyra_shader_push_compare_vertical veyra_shader_push_compare_raw veyra_shader_push_compare_overlay veyra_shader_push_layer_blend veyra_shader_push_canvas_convert veyra_shader_push_ambient_down veyra_shader_push_ambient_blur veyra_shader_push_flow_pack veyra_shader_push_flow_unpack veyra_shader_push_flow_reconstruct)
 
-# PushFlowBench (tools/pushflow_bench): PushFlow timings on this PC's GPU, as JSON; shipped next to PushFPS.exe.
+# PushFlowBench (tools/pushflow_bench): PushFlow timings on this PC's GPU, as JSON; shipped next to VeyraPushFPS.exe.
 add_executable(veyra_pushflow_bench tools/pushflow_bench/main.cpp)
 target_compile_features(veyra_pushflow_bench PRIVATE cxx_std_20)
 target_compile_options(veyra_pushflow_bench PRIVATE /utf-8)
@@ -1822,9 +1822,9 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   # around, which is not what a player should look like. Diagnostics still reach
   # the log file through the logger.
   add_executable(veyra_qml_ui WIN32 apps/veyra-qml/main.cpp src/ui/QmlDataDirectory.cpp src/ui/QmlDiskCache.cpp)
-  # PushFPS: the shipped program is PushFPS.exe. The target keeps Veyra's name so upstream
+  # PushFPS: the shipped program is VeyraPushFPS.exe. The target keeps Veyra's name so upstream
   # CMake changes keep merging; the program finds itself through GetModuleFileNameW.
-  set_target_properties(veyra_qml_ui PROPERTIES OUTPUT_NAME PushFPS)
+  set_target_properties(veyra_qml_ui PROPERTIES OUTPUT_NAME VeyraPushFPS)
   add_dependencies(veyra_qml_ui veyra_virtualcam_components)
   if(VEYRA_ENABLE_LIBDOVI)
     add_custom_target(veyra_libdovi_runtime ALL
@@ -2441,7 +2441,7 @@ endif()
 set(VEYRA_RESOURCE_FILENAME "Veyra.exe")
 configure_file(apps/veyra/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/veyra-version.rc @ONLY)
 if(TARGET veyra_qml_ui)
-  set(VEYRA_RESOURCE_FILENAME "PushFPS.exe")
+  set(VEYRA_RESOURCE_FILENAME "VeyraPushFPS.exe")
   configure_file(apps/veyra/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/veyra-qml-version.rc @ONLY)
   target_sources(veyra_qml_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/veyra-qml-version.rc)
 endif()

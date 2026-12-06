@@ -347,7 +347,7 @@ jobs:
               [System.IO.File]::WriteAllBytes('D:\pf\logs\pushfps-last-failure.txt', [System.Text.Encoding]::Unicode.GetBytes($note))
               [System.IO.File]::WriteAllText('D:\pf\logs\pushfps-last-session.txt', 'source=xbox size=1920x1080 fg=pushflow_3X_fast nr=1 sr=0 hdr=0')
             }
-            $p = Start-Process D:\pf\PushFPS.exe -ArgumentList $a -PassThru
+            $p = Start-Process D:\pf\VeyraPushFPS.exe -ArgumentList $a -PassThru
             Start-Sleep -Seconds $(if ($s.sender) { 20 } else { 14 })
             $p.Refresh()
             $hwnd = $p.MainWindowHandle

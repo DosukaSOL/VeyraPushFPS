@@ -218,7 +218,7 @@ DialogLayer {
         VRow {
             objectName: "pushfps-kbm-release-row"
             label: qsTr("交还键")
-            help: qsTr("开始和结束：点击画面或按这个键，鼠标和键盘就交给主机；再按一次（或 Alt+Tab）就交还给电脑。交给主机时，没被用到的 F1–F12 仍然是 PushFPS 的快捷键")
+            help: qsTr("开始和结束：点击画面或按这个键，鼠标和键盘就交给主机；再按一次（或 Alt+Tab）就交还给电脑。交给主机时，没被用到的 F1–F12 仍然是 VeyraPushFPS 的快捷键")
             hint: kbm.kbmState.listenControl === kbm.allControls.length ? qsTr("请按一个键…") : ""
             hintBelow: true
             RowLayout {

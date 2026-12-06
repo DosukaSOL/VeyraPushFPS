@@ -76,7 +76,7 @@ ColumnLayout {
         }
         VRow {
             label: qsTr("打开时自动连接")
-            hint: qsTr("打开 PushFPS 时直接连接上次使用的采集卡")
+            hint: qsTr("打开 VeyraPushFPS 时直接连接上次使用的采集卡")
             VSwitch { objectName: "home-autoconnect"; checked: app.autoConnect; onToggled: on => app.autoConnect = on }
         }
         // A Flow, not a row: where the two buttons do not fit beside each other (German in the narrow left pane)

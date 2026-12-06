@@ -44,9 +44,12 @@ std::string chosenGame(const QString& profilesJson, const QString& console) {
 } // namespace
 
 namespace {
+// VeyraPushFPS: the status needs the program's own application in Discord (Brand.h kDiscordApplicationId); until
+// it exists nothing is offered and nothing connects.
+bool offered() { return brand::kDiscordApplicationId[0] != '\0'; }
 QVariantMap switchedOff() {
     return QVariantMap{{QStringLiteral("on"), false}, {QStringLiteral("state"), QStringLiteral("off")}, {QStringLiteral("showing"), false},
-                       {QStringLiteral("picture"), false}};
+                       {QStringLiteral("picture"), false}, {QStringLiteral("offered"), offered()}};
 }
 } // namespace
 
@@ -61,7 +64,7 @@ void QmlPlayerBridge::tickDiscord() {
     i.discordTickAt = now + std::chrono::seconds(1);
 
     QVariantMap state;
-    const bool on = i.prefBool("pushDiscordPresence", false);
+    const bool on = offered() && i.prefBool("pushDiscordPresence", false);
     if (!on) {
         if (i.discord) {
             i.discord.reset();   // clears the line and closes the connection

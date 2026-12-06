@@ -41,13 +41,15 @@ int main() {
     CHECK(pushPickCaptureDevice({L"USB Video", L"Game Capture HD60 X"}) == 1);                                 // a named card before an unnamed one
     CHECK(pushPickCaptureDevice({L"Cam Link 4K", L"Game Capture HD60 X"}) == 0);                               // two cards: the first, as before
     CHECK(pushPickCaptureDevice({L"Integrated Camera"}) == 0);                                                 // only a camera: it is still offered
-    CHECK(pushPickCaptureDevice({L"OBS Virtual Camera", L"PushFPS Virtual Camera"}) == -1);                    // programs' cameras only: nothing
+    CHECK(pushPickCaptureDevice({L"OBS Virtual Camera", L"VeyraPushFPS Virtual Camera"}) == -1);                    // programs' cameras only: nothing
     CHECK(pushPickCaptureDevice({L"Elgato Facecam", L"Elgato 4K X"}) == 1);
     CHECK(pushPickCaptureDevice({L"HD Webcam C920", L"Logitech BRIO"}) == 0);
-    // PushFPS's own virtual camera is not offered as a capture source; other programs' cameras stay listed.
-    CHECK(pushIsOwnCamera(L"PushFPS Virtual Camera"));
-    CHECK(!pushIsOwnCamera(L"OBS Virtual Camera") && !pushIsOwnCamera(L"Veyra Virtual Camera") && !pushIsOwnCamera(L"PushFPS Virtual Camera 2"));
-    CHECK(kind(L"PushFPS Virtual Camera") == K::Virtual);   // and never chosen by itself: the pick's own rule
+    // VeyraPushFPS's own virtual camera is not offered as a capture source; other programs' cameras stay listed,
+    // PushFPS's among them (another program on the same PC).
+    CHECK(pushIsOwnCamera(L"VeyraPushFPS Virtual Camera"));
+    CHECK(!pushIsOwnCamera(L"OBS Virtual Camera") && !pushIsOwnCamera(L"Veyra Virtual Camera") && !pushIsOwnCamera(L"VeyraPushFPS Virtual Camera 2"));
+    CHECK(!pushIsOwnCamera(L"PushFPS Virtual Camera"));
+    CHECK(kind(L"VeyraPushFPS Virtual Camera") == K::Virtual);   // and never chosen by itself: the pick's own rule
     std::printf(failures ? "%d FAILED\n" : "ALL PASSED (0 failures)\n", failures);
     return failures ? 1 : 0;
 }

@@ -843,15 +843,15 @@
     {
      "file": "tests/unit/PushCaptureDevicePickTests.cpp",
      "ci": "veyra_push_capture_device_pick_tests",
-     "contains": "pushIsOwnCamera(L\"PushFPS Virtual Camera\")"
+     "contains": "pushIsOwnCamera(L\"VeyraPushFPS Virtual Camera\")"
     },
     {
      "file": "src/virtualcam/virtualcam-guid.h",
-     "contains": "VeyraCameraName[]=L\"PushFPS Virtual Camera\""
+     "contains": "VeyraCameraName[]=L\"VeyraPushFPS Virtual Camera\""
     },
     {
      "file": "include/veyra/source/PushCaptureDevicePick.h",
-     "contains": "kPushOwnCameraName = L\"PushFPS Virtual Camera\""
+     "contains": "kPushOwnCameraName = L\"VeyraPushFPS Virtual Camera\""
     },
     {
      "file": "src/ui/bridge/Capture.cpp",

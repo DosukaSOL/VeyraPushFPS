@@ -61,7 +61,7 @@ UpdateChecker::~UpdateChecker() {
     }
 }
 void UpdateChecker::startAutomaticCheck() {
-    if (automaticScheduled_) return;
+    if (automaticScheduled_ || !available()) return;
     automaticScheduled_ = true;
     QTimer::singleShot(2500, this, [this] {
         // A manual check made during startup already fulfils this run's check.
@@ -69,12 +69,13 @@ void UpdateChecker::startAutomaticCheck() {
     });
 }
 void UpdateChecker::check(bool manual) {
+    if (!available()) return;   // VeyraPushFPS: Steam updates the program
     if (checking()) { manual_ = manual_ || manual; return; }
     manual_ = manual;
     body_.clear(); failure_.clear();
     QNetworkRequest request(endpoint_);
     request.setRawHeader("Accept", "application/vnd.github+json");
-    request.setRawHeader("User-Agent", "PushFPS-Update-Check");
+    request.setRawHeader("User-Agent", "VeyraPushFPS-Update-Check");
     request.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setMaximumRedirectsAllowed(3);
@@ -243,7 +244,7 @@ void UpdateChecker::download(const QUrl& url, qint64 limit, std::function<void(Q
     });
 }
 bool UpdateChecker::canInstallExtras() const {
-    if (publicKeyPem_.isEmpty() || installDir_.isEmpty()) return false;
+    if (!available() || publicKeyPem_.isEmpty() || installDir_.isEmpty()) return false;
     QFile f(QDir(installDir_).filePath(QStringLiteral("PushFPS-VERSION.txt")));
     if (!f.open(QIODevice::ReadOnly)) return false;   // a portable or development copy has no installer record
     const auto installed = parseInstalledVersionFile(f.read(64 * 1024));

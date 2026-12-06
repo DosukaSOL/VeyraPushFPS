@@ -4,7 +4,7 @@
 // PushFPS tools for finding out what went wrong and what a PC can do:
 //  - the crash notice: after PushFPS stopped unexpectedly, the next start says so and offers a
 //    summary to copy that holds nothing personal (engine/PushCrashNote.h);
-//  - the graphics card test: PushFlowBench.exe (shipped beside PushFPS.exe) run in its own process,
+//  - the graphics card test: PushFlowBench.exe (shipped beside VeyraPushFPS.exe) run in its own process,
 //    with a result the user can copy;
 //  - the performance report: what the session playing now really does (engine/PushPerfReport.h).
 #include "../QmlPlayerBridge_p.h"

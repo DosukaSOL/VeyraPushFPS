@@ -14,14 +14,15 @@ VRow {
     readonly property bool on: veyra.preferences.pushDiscordPresence === true
     readonly property var st: veyra.pushDiscord || ({})
     objectName: part === "game" ? "set-discord-presence-game-row" : "set-discord-presence-row"
-    visible: part !== "game" || on
+    // VeyraPushFPS: offered once the program has its own Discord application (Brand.h kDiscordApplicationId).
+    visible: st.offered !== false && (part !== "game" || on)
     label: part === "game" ? qsTr("显示游戏名称") : qsTr("Discord 状态")
     hintBelow: part !== "game"
     hint: {
         if (part === "game") return qsTr("显示所选游戏配置的名称；关闭后只显示主机和帧率")
         if (!on || st.on !== true)
-            return qsTr("在 Discord 个人资料上向好友显示你正在用 PushFPS 玩什么：游戏配置的名称、主机和帧率。只在播放主机画面时显示，需要这台电脑上运行 Discord")
-        if (st.state === "refused") return qsTr("Discord 不认识 PushFPS 的应用 ID，请更新 PushFPS")
+            return qsTr("在 Discord 个人资料上向好友显示你正在用 VeyraPushFPS 玩什么：游戏配置的名称、主机和帧率。只在播放主机画面时显示，需要这台电脑上运行 Discord")
+        if (st.state === "refused") return qsTr("Discord 不认识 VeyraPushFPS 的应用 ID，请更新 VeyraPushFPS")
         if (st.state !== "connected") return qsTr("没有找到 Discord：请在这台电脑上打开 Discord 应用（网页版不行）")
         if (st.showing === true) return qsTr("正在 Discord 上显示。好友看不到时，请在 Discord 的设置 → 活动隐私中打开活动分享")
         return st.picture === true ? qsTr("已连接 Discord：马上显示") : qsTr("已连接 Discord：播放主机画面时显示")

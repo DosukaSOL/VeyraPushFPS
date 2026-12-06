@@ -24,12 +24,16 @@ class UpdateChecker final : public QObject {
     // PushFPS (4.5.2): the installer's optional extras (AI picture enhancement on most cards) were left out
     // of this install, and this install can be repeated with them (it has the installer's record).
     Q_PROPERTY(bool canInstallExtras READ canInstallExtras NOTIFY releaseChanged)
+    // VeyraPushFPS: updates come from Steam, so the build has no endpoint (Brand.h kUpdateChecks) and nothing is
+    // ever asked of GitHub; the interface hides the update row when this is false.
+    Q_PROPERTY(bool available READ available CONSTANT)
 public:
     explicit UpdateChecker(QString currentVersion, QObject* parent = nullptr,
         QUrl endpoint = QUrl(QString::fromLatin1(veyra::brand::kLatestReleaseApi)),
         int timeoutMs = 12000);
     ~UpdateChecker() override;
     bool checking() const { return reply_ != nullptr; }
+    bool available() const { return endpoint_.isValid() && !endpoint_.isEmpty(); }
     QString latestVersion() const { return latestVersion_; }
     QUrl releaseUrl() const { return releaseUrl_; }
     Q_INVOKABLE void startAutomaticCheck();

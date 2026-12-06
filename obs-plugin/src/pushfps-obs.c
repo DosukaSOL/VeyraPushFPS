@@ -34,8 +34,8 @@ OBS_DECLARE_MODULE()
 #define PLUGIN_NAME "pushfps-obs"
 #define PLUGIN_VERSION "1.2.0"
 #define SOURCE_ID "pushfps_source"
-#define PUSHFPS_EXE L"PushFPS.exe"
-#define DEFAULT_PATH L"%LOCALAPPDATA%\\Programs\\PushFPS\\PushFPS.exe"
+#define PUSHFPS_EXE L"VeyraPushFPS.exe"
+#define DEFAULT_PATH L"%LOCALAPPDATA%\\Programs\\VeyraPushFPS\\VeyraPushFPS.exe"
 #define SCAN_INTERVAL 1.5f
 
 #define plog(level, fmt, ...) blog(level, "[" PLUGIN_NAME "] " fmt, ##__VA_ARGS__)
@@ -170,7 +170,7 @@ static bool window_string(HWND hwnd, char *out, size_t out_len)
 	wide_to_utf8(wclass, cls, sizeof(cls));
 	encode_part(title, enc_title, sizeof(enc_title));
 	encode_part(cls, enc_class, sizeof(enc_class));
-	return snprintf(out, out_len, "%s:%s:PushFPS.exe", enc_title, enc_class) < (int)out_len;
+	return snprintf(out, out_len, "%s:%s:VeyraPushFPS.exe", enc_title, enc_class) < (int)out_len;
 }
 
 static void resolve_exe_path(const char *configured, wchar_t *out, DWORD out_len)
@@ -196,14 +196,14 @@ static const char *launch_pushfps(const char *configured_path)
 	wchar_t path[MAX_PATH * 2];
 	resolve_exe_path(configured_path, path, MAX_PATH * 2);
 	if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES)
-		return "PushFPS.exe not found; set its location in the source properties";
+		return "VeyraPushFPS.exe not found; set its location in the source properties";
 	wchar_t dir[MAX_PATH * 2];
 	wcscpy_s(dir, MAX_PATH * 2, path);
 	wchar_t *slash = wcsrchr(dir, L'\\');
 	if (slash)
 		*slash = 0;
 	HINSTANCE r = ShellExecuteW(NULL, L"open", path, L"--obs-game-capture", dir, SW_SHOWNORMAL);
-	return (INT_PTR)r > 32 ? "started" : "could not start PushFPS.exe";
+	return (INT_PTR)r > 32 ? "started" : "could not start VeyraPushFPS.exe";
 }
 
 /* ------------------------------------------------------------ child source -- */
@@ -235,7 +235,7 @@ static void rebuild_child(struct pushfps_source *ps, int method)
 {
 	obs_data_t *settings = child_settings(method, ps->window);
 	const char *kind = method == METHOD_GAME ? "game_capture" : "window_capture";
-	obs_source_t *fresh = obs_source_create_private(kind, "PushFPS capture", settings);
+	obs_source_t *fresh = obs_source_create_private(kind, "VeyraPushFPS capture", settings);
 	obs_data_release(settings);
 	if (!fresh)
 		plog(LOG_WARNING, "could not create %s (is the win-capture plugin installed?)", kind);
@@ -260,7 +260,7 @@ static void rebuild_child(struct pushfps_source *ps, int method)
 static const char *ps_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
-	return "PushFPS";
+	return "VeyraPushFPS";
 }
 
 static void ps_update(void *data, obs_data_t *settings)
@@ -281,7 +281,7 @@ static void *ps_create(obs_data_t *settings, obs_source_t *source)
 	ps->self = source;
 	ps->child_method = -1;
 	InitializeCriticalSection(&ps->lock);
-	strcpy_s(ps->window, sizeof(ps->window), "PushFPS::PushFPS.exe");
+	strcpy_s(ps->window, sizeof(ps->window), "VeyraPushFPS::VeyraPushFPS.exe");
 	ps_update(ps, settings);
 	plog(LOG_INFO, "source created");
 	return ps;
@@ -332,10 +332,10 @@ static void ps_tick(void *data, float seconds)
 				obs_source_update(ps->child, s);
 				obs_data_release(s);
 			}
-			plog(LOG_INFO, "found the PushFPS window");
+			plog(LOG_INFO, "found the VeyraPushFPS window");
 		} else if (!hwnd && !ps->logged_missing) {
 			ps->logged_missing = true;
-			plog(LOG_INFO, "PushFPS is not running yet; waiting for it");
+			plog(LOG_INFO, "VeyraPushFPS is not running yet; waiting for it");
 		}
 	}
 	if (rebuild)
@@ -396,7 +396,7 @@ static bool ps_launch_clicked(obs_properties_t *props, obs_property_t *p, void *
 	struct pushfps_source *ps = data;
 	UNUSED_PARAMETER(p);
 	UNUSED_PARAMETER(props);
-	plog(LOG_INFO, "open PushFPS: %s", launch_pushfps(ps ? ps->exe_path : ""));
+	plog(LOG_INFO, "open VeyraPushFPS: %s", launch_pushfps(ps ? ps->exe_path : ""));
 	return true; /* refresh the status line */
 }
 
@@ -407,28 +407,28 @@ static obs_properties_t *ps_properties(void *data)
 
 	const bool running = find_pushfps_window() != NULL;
 	obs_properties_add_text(props, "status",
-				running ? "PushFPS is running. Its picture shows here."
-					: "PushFPS is not running. Click \"Open PushFPS\" or show this source.",
+				running ? "VeyraPushFPS is running. Its picture shows here."
+					: "VeyraPushFPS is not running. Click \"Open VeyraPushFPS\" or show this source.",
 				OBS_TEXT_INFO);
-	obs_properties_add_button(props, "launch", "Open PushFPS", ps_launch_clicked);
+	obs_properties_add_button(props, "launch", "Open VeyraPushFPS", ps_launch_clicked);
 
 	obs_property_t *m = obs_properties_add_list(props, "method", "Capture method", OBS_COMBO_TYPE_LIST,
 						    OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(m, "Game capture (full frame rate, recommended)", METHOD_GAME);
 	obs_property_list_add_int(m, "Window capture (if game capture shows nothing)", METHOD_WINDOW);
 	obs_property_set_long_description(
-		m, "Game capture receives every generated frame. It needs PushFPS started with "
-		   "--obs-game-capture (\"Open PushFPS\" does that) or Settings > Compatible > OBS Game Capture "
-		   "compatibility turned on in PushFPS.");
+		m, "Game capture receives every generated frame. It needs VeyraPushFPS started with "
+		   "--obs-game-capture (\"Open VeyraPushFPS\" does that) or Settings > Compatible > OBS Game Capture "
+		   "compatibility turned on in VeyraPushFPS.");
 
-	obs_properties_add_bool(props, "autostart", "Start PushFPS when this source is shown");
+	obs_properties_add_bool(props, "autostart", "Start VeyraPushFPS when this source is shown");
 
-	char filter[] = "PushFPS (PushFPS.exe)";
-	obs_properties_add_path(props, "exe_path", "PushFPS.exe location (empty = default install)", OBS_PATH_FILE,
+	char filter[] = "VeyraPushFPS (VeyraPushFPS.exe)";
+	obs_properties_add_path(props, "exe_path", "VeyraPushFPS.exe location (empty = default install)", OBS_PATH_FILE,
 				filter, NULL);
 
 	obs_properties_add_text(props, "audio_hint",
-				"Sound: add an \"Application Audio Capture\" source and pick PushFPS.exe.",
+				"Sound: add an \"Application Audio Capture\" source and pick VeyraPushFPS.exe.",
 				OBS_TEXT_INFO);
 	UNUSED_PARAMETER(ps);
 	return props;
@@ -475,17 +475,17 @@ static void tools_open_pushfps(void *unused)
 	UNUSED_PARAMETER(unused);
 	char path[MAX_PATH * 4] = {0};
 	obs_enum_sources(find_configured_path, path);
-	plog(LOG_INFO, "Tools > Open PushFPS: %s", launch_pushfps(path));
+	plog(LOG_INFO, "Tools > Open VeyraPushFPS: %s", launch_pushfps(path));
 }
 
 MODULE_EXPORT const char *obs_module_name(void)
 {
-	return "PushFPS";
+	return "VeyraPushFPS";
 }
 
 MODULE_EXPORT const char *obs_module_description(void)
 {
-	return "PushFPS source: console frame generation from a capture card, inside OBS.";
+	return "VeyraPushFPS source: console frame generation from a capture card, inside OBS.";
 }
 
 bool obs_module_load(void)
@@ -498,5 +498,5 @@ bool obs_module_load(void)
 void obs_module_post_load(void)
 {
 	/* The frontend API is there only in the OBS app (not in obs-ffmpeg-mux etc.). */
-	obs_frontend_add_tools_menu_item("Open PushFPS", tools_open_pushfps, NULL);
+	obs_frontend_add_tools_menu_item("Open VeyraPushFPS", tools_open_pushfps, NULL);
 }

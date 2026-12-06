@@ -1,9 +1,9 @@
 <#
-  PushFPS installer.
+  VeyraPushFPS installer.
 
-  PushFPS runs on Veyra's official runtime package (Qt, FFmpeg and the NVIDIA / AMD / Intel components that
+  VeyraPushFPS runs on Veyra's official runtime package (Qt, FFmpeg and the NVIDIA / AMD / Intel components that
   Veyra's author distributes). This script downloads that package from Veyra's own GitHub release, checks its
-  SHA-256 against the value pinned when this PushFPS release was built, unpacks it, and adds PushFPS on top.
+  SHA-256 against the value pinned when this VeyraPushFPS release was built, unpacks it, and adds VeyraPushFPS on top.
   No administrator rights are needed: everything goes into your user folder.
 
   Usage (normally just double-click Install-PushFPS.cmd):
@@ -13,15 +13,15 @@
     Install-PushFPS.ps1 -NativeOnly | -RemoveNative [-InstallDir <folder>]
 
   PushFPS Native (frame generation, HDR and a live menu for single-player PC games) is an optional package:
-  -Native Yes installs it beside PushFPS (in <folder>\native), Ask (default) asks when there is someone to
+  -Native Yes installs it beside VeyraPushFPS (in <folder>\native), Ask (default) asks when there is someone to
   ask, and an install that already has it updates it. -NativeOnly installs or updates only that package
-  and -RemoveNative takes it out (PushFPS's Settings run these on the copy of this script beside
-  PushFPS.exe). It is downloaded from PushFPS Native's own GitHub release and checked against the SHA-256
-  pinned when this PushFPS release was built.
+  and -RemoveNative takes it out (VeyraPushFPS's Settings run these on the copy of this script beside
+  VeyraPushFPS.exe). It is downloaded from PushFPS Native's own GitHub release and checked against the SHA-256
+  pinned when this VeyraPushFPS release was built.
 
-  A test build (a version that is not a release's X.Y.Z) never installs over the PushFPS that is there:
-  unless -InstallDir names a folder, it goes to %LOCALAPPDATA%\Programs\PushFPS-test, its shortcuts are
-  called "PushFPS test", and it starts with a copy of the installed PushFPS's settings.
+  A test build (a version that is not a release's X.Y.Z) never installs over the VeyraPushFPS that is there:
+  unless -InstallDir names a folder, it goes to %LOCALAPPDATA%\Programs\VeyraPushFPS-test, its shortcuts are
+  called "VeyraPushFPS test", and it starts with a copy of the installed VeyraPushFPS's settings.
 
   Works with Windows PowerShell 5.1 and PowerShell 7.
 #>
@@ -29,7 +29,7 @@
 param(
     [ValidateSet('Auto', 'NVIDIA', 'AMD')]
     [string]$Gpu = 'Auto',
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\PushFPS'),
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\VeyraPushFPS'),
     [switch]$NoShortcuts,
     [switch]$NoLaunch,
     # Veyra's experimental extras whose NVIDIA files fall outside NVIDIA's licence (see below).
@@ -80,11 +80,11 @@ $filesDir = Join-Path $here 'PushFPS-files'
 # in its own folder it starts with a copy of the installed PushFPS's settings, which is only read.
 # (23 November 2026: a private test build, double-clicked, replaced the owner's own PushFPS.)
 $TestBuild = $PushFpsVersion -notmatch '^\d+\.\d+\.\d+$'
-$MainDir = Join-Path $env:LOCALAPPDATA 'Programs\PushFPS'
+$MainDir = Join-Path $env:LOCALAPPDATA 'Programs\VeyraPushFPS'
 $OwnFolder = $TestBuild -and -not $PSBoundParameters.ContainsKey('InstallDir')
-if ($OwnFolder) { $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\PushFPS-test' }
-$linkName = 'PushFPS.lnk'
-if ($TestBuild) { $linkName = 'PushFPS test.lnk' }
+if ($OwnFolder) { $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\VeyraPushFPS-test' }
+$linkName = 'VeyraPushFPS.lnk'
+if ($TestBuild) { $linkName = 'VeyraPushFPS test.lnk' }
 $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) $linkName
 $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) $linkName
 
@@ -95,10 +95,10 @@ function Fail([string]$text) {
     if ($WaitForPid -gt 0) {
         # An update started inside PushFPS: the program has closed by now. Say what happened, start the
         # copy that is still installed and keep this window open so the reason can be read.
-        Write-Host '  The update did not finish. You can run it again from PushFPS, or download the release by hand.' -ForegroundColor Yellow
+        Write-Host '  The update did not finish. You can run it again from VeyraPushFPS, or download the release by hand.' -ForegroundColor Yellow
         try {
-            $existing = Join-Path $InstallDir 'PushFPS.exe'
-            if ((Test-Path $existing) -and -not (Get-Process -Name 'PushFPS' -ErrorAction SilentlyContinue)) { Start-Process -FilePath $existing -WorkingDirectory $InstallDir }
+            $existing = Join-Path $InstallDir 'VeyraPushFPS.exe'
+            if ((Test-Path $existing) -and -not (Get-Process -Name 'VeyraPushFPS' -ErrorAction SilentlyContinue)) { Start-Process -FilePath $existing -WorkingDirectory $InstallDir }
         } catch { }
         if (-not [Console]::IsInputRedirected) { Read-Host '  Press Enter to close this window' | Out-Null }
     }
@@ -110,20 +110,20 @@ function Fail([string]$text) {
 trap { Fail ("Unexpected error: " + $_.Exception.Message) }
 
 Write-Host ''
-Write-Host "  PushFPS $PushFpsVersion" -ForegroundColor Green
+Write-Host "  VeyraPushFPS $PushFpsVersion" -ForegroundColor Green
 Write-Host '  Based on Veyra by Likely7 (GPL-3.0)'
 if ($OwnFolder) {
     Write-Host ''
-    Write-Host '  This is a test build. It gets its own folder and its own shortcut ("PushFPS test").' -ForegroundColor Yellow
-    Write-Host '  The PushFPS you have is not changed.' -ForegroundColor Yellow
+    Write-Host '  This is a test build. It gets its own folder and its own shortcut ("VeyraPushFPS test").' -ForegroundColor Yellow
+    Write-Host '  The VeyraPushFPS you have is not changed.' -ForegroundColor Yellow
 }
 
 if ($Uninstall) {
-    Step 'Removing PushFPS'
+    Step 'Removing VeyraPushFPS'
     foreach ($link in @($startMenu, $desktop)) { if (Test-Path $link) { Remove-Item $link -Force } }
     # A PushFPS folder, or what an earlier removal could not delete of one (the virtual camera's file, loaded by
     # another program): never any other folder.
-    $isPushFps = (Test-Path (Join-Path $InstallDir 'PushFPS.exe')) -or (Test-Path (Join-Path $InstallDir 'PushFPS-VERSION.txt')) -or (Test-Path (Join-Path $InstallDir 'virtualcam\pushfps-virtualcam64.dll'))
+    $isPushFps = (Test-Path (Join-Path $InstallDir 'VeyraPushFPS.exe')) -or (Test-Path (Join-Path $InstallDir 'PushFPS-VERSION.txt')) -or (Test-Path (Join-Path $InstallDir 'virtualcam\veyrapushfps-virtualcam64.dll'))
     if ($isPushFps) {
         try { Remove-Item $InstallDir -Recurse -Force -ErrorAction Stop }
         catch { Fail "Not everything in $InstallDir could be removed: a file is in use. If the virtual camera was ever switched on, the programs that list cameras (a browser, Discord, OBS) have its file loaded. Close them, then run this again." }
@@ -196,10 +196,10 @@ function Install-Native {
 }
 
 if ($NativeOnly -or $RemoveNative) {
-    if (-not (Test-Path (Join-Path $InstallDir 'PushFPS.exe'))) { Fail "No PushFPS in $InstallDir." }
+    if (-not (Test-Path (Join-Path $InstallDir 'VeyraPushFPS.exe'))) { Fail "No VeyraPushFPS in $InstallDir." }
     $nativeDir = Join-Path $InstallDir 'native'
     if ($RemoveNative) {
-        Step 'Removing PushFPS Native from PushFPS'
+        Step 'Removing PushFPS Native from VeyraPushFPS'
         if (Test-Path $nativeDir) {
             try { Remove-Item $nativeDir -Recurse -Force -ErrorAction Stop }
             catch { Fail 'Not everything could be removed: a file of PushFPS Native is in use. Close PushFPS Native and try again.' }
@@ -212,12 +212,12 @@ if ($NativeOnly -or $RemoveNative) {
     exit 0
 }
 
-if (-not (Test-Path (Join-Path $filesDir 'PushFPS.exe'))) {
-    Fail 'PushFPS-files\PushFPS.exe is missing. Extract the whole zip first, then run the installer from that folder.'
+if (-not (Test-Path (Join-Path $filesDir 'VeyraPushFPS.exe'))) {
+    Fail 'PushFPS-files\VeyraPushFPS.exe is missing. Extract the whole zip first, then run the installer from that folder.'
 }
 
 if ([Environment]::OSVersion.Version.Major -lt 10 -or -not [Environment]::Is64BitOperatingSystem) {
-    Fail 'PushFPS needs 64-bit Windows 10 or 11 (Windows 11 recommended).'
+    Fail 'VeyraPushFPS needs 64-bit Windows 10 or 11 (Windows 11 recommended).'
 }
 
 # Pick the runtime package that matches the graphics card.
@@ -310,7 +310,7 @@ try {
         elseif ($ExperimentalExtras -eq 'Ask' -and -not [Console]::IsInputRedirected) {
             Step 'Optional: Veyra''s experimental extras'
             foreach ($x in $extras) { Info "- $($x.Why)" }
-            Info 'They use NVIDIA files outside the terms NVIDIA licenses them under, so PushFPS leaves them out'
+            Info 'They use NVIDIA files outside the terms NVIDIA licenses them under, so VeyraPushFPS leaves them out'
             Info 'unless you choose them. Everything else works without them.'
             $answer = Read-Host '    Install the experimental extras too? [y/N]'
             $keepExtras = $answer -match '^(y|yes|j|ja)$'
@@ -329,12 +329,12 @@ try {
     Step "Installing to $InstallDir"
     if ($WaitForPid -gt 0) {
         $old = Get-Process -Id $WaitForPid -ErrorAction SilentlyContinue
-        if ($old) { Info 'Waiting for PushFPS to close'; $old.WaitForExit(60000) | Out-Null }
+        if ($old) { Info 'Waiting for VeyraPushFPS to close'; $old.WaitForExit(60000) | Out-Null }
     }
     # Only a PushFPS running from this very folder: "...\PushFPS" is also how "...\PushFPS-test" begins.
     $installRoot = $InstallDir.TrimEnd('\') + '\'
-    $running = Get-Process -Name 'PushFPS' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installRoot, [StringComparison]::OrdinalIgnoreCase) }
-    if ($running) { Fail 'PushFPS is running. Close it, then run the installer again.' }
+    $running = Get-Process -Name 'VeyraPushFPS' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installRoot, [StringComparison]::OrdinalIgnoreCase) }
+    if ($running) { Fail 'VeyraPushFPS is running. Close it, then run the installer again.' }
     # A test build in its own folder takes a copy of the installed PushFPS's settings, once: never again when
     # the test folder has settings of its own. Decided before anything is copied into the folder.
     $mainData = Join-Path $MainDir 'runtime_local\user-data-2.0.0'
@@ -382,17 +382,17 @@ try {
         }
         foreach ($name in $cameraKept) { Info "Not updated (in use by another program): virtualcam\$name. Close the programs that use a camera and run the installer again." }
     }
-    # One program, one name: PushFPS.exe replaces Veyra's launcher in this folder. The runtime package's own
+    # One program, one name: VeyraPushFPS.exe replaces Veyra's launcher in this folder. The runtime package's own
     # updater (since 2.2.1) updates Veyra, not PushFPS, which has its own signed updates: it is not kept.
     foreach ($own in 'veyra_qml_ui.exe', 'veyra_update_worker.exe') {
         Remove-Item (Join-Path $InstallDir $own) -Force -ErrorAction SilentlyContinue
     }
     if ($copySettings) {
         & robocopy $mainData $ownData /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
-        if ($LASTEXITCODE -ge 8) { Info 'Your settings could not be copied: the test build starts with settings of its own.' } else { Info 'Copied the settings of your PushFPS for the test build.' }
+        if ($LASTEXITCODE -ge 8) { Info 'Your settings could not be copied: the test build starts with settings of its own.' } else { Info 'Copied the settings of your VeyraPushFPS for the test build.' }
     }
     $versionLines = @(
-        "PushFPS $PushFpsVersion",
+        "PushFPS $PushFpsVersion",   # the record's format (UpdateVerify.cpp reads it)
         "Runtime: $asset from https://github.com/$UpstreamRepo/releases/tag/$UpstreamTag",
         "Runtime SHA-256: $expected"
     ) + @($skipped | ForEach-Object { "Not installed: $_" })
@@ -414,10 +414,10 @@ if (-not $wantNative -and -not $nativeThere -and $Native -eq 'Ask' -and $WaitFor
     $wantNative = $answer -match '^(y|yes|j|ja)$'
 }
 if ($wantNative) { Install-Native }
-# The copy of this installer beside PushFPS.exe is what Settings runs to add or remove PushFPS Native later.
+# The copy of this installer beside VeyraPushFPS.exe is what Settings runs to add or remove PushFPS Native later.
 Copy-Item -LiteralPath $MyInvocation.MyCommand.Path -Destination (Join-Path $InstallDir 'Install-PushFPS.ps1') -Force -ErrorAction SilentlyContinue
 
-$target = Join-Path $InstallDir 'PushFPS.exe'
+$target = Join-Path $InstallDir 'VeyraPushFPS.exe'
 if (-not $NoShortcuts) {
     Step 'Adding Start menu and desktop shortcuts'
     $shell = New-Object -ComObject WScript.Shell
@@ -426,8 +426,8 @@ if (-not $NoShortcuts) {
         $s.TargetPath = $target
         $s.WorkingDirectory = $InstallDir
         $s.IconLocation = "$target,0"
-        $s.Description = 'PushFPS: console frame generation'
-        if ($TestBuild) { $s.Description = 'PushFPS test build' }
+        $s.Description = 'VeyraPushFPS: console frame generation'
+        if ($TestBuild) { $s.Description = 'VeyraPushFPS test build' }
         $s.Save()
     }
 }
@@ -442,10 +442,10 @@ try {
     }
 } catch { }
 
-Step 'PushFPS is installed.'
+Step 'VeyraPushFPS is installed.'
 Info "Program: $target"
 Info "Remove it any time with: Install-PushFPS.cmd -Uninstall"
-if ($OwnFolder) { Info "Your own PushFPS in $MainDir was not changed. Start this test build with the shortcut ""PushFPS test""." }
+if ($OwnFolder) { Info "Your own VeyraPushFPS in $MainDir was not changed. Start this test build with the shortcut ""VeyraPushFPS test""." }
 Info "The downloaded package stays in $cacheDir for quick reinstalls; you can delete it."
 
 if (-not $NoLaunch) { Start-Process -FilePath $target -WorkingDirectory $InstallDir }

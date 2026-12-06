@@ -7,7 +7,7 @@
 // and rebuild passes and the network's span on the queue, plus the CPU time of the inference call.
 // Usage: PushFlowBench.exe [--sizes 1920x1080,2560x1440,3840x2160] [--tiers 0,1,2] [--pairs 40] [--compare-shapes] [--compare-sync]
 //                          [--out pushflow-bench.json] [--warp] [--runtime <folder holding pushflow>]
-// Runs next to PushFPS.exe (it uses PushFPS's shaders and runtime\experimental\pushflow).
+// Runs next to VeyraPushFPS.exe (it uses PushFPS's shaders and runtime\experimental\pushflow).
 #include "veyra/pushflow/PushFlowBackend.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 #include "veyra/RuntimePaths.h"
@@ -200,7 +200,7 @@ int main(int argc, char** argv) {
     }
     Gpu gpu;
     if (!gpu.create(warp, adapterLuid)) { std::printf("No D3D12 device\n"); return 1; }
-    // The folder holding pushflow\ (runtime\experimental next to PushFPS.exe), or --runtime <folder>.
+    // The folder holding pushflow\ (runtime\experimental next to VeyraPushFPS.exe), or --runtime <folder>.
     const std::wstring runtimeDir = !runtimeOverride.empty() ? runtimeOverride : runtime::localRuntimeDirectory().wstring();
     if (teardownCheck) {
         // --teardown-check N: N times per session kind PushFlow is started, runs a few queued inferences

@@ -1,6 +1,6 @@
 // Adapted from OBS Studio 7e3aa99811798255bd1a13a6da7260ada76a4d95,
 // shared/obs-shared-memory-queue/shared-memory-queue.c; GPL-2.0-or-later.
-// PushFPS (2026-11-20): its own object names (Local\PushFPSVirtualCamera...), so its camera and Veyra's never read each other's frames.
+// VeyraPushFPS (2026-12-06; PushFPS 2026-11-20): its own object names (Local\VeyraPushFPSVirtualCamera...), so its camera and Veyra's never read each other's frames.
 // Veyra: own namespace, padded rows, bounded locking, multiple consumers,
 // validation and crash heartbeat. Protocol 2 (2026-11-17): a six-frame ring in
 // write order with sequence numbers, camera-grid timestamps and write times, and
@@ -80,7 +80,7 @@ static void object_name(wchar_t* out,const wchar_t* kind){
     for(size_t i=0;suffix[i];++i)
         if(!((suffix[i]>=L'a'&&suffix[i]<=L'z')||(suffix[i]>=L'A'&&suffix[i]<=L'Z')||(suffix[i]>=L'0'&&suffix[i]<=L'9')||suffix[i]==L'-')){suffix[0]=0;break;}
     /* V2: a protocol-1 camera module finds no queue (its placeholder) instead of misreading this one. */
-    _snwprintf_s(out,192,_TRUNCATE,L"Local\\PushFPSVirtualCamera%sV2%s%s",kind,suffix[0]?L"-":L"",suffix);
+    _snwprintf_s(out,192,_TRUNCATE,L"Local\\VeyraPushFPSVirtualCamera%sV2%s%s",kind,suffix[0]?L"-":L"",suffix);
 }
 static bool valid_extent(uint32_t cx,uint32_t cy){
     return cx>=2&&cy>=2&&cx<=8192&&cy<=8192&&!(cx&1)&&!(cy&1)&&(uint64_t)cx*cy<=33554432u;

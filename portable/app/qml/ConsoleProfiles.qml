@@ -179,9 +179,9 @@ ColumnLayout {
         readonly property var card: Cards.find(deviceName)
         visible: deviceName.length > 0
         label: qsTr("采集卡")
-        hint: card && card.status === "tested" ? qsTr("PushFPS 已实测")
+        hint: card && card.status === "tested" ? qsTr("VeyraPushFPS 已实测")
             : card && card.status === "veyra" ? qsTr("Veyra 作者已实测")
-            : card && card.status === "reported" ? qsTr("有 PushFPS 用户报告可用")
+            : card && card.status === "reported" ? qsTr("有 VeyraPushFPS 用户报告可用")
             : qsTr("欢迎在 GitHub 上分享这张卡的使用结果")
         hintBelow: true
         RowLayout {

@@ -1,9 +1,9 @@
-# Builds PushFPS.exe on Windows and packages the PushFPS release zip.
+# Builds VeyraPushFPS.exe on Windows and packages the PushFPS release zip.
 #
 # PushFPS ships as a small overlay on Veyra's official runtime package: the installer in the zip downloads
 # Veyra's NVIDIA or AMD package from Veyra's own GitHub release (checked against SHA-256 values pinned here),
 # then adds PushFPS on top. PushFPS never rehosts NVIDIA / AMD / Intel runtime files. To run inside that
-# package, PushFPS.exe is built against exactly the same Qt (6.8.3) and FFmpeg (9.0.1) ABI as Veyra.
+# package, VeyraPushFPS.exe is built against exactly the same Qt (6.8.3) and FFmpeg (9.0.1) ABI as Veyra.
 #
 # Every dependency below is fetched from its official public source at a pinned version; none needs a login.
 # The NVIDIA Optical Flow SDK does (developer login). When the repository secret NVOF_SDK_HEADERS holds the
@@ -345,13 +345,13 @@ jobs:
             "-DVEYRA_ONNXRUNTIME_ROOT=$env:DEPS\pushflow\ort" "-DVEYRA_DIRECTML_ROOT=$env:DEPS\pushflow\dml" @dovi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build PushFPS.exe
+      - name: Build VeyraPushFPS.exe
         id: buildexe
         run: |
           # -k 0: every compile error of a run in one log, not the first one only.
           cmake --build $env:BUILD --target veyra_qml_ui --parallel -- -k 0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-Item "$env:BUILD\PushFPS.exe" | Format-List Name, Length, VersionInfo
+          Get-Item "$env:BUILD\VeyraPushFPS.exe" | Format-List Name, Length, VersionInfo
 
       # Every check from here to the install test runs whenever the program was built, also after an earlier one
       # failed: one run then shows everything that is wrong, instead of one fault an hour. The job still fails,
@@ -416,7 +416,7 @@ jobs:
           $code = $LASTEXITCODE
           Write-Host "veyra_push_gpu_tests exit $code"
           if ($code -ne 0) { exit 1 }
-          # PushFlowBench (shipped next to PushFPS.exe): a short smoke run on WARP; the JSON goes in the log.
+          # PushFlowBench (shipped next to VeyraPushFPS.exe): a short smoke run on WARP; the JSON goes in the log.
           # (--compare-shapes and --compare-sync add the dynamic-shape and waiting variants: run 44202258035,
           # 2026-11-18, has them; they triple this step's time, so they are not run on every build.)
           cmake --build $env:BUILD --target veyra_pushflow_bench --parallel
@@ -623,10 +623,10 @@ jobs:
           expected = {"qt6core.dll","qt6gui.dll","qt6network.dll","qt6qml.dll","qt6quick.dll","qt6widgets.dll",
                       "avcodec-63.dll","avformat-63.dll","avutil-61.dll","swresample-7.dll","swscale-10.dll"}
           extra = sorted(set(app) - expected)
-          if extra: sys.exit(f"PushFPS.exe imports libraries the Veyra package does not ship: {extra}")
+          if extra: sys.exit(f"VeyraPushFPS.exe imports libraries the Veyra package does not ship: {extra}")
           print("OK: every Qt / FFmpeg import is shipped by the Veyra runtime package")
           '@ | Out-File -Encoding utf8 imports.py
-          python imports.py "$env:BUILD\PushFPS.exe"
+          python imports.py "$env:BUILD\VeyraPushFPS.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Pin the upstream package hashes
@@ -644,7 +644,7 @@ jobs:
         id: package
         if: ${{ !cancelled() && steps.buildexe.outcome == 'success' }}
         run: |
-          # The licences of the SDK code built into PushFPS.exe travel with it (licenses\sdk in the zip).
+          # The licences of the SDK code built into VeyraPushFPS.exe travel with it (licenses\sdk in the zip).
           $sdk = 'licenses\sdk'
           New-Item -ItemType Directory -Force $sdk | Out-Null
           Copy-Item "$env:DEPS\dlss\LICENSE.txt" "$sdk\NVIDIA_RTX_SDKs_LICENSE_DLSS_310.7.0.txt"
@@ -669,7 +669,7 @@ jobs:
           Expand-Archive $zip -DestinationPath D:\pf-zip
           & D:\pf-zip\Install-PushFPS.ps1 -Gpu NVIDIA -InstallDir D:\pf-install -NoShortcuts -NoLaunch -ExperimentalExtras No
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path D:\pf-install\PushFPS.exe)) { throw "PushFPS.exe missing after install" }
+          if (-not (Test-Path D:\pf-install\VeyraPushFPS.exe)) { throw "VeyraPushFPS.exe missing after install" }
           # The runtime package's own launcher and updater update Veyra, not PushFPS: never left in the folder.
           foreach ($n in 'veyra_qml_ui.exe', 'veyra_update_worker.exe') { if (Test-Path "D:\pf-install\$n") { throw "$n was left in the install" } }
           if (-not (Test-Path D:\pf-install\avcodec-63.dll)) { throw 'FFmpeg (avcodec-63.dll) missing after install' }
@@ -683,17 +683,17 @@ jobs:
           if ($bad) { $bad | ForEach-Object { Write-Host "::error::not an NVIDIA-signed original: $($_.FullName)" }; throw 'modified NVIDIA files were installed' }
           Get-Content D:\pf-install\PushFPS-VERSION.txt | Out-Host
           # PushFPS Native, the optional package for PC games (Native mode): not installed unless asked for. The copy of
-          # the installer beside PushFPS.exe is what Settings runs: -NativeOnly adds it (downloaded from its release and
+          # the installer beside VeyraPushFPS.exe is what Settings runs: -NativeOnly adds it (downloaded from its release and
           # checked against the pinned SHA-256), -RemoveNative takes it out, and -Native Yes installs it with PushFPS.
           if (Test-Path D:\pf-install\native) { throw 'PushFPS Native was installed without being asked for' }
-          if (-not (Test-Path D:\pf-install\Install-PushFPS.ps1)) { throw 'the installer was not left beside PushFPS.exe' }
+          if (-not (Test-Path D:\pf-install\Install-PushFPS.ps1)) { throw 'the installer was not left beside VeyraPushFPS.exe' }
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\pf-install\Install-PushFPS.ps1 -NativeOnly -InstallDir D:\pf-install
           if ($LASTEXITCODE -ne 0) { throw "-NativeOnly exit $LASTEXITCODE" }
           foreach ($f in 'PushFPS Native.exe', 'pushfps-native-dxgi.dll', 'PUSHFPS-NATIVE-VERSION.txt') { if (-not (Test-Path "D:\pf-install\native\$f")) { throw "native\$f missing after -NativeOnly" } }
           $nativeLine = (Get-Content D:\pf-install\native\PUSHFPS-NATIVE-VERSION.txt)[0]
           if ($nativeLine -ne "PushFPS Native $($env:NATIVE_TAG.TrimStart('v'))") { throw "wrong PushFPS Native version: $nativeLine" }
           # Its app answers the check Native mode reads (JSON) for a program in this folder.
-          $j = (& "D:\pf-install\native\PushFPS Native.exe" --check D:\pf-install\PushFPS.exe --json | Out-String | ConvertFrom-Json)
+          $j = (& "D:\pf-install\native\PushFPS Native.exe" --check D:\pf-install\VeyraPushFPS.exe --json | Out-String | ConvertFrom-Json)
           if ($j.schema -ne 1 -or -not $j.x64) { throw "PushFPS Native's check: $($j | ConvertTo-Json -Compress)" }
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\pf-install\Install-PushFPS.ps1 -RemoveNative -InstallDir D:\pf-install
           if ($LASTEXITCODE -ne 0 -or (Test-Path D:\pf-install\native)) { throw '-RemoveNative did not take PushFPS Native out' }
@@ -702,7 +702,7 @@ jobs:
           # AMD package: installs, and carries no NVIDIA AI-enhancement runtime (licensed for NVIDIA graphics only).
           & D:\pf-zip\Install-PushFPS.ps1 -Gpu AMD -InstallDir D:\pf-install-amd -NoShortcuts -NoLaunch -ExperimentalExtras No
           if ($LASTEXITCODE -ne 0) { throw "AMD install exit $LASTEXITCODE" }
-          if (-not (Test-Path D:\pf-install-amd\PushFPS.exe)) { throw 'PushFPS.exe missing after the AMD install' }
+          if (-not (Test-Path D:\pf-install-amd\VeyraPushFPS.exe)) { throw 'VeyraPushFPS.exe missing after the AMD install' }
           foreach ($d in 'runtime\amd-nr-rdna3', 'runtime\amd-nr') { if (Test-Path "D:\pf-install-amd\$d") { throw "AMD install still has $d" } }
           $nv = Get-ChildItem D:\pf-install-amd -Recurse -File -Include *.dll, *.exe | Where-Object { $_.VersionInfo.CompanyName -match 'NVIDIA' } |
             Where-Object { $sig = Get-AuthenticodeSignature $_.FullName; -not ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match 'NVIDIA') }
@@ -719,7 +719,7 @@ jobs:
           Remove-Item D:\pf-install-nvx -Recurse -Force
           Write-Host 'Default installs carry only licensed files; the experimental extras install on request.' 
           # Start it and make sure Windows resolves every DLL and the program reaches its QML session.
-          $p = Start-Process D:\pf-install\PushFPS.exe -PassThru
+          $p = Start-Process D:\pf-install\VeyraPushFPS.exe -PassThru
           Start-Sleep -Seconds 25
           $alive = -not $p.HasExited
           if (-not $alive) { Write-Host "exit code: $($p.ExitCode)" }
@@ -738,7 +738,7 @@ jobs:
             $i++
             $env:VEYRA_LOG_FILE = "D:\pf-pages\page-$i.log"
             New-Item -ItemType Directory -Force D:\pf-pages | Out-Null
-            $q = Start-Process D:\pf-install\PushFPS.exe -PassThru -ArgumentList ($pa + @('--data-dir', "D:\pf-pages\data-$i", '--exit-after', '12000'))
+            $q = Start-Process D:\pf-install\VeyraPushFPS.exe -PassThru -ArgumentList ($pa + @('--data-dir', "D:\pf-pages\data-$i", '--exit-after', '12000'))
             if (-not $q.WaitForExit(40000)) { Stop-Process -Id $q.Id -Force }
             $plog = Get-Content "D:\pf-pages\page-$i.log" -Raw -ErrorAction SilentlyContinue
             if ($plog -notmatch 'PushFPS QML session started') { throw "$($pa -join ' '): no QML session" }
@@ -751,7 +751,7 @@ jobs:
           # unpackAndLaunch): Windows' tar unpacks the release zip, then the installer from that folder
           # installs over the running copy's folder and waits for the old process. Only the download
           # and signature check are left out here (unit-tested in UpdateVerifyTests).
-          $old = Start-Process D:\pf-install\PushFPS.exe -PassThru -ArgumentList @('--data-dir', 'D:\pf-pages\data-update', '--exit-after', '8000')
+          $old = Start-Process D:\pf-install\VeyraPushFPS.exe -PassThru -ArgumentList @('--data-dir', 'D:\pf-pages\data-update', '--exit-after', '8000')
           New-Item -ItemType Directory -Force D:\pf-update\files | Out-Null
           & "$env:SystemRoot\System32\tar.exe" -xf $zip -C D:\pf-update\files
           if ($LASTEXITCODE -ne 0) { throw "tar could not unpack the release zip (exit $LASTEXITCODE)" }
@@ -762,7 +762,7 @@ jobs:
           # can be renamed. Until 23 November 2026 that ended an install with "Copying files failed" and left the
           # folder half old and half new (the owner's PC, with a browser open). The install must finish, with the
           # new file under the old name and the old one moved aside.
-          $cam = 'D:\pf-install\virtualcam\pushfps-virtualcam64.dll'; $camHeld = $null
+          $cam = 'D:\pf-install\virtualcam\veyrapushfps-virtualcam64.dll'; $camHeld = $null
           if (Test-Path $cam) { $camHeld = [System.IO.File]::Open($cam, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'Read, Delete') }
           $u = Start-Process powershell.exe -PassThru -Wait -RedirectStandardInput D:\pf-update\empty.txt -RedirectStandardOutput D:\pf-update\out.txt -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'D:\pf-update\files\Install-PushFPS.ps1',
             '-Gpu', 'NVIDIA', '-InstallDir', 'D:\pf-install', '-NoShortcuts', '-ExperimentalExtras', 'No', '-WaitForPid', "$($old.Id)", '-NoLaunch')
@@ -773,8 +773,8 @@ jobs:
           if ((Get-Content D:\pf-install\PushFPS-VERSION.txt -Raw) -notmatch "PushFPS $([regex]::Escape($env:PUSHFPS_VERSION))") { throw 'PushFPS-VERSION.txt does not name this version after the update' }
           if ($camHeld) {
             $camHeld.Dispose()
-            if (@(Get-ChildItem D:\pf-install\virtualcam -Filter 'pushfps-virtualcam64.dll.replaced-*').Count -ne 1) { throw 'the virtual camera file that another program held was not moved aside' }
-            if ((Get-FileHash $cam -Algorithm SHA256).Hash -ne (Get-FileHash D:\pf-update\files\PushFPS-files\virtualcam\pushfps-virtualcam64.dll -Algorithm SHA256).Hash) { throw 'the virtual camera file was not replaced while another program held it' }
+            if (@(Get-ChildItem D:\pf-install\virtualcam -Filter 'veyrapushfps-virtualcam64.dll.replaced-*').Count -ne 1) { throw 'the virtual camera file that another program held was not moved aside' }
+            if ((Get-FileHash $cam -Algorithm SHA256).Hash -ne (Get-FileHash D:\pf-update\files\PushFPS-files\virtualcam\veyrapushfps-virtualcam64.dll -Algorithm SHA256).Hash) { throw 'the virtual camera file was not replaced while another program held it' }
             Write-Host 'Update path: a virtual camera file held by another program is moved aside and replaced; the install finishes.'
           } else { Write-Host '::warning::no virtual camera file in this package: the held-file path of the installer was not run' }
           Write-Host 'Update path: tar unpack, install over the old copy while it closes, version record written.'
@@ -783,7 +783,7 @@ jobs:
           # Run the way a double click runs it, with no folder named: its own folder, its own shortcuts, a copy of
           # the settings, and the installed PushFPS's folder exactly as it was. A release build keeps the default.
           if ($env:PUSHFPS_VERSION -notmatch '^\d+\.\d+\.\d+$') {
-            $main = "$env:LOCALAPPDATA\Programs\PushFPS"; $own = "$env:LOCALAPPDATA\Programs\PushFPS-test"
+            $main = "$env:LOCALAPPDATA\Programs\VeyraPushFPS"; $own = "$env:LOCALAPPDATA\Programs\VeyraPushFPS-test"
             if ((Test-Path $main) -or (Test-Path $own)) { throw 'the runner already has a PushFPS folder: this test would not be its own' }
             $desk = [Environment]::GetFolderPath('Desktop'); $menu = [Environment]::GetFolderPath('Programs')
             New-Item -ItemType Directory -Force $desk, $menu, "$main\runtime_local\user-data-2.0.0" | Out-Null
@@ -791,13 +791,13 @@ jobs:
             Set-Content "$main\ci-main.txt" 'the installed PushFPS'
             & D:\pf-zip\Install-PushFPS.ps1 -Gpu NVIDIA -NoLaunch -ExperimentalExtras No
             if ($LASTEXITCODE -ne 0) { throw "a test build's install into its own folder failed (exit $LASTEXITCODE)" }
-            if (-not (Test-Path "$own\PushFPS.exe")) { throw 'a test build did not install into its own folder' }
+            if (-not (Test-Path "$own\VeyraPushFPS.exe")) { throw 'a test build did not install into its own folder' }
             $mainFiles = @(Get-ChildItem $main -Recurse -File | ForEach-Object { $_.FullName.Substring($main.Length) } | Sort-Object)
             if (($mainFiles -join '|') -ne '\ci-main.txt|\runtime_local\user-data-2.0.0\ci-settings.txt') { throw "a test build changed the folder of the installed PushFPS: $($mainFiles -join ', ')" }
             if ((Get-Content "$own\runtime_local\user-data-2.0.0\ci-settings.txt" -Raw) -notmatch 'from the installed PushFPS') { throw 'a test build did not take a copy of the settings' }
             foreach ($folder in $desk, $menu) {
-              if (Test-Path (Join-Path $folder 'PushFPS.lnk')) { throw "a test build wrote the installed PushFPS's shortcut in $folder" }
-              if (-not (Test-Path (Join-Path $folder 'PushFPS test.lnk'))) { throw "a test build has no shortcut of its own in $folder" }
+              if (Test-Path (Join-Path $folder 'VeyraPushFPS.lnk')) { throw "a test build wrote the installed PushFPS's shortcut in $folder" }
+              if (-not (Test-Path (Join-Path $folder 'VeyraPushFPS test.lnk'))) { throw "a test build has no shortcut of its own in $folder" }
             }
             # Installed again: the settings it has by then are its own and stay.
             Set-Content "$own\runtime_local\user-data-2.0.0\ci-settings.txt" 'changed in the test build'
@@ -809,12 +809,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "a test build's uninstall failed (exit $LASTEXITCODE)" }
             if (Test-Path $own) { throw 'the uninstall left the test build''s folder' }
             if (-not (Test-Path "$main\ci-main.txt")) { throw 'a test build''s uninstall removed the installed PushFPS' }
-            foreach ($folder in $desk, $menu) { if (Test-Path (Join-Path $folder 'PushFPS test.lnk')) { throw "the uninstall left a shortcut in $folder" } }
+            foreach ($folder in $desk, $menu) { if (Test-Path (Join-Path $folder 'VeyraPushFPS test.lnk')) { throw "the uninstall left a shortcut in $folder" } }
             Remove-Item $main -Recurse -Force
             Write-Host 'Test build: its own folder and shortcuts, a copy of the settings once, the installed PushFPS untouched; uninstall removes only itself.'
           }
 
-      # Corresponding source of the streaming libraries compiled into PushFPS.exe: Chiaki-ng with
+      # Corresponding source of the streaming libraries compiled into VeyraPushFPS.exe: Chiaki-ng with
       # Veyra's patches applied (AGPL-3.0 with the OpenSSL exception), moonlight-common-c with ENet
       # and nanors (GPL-3.0 / MIT), and the vcpkg recipes of the static libraries (OpenSSL, Opus,
       # SDL3, libdatachannel and the rest, MPL-2.0 / BSD / MIT / zlib) at the pinned vcpkg commit.
@@ -961,16 +961,16 @@ jobs:
           Expand-Archive $zip.FullName D:\pf-zip
           # The folder is named: a build that is not a release would otherwise go to its own folder (PushFPS-test),
           # and the OBS plugin looks for PushFPS where a release installs it.
-          & D:\pf-zip\Install-PushFPS.ps1 -Gpu NVIDIA -InstallDir "$env:LOCALAPPDATA\Programs\PushFPS" -NoShortcuts -NoLaunch -ExperimentalExtras No
+          & D:\pf-zip\Install-PushFPS.ps1 -Gpu NVIDIA -InstallDir "$env:LOCALAPPDATA\Programs\VeyraPushFPS" -NoShortcuts -NoLaunch -ExperimentalExtras No
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\PushFPS\PushFPS.exe")) { throw 'PushFPS.exe not in the default folder' }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\VeyraPushFPS\VeyraPushFPS.exe")) { throw 'VeyraPushFPS.exe not in the default folder' }
           Expand-Archive $obsZip.FullName D:\obs-pkg
       - name: OBS starts PushFPS and captures it
         run: |
-          ./obs-plugin/ci/obs-load-test.ps1 -PackageDir D:\obs-pkg -Seconds 150 -StopWhen 'found the PushFPS window' `
-            -Expect '\[pushfps-obs\] source created', '\[pushfps-obs\] auto start: started', '\[pushfps-obs\] found the PushFPS window'
-          $pf = Get-Process PushFPS -ErrorAction SilentlyContinue
-          $plog = Get-Content "$env:LOCALAPPDATA\Programs\PushFPS\logs\pushfps-qml.log" -Raw -ErrorAction SilentlyContinue
+          ./obs-plugin/ci/obs-load-test.ps1 -PackageDir D:\obs-pkg -Seconds 150 -StopWhen 'found the VeyraPushFPS window' `
+            -Expect '\[pushfps-obs\] source created', '\[pushfps-obs\] auto start: started', '\[pushfps-obs\] found the VeyraPushFPS window'
+          $pf = Get-Process VeyraPushFPS -ErrorAction SilentlyContinue
+          $plog = Get-Content "$env:LOCALAPPDATA\Programs\VeyraPushFPS\logs\pushfps-qml.log" -Raw -ErrorAction SilentlyContinue
           ($plog -split "`n") | Where-Object { $_ -match 'obs|OBS|renderer|session started' } | Select-Object -First 30 | Out-Host
           if ($pf) { $pf | Stop-Process -Force }
           if ($plog -notmatch 'PushFPS QML session started') { throw 'PushFPS (started by OBS) did not reach its QML session' }
