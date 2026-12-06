@@ -1,0 +1,1611 @@
+0|·  FEC recuperados
+1|·  taxa de bits
+2|·  decodificação
+3|·  descartados
+4|·  pedidos de quadro-chave
+5|·  na fila
+6|·  recebidos
+7|·  ida e volta
+8|·  não recuperados
+9|(adicionado depois do NR
+10|(máx. 4 camadas)
+11|(máx. 6 camadas)
+12|(não recomendado)
+13|/ 4 áreas
+14|/ decodificados
+15|can.
+16|fps  ·  descartados
+17|fps  ·  pacotes
+18|quadros
+19|itens
+20|camadas em sequência
+21|ms (GPU, média do último segundo)
+22|ms (último segundo)
+23|ms / quadro
+24|nós ·
+25|parcela
+26|· ignorado
+27|· ignorado
+28|· calibrando
+29|· padrão atual
+30|· arquivo atual, cerca de
+31|· downmix
+32|· matiz
+33|· máx. 4 camadas)
+34|· nó
+35|· desligado
+36|· pausado
+37|· redefinir
+38|· restaurar
+39|· saturação
+40|· intensidade
+41|· temporal 4x (experimental)
+42|· temporal T2x (experimental)
+43|· aguardando
+44|→ Sugestão:
+45|(compartilhado)
+46|(dispositivo sem nome)
+47|+  Adicionar camada NR
+48|+  Adicionar camada de beleza
+49|, digite abaixo o código de login:
+50|0 = seguir a fonte
+51|0 = sem suavização dos realces
+52|0 = sem limite
+53|1 min
+54|10 min
+55|1080p · padrão
+56|15 s
+57|2 itens
+58|2 min
+59|30 s
+60|4 itens
+61|5 itens
+62|5 min
+63|6 itens
+64|Código de pareamento de 8 dígitos
+65|; atual:
+66|Melhoria com IA
+67|Melhoria de imagem com IA
+68|Fluxo óptico AMD
+69|Desempenho AMD
+70|Sobre
+71|Cor de destaque
+72|Conta
+73|Login com conta · experimental
+74|Fluxo acumulado · padrão
+75|Fluxo acumulado+
+76|Ativo
+77|Adicionar
+78|Adicione primeiro um nó RTX Video HDR
+79|Adicione primeiro um nó de antisserrilhamento
+80|Adicionar arquivo atual
+81|Adicionar arquivos
+82|Adicionar arquivos à playlist
+83|Adicionar manualmente
+84|Adicionar nó
+85|Adicione ou solte vários vídeos
+86|Adicionar a predefinição de outra pessoa
+87|Adicione primeiro os arquivos para exportar
+88|Adicionar à fila de exportação
+89|Ajustando
+90|Método de ajuste
+91|Aprovação de administrador cancelada
+92|Avançado: parâmetros precisos
+93|Alinhar à janela de origem
+94|Alipay
+95|Todas as GPUs
+96|Toda a pele
+97|Permitir tearing
+98|Calcular também nesta GPU
+99|Tocar o som também no host
+100|Sempre mostrar
+101|Sempre a última etapa
+102|Analisando…
+103|Antisserrilhamento
+104|Antisserrilhamento 2
+105|Nível antitremulação
+106|Aparência
+107|Vale ao abrir um vídeo
+108|Aplicar
+109|Aplicar predefinição…
+110|Aplicar configurações e reconectar
+111|Expansão da área
+112|Proporção
+113|Áudio
+114|Monitorar áudio
+115|Deslocamento de áudio
+116|Saída de áudio ainda não aberta
+117|Configurações de áudio
+118|Configurações de áudio…
+119|Sincronização de áudio
+120|Faixas de áudio
+121|Sincronização de áudio e vídeo
+122|Automático
+123|Automático (pela carga)
+124|Automático (GPU dedicada)
+125|Estimar automaticamente
+126|Máscara automática · experimental
+127|Alinhar automaticamente
+128|Alinhar automaticamente pela faixa de áudio
+129|Alinhando
+130|Ocultar automaticamente
+131|Reconectar automaticamente
+132|Escolher automaticamente ao reproduzir
+133|Quantidade de controle automático
+134|Desentrelaçamento automático
+135|Sincronização automática da tela
+136|Remoção automática
+137|Automático ·
+138|Retomar automaticamente ao iniciar
+139|Disponível
+140|Média
+141|Voltar / avançar 5 segundos
+142|Voltar à lista
+143|Barra de fundo
+144|Intensidade do degradê de fundo
+145|Balanço
+146|Equilibrado
+147|Brilho equilibrado
+148|Controles básicos
+149|Reforço de graves
+150|Beleza
+151|Beleza 2
+152|Beleza 3
+153|Beleza 4
+154|Beleza 5
+155|Beleza 6
+156|Camada de beleza
+157|Predefinições de beleza
+158|Antes da melhoria
+159|Bilibili
+160|Taxa de bits
+161|Taxa de bits (Mbps)
+162|Bitstream primeiro
+163|Preto
+164|Preto e branco
+165|Captura nativa Blackmagic
+166|Pretos
+167|Mesclagem
+168|Azul
+169|Primária azul
+170|Claro
+171|Sala clara
+172|Compensação de sala clara
+173|Brilho
+174|Equilíbrio de brilho
+175|Mudança de brilho
+176|Brilho máx.
+177|Brilho mín.
+178|Orçamento
+179|Carregando buffer
+180|Integrado
+181|Pague um café ao autor
+182|Software na CPU
+183|Calibrar
+184|Calibrando…
+185|Pode ser salvo
+186|Cancelar
+187|Cancelar lote de imagens
+188|Cancelado · pode começar de novo
+189|Não foi possível detectar
+190|Captura
+191|Placa de captura
+192|Configurações da placa de captura
+193|Configurações da placa de captura…
+194|Placa de captura ·
+195|Método de captura
+196|Alvo de captura
+197|A cadeia é válida
+198|Tolerância a mudanças
+199|As mudanças aparecem aqui ao vivo.
+200|Alterar…
+201|Canais
+202|Verificar
+203|Verificar e escolher
+204|Procurar atualizações
+205|Verificando…
+206|Verificando… a reprodução continua
+207|Escolher
+208|Escolha primeiro um alvo de captura
+209|Escolha uma taxa de quadros
+210|Escolha um formato de pixel
+211|Escolha uma resolução
+212|Escolha primeiro uma resolução
+213|Escolha uma pasta para salvar…
+214|Escolha pelo menos um item
+215|Escolher pasta de exportação
+216|Escolher imagens para processar
+217|Escolher pasta de capturas de tela
+218|Escolher pasta de gravações
+219|Escolher faixas
+220|Escolher…
+221|Dispositivo escolhido (não conectado)
+222|Proteção de croma
+223|Cinema
+224|Cinematográfico
+225|Cinematográfico · sem proteção do HUD
+226|Círculo
+227|Nitidez de contraste
+228|Limpar
+229|Limpar memória do filme
+230|Limpar memória
+231|Limpar espera
+232|Clique na imagem
+233|Clique para localizar
+234|Fechar
+235|Fechar janela
+236|Grosso
+237|Código copiado
+238|Codec
+239|Recolher
+240|Cor
+241|Mudança de cor
+242|Correção de cor
+243|Predefinição de cor exportada
+244|Predefinições de cor
+245|Configurações de cor
+246|Configurações de cor copiadas
+247|Cor · instância
+248|Combinar conteúdo e sala
+249|Grupos da comunidade
+250|Comparar
+251|Compatível
+252|Som ao concluir
+253|Componentes e licenças
+254|Compressão necessária
+255|Confirmar instalação
+256|Confirmar desinstalação
+257|Conectar
+258|Conectar e iniciar
+259|Conectar a esta entrada
+260|Conectado
+261|Conectando
+262|Conectando ao PS5…
+263|Console
+264|Contêiner
+265|Conteúdo: escuro e claro
+266|Conteúdo: transferência antiga plana
+267|Conteúdo: quase todo escuro
+268|Conteúdo: padrão
+269|Conteúdo: realces fortes
+270|Continuar exportação
+271|Continuar a última
+272|Contraste
+273|Controle
+274|O controle não tem giroscópio
+275|O controle tem giroscópio
+276|Copiar
+277|Copiar como nova camada
+278|Copiar código
+279|Copiar configurações de cor
+280|Copiar arquivo
+281|Copiar nó
+282|Copiar esta camada
+283|Copiar · mover · redefinir · excluir
+284|Copiar · redefinir · excluir
+285|Copie e anexe ao seu relatório
+286|Modo de correção
+287|Não foi possível excluir a predefinição
+288|Não foi possível medir
+289|Não foi possível abrir
+290|Não foi possível abrir o navegador
+291|Não foi possível abrir a pasta de dados
+292|Não foi possível salvar
+293|Não foi possível salvar o atalho
+294|Não foi possível salvar a configuração de som
+295|Corte (pixels)
+296|Ctrl+Alt+Shift+S para ocultar
+297|Deslocamento atual
+298|Configurações de reprodução atuais
+299|A curva está desligada
+300|Curva, leituras e orientação
+301|Curvas
+302|Personalizado
+303|Equalizador personalizado
+304|Limite personalizado
+305|Limite personalizado (FPS)
+306|Ordem personalizada
+307|Velocidade de reprodução personalizada
+308|Resolução personalizada
+309|Personalizado…
+310|Hardware D3D12VA
+311|DLSS Frame Generation
+312|Modelo DLSS
+313|Modo de desempenho DLSS
+314|Tratamento de imagem danificada
+315|Escuro e claro
+316|Sala escura
+317|Mudança ao escurecer
+318|Decodificação
+319|Padrão
+320|Tamanho padrão das legendas
+321|Remover névoa
+322|Excluir
+323|Excluir "
+324|Excluir nó
+325|Excluir este perfil de jogo
+326|Excluir esta camada
+327|DengXian
+328|Proteção de detalhes
+329|Nível de detecção
+330|Dispositivo
+331|Buffers do dispositivo
+332|Taxa de quadros do dispositivo (FPS)
+333|Dispositivo não conectado
+334|Propriedades do dispositivo
+335|Diagnóstico
+336|Diagnóstico copiado
+337|Não gerou quadros de fato
+338|Não iniciou
+339|Desativado
+340|Desconectar
+341|Desconectar captura
+342|Tela
+343|Memória da tela limpa
+344|Pico da tela
+345|Pico da tela (nit)
+346|Sincronização da tela
+347|Taxa de atualização variável ativa
+348|Distância da parte de baixo
+349|Bitstream Dolby / DTS
+350|Não manter
+351|Não monitorar o áudio
+352|Não esperar
+353|Concluído
+354|Super-resolução dupla
+355|Douyin
+356|Baixar —
+357|Rascunho não executado
+358|Desenhar círculo
+359|Desenhar retângulo
+360|Padrão do driver
+361|Entrada do driver
+362|Configurações do driver
+363|Solte para adicionar à playlist
+364|Remoção de duplicados desligada
+365|Edge Aegis
+366|Edge Aegis (antigelatina)
+367|Suavização das bordas
+368|Maciez das bordas
+369|Limiar das bordas
+370|Editar
+371|Cadeia de efeitos
+372|Efeitos
+373|Incorporado
+374|Legendas incorporadas
+375|Vazio
+376|Ativar correção
+377|Ativado
+378|Ativado (HDR10)
+379|Codificado
+380|Endpoint aberto
+381|Melhorado
+382|Melhorado (prévia)
+383|Mudança de melhoria
+384|Predefinição de melhoria
+385|Digite primeiro um nome
+386|Erro
+387|Compensação estimada
+388|Cada quadro · 512 px
+389|Excluir todos os efeitos
+390|Expandir
+391|Experimental
+392|Exportar
+393|Exportar
+394|Exportar "
+395|Exportar predefinição de cor
+396|Exportar predefinição
+397|Exportar a imagem atual
+398|Exportando
+399|Exposição (EV)
+400|Externo
+401|Legendas externas
+402|F11 / Alt+Enter também funcionam
+403|FG desligada
+404|Confiança do rosto
+405|Detecção de rosto
+406|Só rostos
+407|Falha ao ativar
+408|Falhou · clique para tentar de novo
+409|Suavização (pixels)
+410|Arquivo
+411|Preencher e cortar
+412|Preencha quando o PS5 pedir
+413|Preencher a tela
+414|Preencher a janela
+415|Memória do filme limpa
+416|Fino
+417|Concluído
+418|Ajustar
+419|Ajustar à janela
+420|Fixo
+421|Transferência antiga plana
+422|Inverter verticalmente
+423|Seguir
+424|Seguir o nível do buffer
+425|Seguir o sistema
+426|Seguir o autor
+427|Seguir a tela
+428|Seguir a predefinição de melhoria
+429|Seguir o padrão do sistema
+430|Fonte
+431|Tamanho da fonte
+432|Passos
+433|Forçar PCM
+434|Forçar prévia SDR
+435|Formato e imagem
+436|Frame Gen
+437|Método de geração de quadros
+438|Fonte de movimento da geração de quadros
+439|Geração de quadros pausada
+440|Taxa de quadros
+441|Taxa de quadros e ritmo
+442|Limite de taxa de quadros
+443|Sincronização de quadros · desligada por padrão
+444|Completo
+445|Predefinições completas
+446|Graves mais encorpados, para cenas de ação
+447|Tela cheia
+448|Tela cheia desbloqueada
+449|Fluxo óptico na GPU
+450|Prioridade da GPU
+451|Etapas da GPU · média de 1 s
+452|Uso da GPU
+453|Monitor de uso da GPU
+454|Jogo
+455|FPS do jogo
+456|FPS do jogo · alvo
+457|Modo jogo
+458|Modo jogo: ajustar imagem
+459|Nome do jogo
+460|Predefinições de jogos
+461|Perfil de jogo
+462|GamePP
+463|Jogos e programas ·
+464|Gama
+465|Obter ID da conta
+466|Global
+467|Ir
+468|Verde
+469|Primária verde
+470|Giroscópio
+471|Dispositivo de captura HDMI
+472|Curva de brilho HDR
+473|Metadados HDR
+474|Formato de saída HDR
+475|Meia resolução
+476|Decodificação por hardware
+477|Só decodificação por hardware
+478|Folga
+479|Ocultar barra de reprodução
+480|Alto
+481|Taxa de bits alta
+482|Alto+Baixo
+483|Alto+Médio
+484|Orientação de realces
+485|Proteção de realces
+486|Início dos realces (nit)
+487|Realces
+488|Rejeição de histórico
+489|Peso do histórico
+490|Segure V para ver o original
+491|Segure para o original
+492|Segure para ver o original
+493|Início
+494|Host
+495|Host
+496|Endereço do host
+497|Hosts
+498|Como ativar o Smooth Motion
+499|Matiz
+500|Centro do matiz
+501|Proteção de matiz
+502|Faixa de matiz
+503|Imagem
+504|Correção de imagem
+505|Estatísticas de amostras de imagem
+506|Imagens (*.png *.jpg *.jpeg)
+507|Importar
+508|Importar LUT .cube
+509|Importar .cube…
+510|Importar .vpcolor…
+511|Importar predefinição de cor
+512|Importar pasta
+513|Importar pasta para a playlist
+514|Importar predefinição
+515|Entrada I
+516|Inativo:
+517|Inclui
+518|Entrada
+519|Cor de entrada (SDR / HDR)
+520|Original da entrada
+521|Faixa de entrada
+522|Entrada · fluxo óptico
+523|Instalar PushFPS Virtual Speaker
+524|Instalado
+525|Instalar…
+526|Replay instantâneo
+527|Replay instantâneo salvo
+528|Instruções
+529|Intel XeSS · experimental
+530|Desenho da interface
+531|Idioma da interface
+532|Escala da interface
+533|Resolução interna de processamento
+534|Modo de edição inválido
+535|Tecla inválida
+536|Manter
+537|Manter tudo
+538|Manter imagem
+539|Streaming na rede local
+540|Arquivo LUT
+541|O nome da LUT é longo demais
+542|Intensidade da LUT
+543|Grande
+544|Último
+545|Atraso P95
+546|Medindo latência
+547|Depois
+548|Lista de formatos antiga
+549|Escolha de formato antiga
+550|Licença
+551|Clarear cenas escuras
+552|Faixa de clareamento (nit)
+553|Clarear sombras
+554|Claro
+555|Verde-claro
+556|Suavização leve
+557|Mudança de luminosidade
+558|Manter luminosidade
+559|Limitado
+560|Lista
+561|Modo lista
+562|Predefinições de lista
+563|Orçamento de carga
+564|Carregar legendas externas
+565|Carregar legendas externas…
+566|Carregar arquivo…
+567|Carregar fonte
+568|Carregado
+569|Carregando
+570|Compressão local
+571|Estrutura local
+572|Tom local
+573|Fixar a barra de controle em tela cheia
+574|Registro
+575|Pasta de registros indisponível
+576|Baixo
+577|Reconstrução temporal de baixa frequência
+578|Fila de baixa latência
+579|Luminância
+580|MP4 · MKV · imagens
+581|Magenta
+582|Modo de baixa latência Magewell
+583|Atraso das legendas principais
+584|Legendas principais
+585|As legendas principais estão desligadas
+586|Gerenciar
+587|Gerenciar predefinições
+588|Gerenciar predefinições no modo Pro…
+589|Gerenciar predefinições…
+590|Manual
+591|Manual 1/2 · reutilizar 1 a cada 2 quadros
+592|Manual 1/3 · reutilizar 1 a cada 3 quadros
+593|Manual 1/4 · reutilizar 1 a cada 4 quadros
+594|Deslocamento manual
+595|Muitos realces fortes
+596|Pico de masterização (nit)
+597|Igual ao monitor
+598|Máx. de rostos
+599|Maximizar
+600|Medindo:
+601|Médio
+602|Médio+Baixo
+603|Memória e automação
+604|Mesclar na entrada
+605|Método
+606|Dispositivo de microfone
+607|Microfone em faixa própria
+608|Cinza médio
+609|Cinza médio (nit)
+610|Meios-tons
+611|Mínimo
+612|Modo mínimo
+613|Minimizar
+614|Mínimo
+615|Mixer
+616|Modo
+617|Parâmetros do modelo
+618|Intensidade do modelo
+619|Modificado: mais novo primeiro
+620|Modificado: mais antigo primeiro
+621|Compatibilidade com overlays de monitoramento
+622|Mais controles de cor
+623|Quase todo escuro
+624|Qualidade da estimativa de movimento
+625|Mover para baixo
+626|Mover para cima
+627|Multiplicador
+628|Deve ficar abaixo do máximo
+629|Mudo
+630|Minha predefinição
+631|N/D
+632|Nitidez NIS
+633|NR
+634|Reutilização automática da inferência NR
+635|Melhoria NR
+636|Áreas protegidas globais do NR
+637|O NR não está em execução
+638|Camada NR
+639|Camada NR 1
+640|Camada NR 2
+641|Camada NR 3
+642|Camada NR 4
+643|Fonte de movimento do NR
+644|Versão do NR
+645|NR → SR · todas as camadas
+646|NVIDIA Low Latency
+647|NVIDIA Low Latency · Ligado
+648|Só NVIDIA NR
+649|Overlay da NVIDIA no jogo
+650|Nome
+651|Nome A → Z
+652|Nome Z → A
+653|Nativo
+654|Pixels nativos
+655|Natural
+656|Suavização natural
+657|Negativo = som antes
+658|Rede
+659|Buffer de rede
+660|Proteção de cores neutras
+661|Nome da nova predefinição
+662|Próximo item
+663|Modo noturno
+664|Não
+665|Sem FG
+666|Sem LUT
+667|Nenhuma camada NR adicionada
+668|Sem limite
+669|Nenhum dispositivo de captura detectado
+670|Ainda não há histórico de captura
+671|Nenhum nó de cor
+672|Ainda não há predefinições de cor
+673|Sem compensação
+674|Nenhum controle detectado
+675|Nenhum dispositivo escolhido
+676|Nenhum rosto detectado
+677|Sem geração de quadros
+678|Sem geração de quadros (referência)
+679|Nenhuma função ligada
+680|A curva não tem limite fixo
+681|Nenhum formato correspondente
+682|Sem saída
+683|Ainda não há hosts pareados
+684|Nenhuma imagem para salvar
+685|Sem redução
+686|Nenhuma fonte aberta
+687|Ainda não há fonte para continuar
+688|Nenhuma legenda na tela
+689|Nenhum alvo escolhido
+690|Ainda não há tempos para este nó
+691|Modo nós
+692|Predefinição de nós:
+693|Predefinições de nós
+694|Nós
+695|Nenhum
+696|Normal
+697|Não é um código de pareamento de 8 dígitos
+698|Não conectado
+699|Não ativado
+700|Não carregado
+701|Não medido
+702|Não aberto
+703|Não pareado
+704|Sem reprodução
+705|Não alcançado
+706|Não executado
+707|Não definido
+708|Sem login
+709|Não especificado
+710|Não compatível
+711|Não testada
+712|Não medido
+713|Compatibilidade com Captura de jogo do OBS
+714|OK
+715|Desligado
+716|Offline
+717|Deslocamento
+718|Ligado
+719|No celular ou navegador, abra
+720|Ligado · 1 reutilizado a cada
+721|Ligado · automático
+722|Ligado · intensidade
+723|Online
+724|Online · há um jogo rodando
+725|Só arquivos locais podem ser abertos
+726|Abrir
+727|Abrir configurações de gravação do Windows
+728|Abra um vídeo ou uma imagem
+729|Abrir arquivo
+730|Abrir arquivo / página Exportar
+731|Abrir arquivo…
+732|Abrir pasta
+733|Abrir predefinição de jogo
+734|Abrir lista de formatos antiga
+735|Abrir URL de mídia
+736|Abrir URL de mídia…
+737|Abrir página do código-fonte
+738|Abrir vídeo
+739|Mundo aberto · minimapa no canto inferior esquerdo
+740|Mundo aberto · minimapa no canto superior direito
+741|Abrindo
+742|Abrindo o dispositivo de captura…
+743|Tempo de abertura esgotado
+744|Fluxo óptico
+745|Algoritmo de fluxo óptico
+746|Fluxo óptico · estimativa de movimento
+747|Otimizar para o meu PC
+748|Opções
+749|Laranja
+750|Original
+751|Comparação original / melhorado
+752|Restaurar rosto original
+753|Só original
+754|Som original
+755|Outro console
+756|Saída O
+757|Contorno
+758|Saída
+759|Saída
+760|Limite de saída
+761|Limite de saída · inativo agora
+762|Limite de saída · seguir a tela
+763|Dispositivo de saída
+764|Dispositivo de saída e downmix
+765|Configurações de saída
+766|Estabilizador de saída · antitremulação
+767|Saída · áudio
+768|Acima do orçamento
+769|Brilho geral
+770|Intensidade geral da mudança
+771|Intensidade geral
+772|Streaming do PC
+773|Streaming do PC…
+774|PIN necessário
+775|Console PS5
+776|Controle pelo controle do PS5
+777|Controle pelo controle do PS5 conectado
+778|Controle pelo controle do PS5 parado
+779|Controle do PS5
+780|Streaming do PS5
+781|Streaming do PS5…
+782|Conta PSN
+783|Página ao iniciar
+784|Seletor de páginas
+785|Parear
+786|Parear (primeira vez)
+787|Parear e salvar
+788|Pareado
+789|Pareamento cancelado
+790|É preciso parear antes de ligar.
+791|Configurações de pareamento
+792|Parear…
+793|Curva paramétrica
+794|Escuros paramétricos
+795|Realces paramétricos
+796|Claros paramétricos
+797|Sombras paramétricas
+798|Cole um código PUSHFPS1:
+799|Colar configurações de cor
+800|Página do Patreon
+801|Patreon, WeChat e Alipay
+802|Pausar exportação
+803|Pausado
+804|Pico
+805|Brilho de pico (nit)
+806|Limite de pico (nit)
+807|Desempenho
+808|Imagem
+809|Imagem e som
+810|Imagem de uma placa de captura
+811|Estilo de imagem
+812|Formato de pixel
+813|Reproduzir / pausar
+814|Reproduzir o próximo ao terminar
+815|Reprodução
+816|Barra de reprodução visível
+817|Falha na reprodução
+818|Velocidade de reprodução
+819|Reproduzindo
+820|Playlist
+821|Playlist · Importar pasta
+822|Curva de pontos
+823|Valores positivos atrasam o áudio
+824|Preparando:
+825|Apresentação
+826|Predefinição copiada
+827|Predefinição excluída
+828|Nome da predefinição
+829|Predefinição renomeada
+830|Predefinição:
+831|Predefinições
+832|Predefinições e
+833|Pressione a nova tecla…
+834|Prévia
+835|Prévia indisponível
+836|Item anterior
+837|Modo Pro
+838|Processar imagens em lote…
+839|Ordem de processamento
+840|Escala de processamento
+841|Tempo de processamento
+842|Processando ·
+843|Proteger realces
+844|Proteger o HUD
+845|Impacto
+846|Roxo
+847|PushFPS Virtual Speaker
+848|Predefinição de cor do PushFPS (*.vpcolor)
+849|Predefinição de jogo do PushFPS (*.pushfps)
+850|Verde PushFPS
+851|Predefinição do PushFPS (*.vpreset)
+852|Qualidade
+853|Fila
+854|Predefinições rápidas
+855|Configuração rápida
+856|Sair do jogo
+857|RTX 50 · original da NVIDIA
+858|RTX Video SR · Taxa de bits alta
+859|RTX Video SR · Padrão
+860|RTX Video SR · Streaming
+861|RTX Video Super Resolution
+862|RX 7000 · RedDuke (experimental)
+863|RX 9000 · lmxxf (experimental)
+864|Controle de taxa
+865|Lendo faixas…
+866|Tempo real
+867|Recebidos
+868|Recebendo quadros
+869|Recentes
+870|Recomendado
+871|Reconectar
+872|Reconectando
+873|Gravar
+874|Gravar áudio
+875|Gravar microfone
+876|Taxa de bits da gravação
+877|Codec da gravação
+878|Pasta de gravações
+879|FPS da gravação
+880|Gravação salva
+881|Recuperando
+882|Retângulo
+883|Vermelho
+884|Primária vermelha
+885|Refazer
+886|Reduzir movimento
+887|Reduzir a profundidade da fila de processamento
+888|Reduzir o primeiro resultado para
+889|Base de referência
+890|Atualizar
+891|Atualizar dispositivos
+892|Atualizar estado da tela
+893|Solte para voltar
+894|Lembrar cada filme
+895|Lembrar o último tamanho
+896|Lembrar por tela
+897|Lembrar posição de reprodução
+898|Remover quadros duplicados
+899|Remover da playlist; manter arquivo
+900|Remover pareamento
+901|Remover padrão de inicialização
+902|Renomear · copiar · excluir
+903|Duração do replay
+904|Relatar
+905|Relatar um problema
+906|Solicitado
+907|Taxa de bits solicitada
+908|Requer AMD RX 7000 / 9000
+909|Requer AMD RX 9000
+910|Requer uma GPU NVIDIA
+911|Redefinir
+912|Redefinir tudo
+913|Redefinir canal
+914|Redefinir equalizador
+915|Redefinir nó
+916|Redefinir esta página
+917|Redefinir esta configuração
+918|Restaurar padrão
+919|Residual
+920|Resolução
+921|Resolução e taxa de quadros
+922|Reiniciar
+923|É preciso reiniciar
+924|Área de restauração
+925|Intensidade da restauração
+926|Retomado
+927|Modo de reutilização
+928|Ida e volta
+929|Em execução
+930|Roda depois da restauração do original
+931|Interno do SDK
+932|Envio ao SDK
+933|Tela SDR, sem conversão
+934|Amostragem
+935|Saturação
+936|Saturação máx.
+937|Saturação mín.
+938|Salvar
+939|Salvar como
+940|Salvar como perfil de jogo
+941|Salvar arquivo
+942|Salvar predefinição de jogo
+943|Salvar replay instantâneo
+944|Salvar predefinição
+945|Tempo para salvar esgotado
+946|Salvar em
+947|Salvo
+948|Dispositivo salvo (não conectado)
+949|Host salvo
+950|Host salvo
+951|Salvando…
+952|Escaneie com WeChat ou Alipay
+953|Examinando pastas…
+954|Agendamento reduzido
+955|Espera de agendamento P95
+956|Captura de tela
+957|Captura de tela…
+958|Captura de tela
+959|Pasta de capturas de tela
+960|Pesquisar
+961|Pesquisa cancelada
+962|Pesquisar, ex.: 1920 60 NV12
+963|Segundo algoritmo de SR
+964|Segundo alvo de SR
+965|Segundo nível de SR
+966|Escala da segunda passada
+967|Legendas secundárias (bilíngues)
+968|As legendas secundárias estão desligadas
+969|Escolher da fonte
+970|Escolher entrada
+971|Enviar para o Discord
+972|Enviando…
+973|Definir como padrão de inicialização
+974|Ajustar à mão no modo Profissional
+975|Configurações
+976|Brilho das sombras
+977|Clareamento das sombras
+978|Clareamento das sombras (0,01 EV)
+979|Proteção das sombras
+980|Tom das sombras
+981|Sombras
+982|Sombras e realces
+983|Compartilhar
+984|Compartilhar esta predefinição
+985|Compartilhar no Discord
+986|Nitidez
+987|Atalho B
+988|Atalhos
+989|Mostrar todas as taxas de quadros
+990|Mostrar como SDR
+991|Mostrar arquivo atual
+992|Mostrar na pasta
+993|Mostrar latência na tela
+994|Mostrar máscara
+995|Mostrar o ponteiro do mouse
+996|Mostrar barra de reprodução
+997|Mostrar legendas
+998|Mostradas acima das legendas principais
+999|Reduzir depois da SR para
+1000|Reduzir linhas longas automaticamente
+1001|Entrar
+1002|Sair
+1003|PIN de login
+1004|Sinal
+1005|Conectado
+1006|SimHei
+1007|SimSun
+1008|Tamanho: maior primeiro
+1009|Tamanho: menor primeiro
+1010|Clarear a pele
+1011|Só pele
+1012|Faixa de pele · avançado
+1013|Suavização da pele
+1014|Valor da pele
+1015|Pele · não verificado
+1016|Quadros de origem pulados
+1017|Passo do teclado nos controles deslizantes
+1018|Leve
+1019|Pequeno
+1020|Elementos pequenos em cada canto
+1021|Quantidade de suavização
+1022|Área de suavização
+1023|Raio de suavização
+1024|Software
+1025|Decodificação por software
+1026|Ordenar
+1027|Perfil de som
+1028|Fonte
+1029|Código-fonte
+1030|Manter a cor de origem
+1031|Tamanho de origem
+1032|Dividido
+1033|Realces divididos
+1034|Meios-tons divididos
+1035|Sombras divididas
+1036|Intensidade da estabilização
+1037|Padrão
+1038|Em espera
+1039|Iniciar
+1040|Iniciar / parar gravação
+1041|Iniciar captura
+1042|Iniciar exportação
+1043|Iniciar streaming
+1044|Iniciando captura de tela…
+1045|Inicialização e janela
+1046|Buffer de inicialização
+1047|Padrão de inicialização
+1048|Predefinição padrão de inicialização removida
+1049|Acúmulo estático
+1050|Estéreo
+1051|Downmix estéreo
+1052|Parado
+1053|Streaming
+1054|Streaming (vale ao reconectar)
+1055|Intensidade
+1056|Intensidade
+1057|Esticar para preencher
+1058|Ritmo rigoroso da geração de quadros
+1059|Forte
+1060|Realces fortes
+1061|Estilo
+1062|Estilo · experimental
+1063|Enviar
+1064|Taxa de envio
+1065|Configurações de legendas
+1066|Configurações de legendas…
+1067|Faixas de legendas
+1068|Fonte própria da legenda
+1069|Legendas
+1070|Legendas: desligadas
+1071|Legendas: ligadas
+1072|Host Sunshine
+1073|Super-resolução
+1074|Fonte de movimento da super-resolução
+1075|Apoie o autor
+1076|Voltar ao modo lista?
+1077|Mudar para o modo lista
+1078|Mudar para o modo nós
+1079|Mudar para o modo nós?
+1080|Microfone padrão do sistema
+1081|Vale depois de reiniciar
+1082|Alvo
+1083|FPS alvo
+1084|Linhas alvo
+1085|Tamanho alvo
+1086|Temperatura (relativa)
+1087|Acúmulo temporal
+1088|Antitremulação temporal
+1089|Estabilidade temporal
+1090|Testada
+1091|Testada pelo desenvolvedor do Veyra
+1092|Testada com o PushFPS
+1093|Textura
+1094|Textura mantida
+1095|As áreas do HUD não foram aplicadas
+1096|O PS5 pede o PIN de login
+1097|A cadeia não tem nó de cor
+1098|A predefinição de cor não existe
+1099|A cadeia de efeitos está cheia
+1100|O arquivo não existe
+1101|O arquivo não existe mais
+1102|A predefinição precisa de um nome
+1103|O PIN de login deve ter só dígitos.
+1104|O alvo não é mais válido
+1105|Fino
+1106|Resolução de tela deste PC
+1107|Esta é uma prévia de legendas.
+1108|Este modo ainda não tem predefinições.
+1109|Esta fonte não tem legendas
+1110|Nível
+1111|Tempo
+1112|Tom
+1113|Alternar Mínimo / Pro
+1114|Poucos quadros para medir
+1115|Suavização do rastreamento
+1116|Tente o áudio próprio do dispositivo de vídeo
+1117|Desligar molas e transições
+1118|Tipo
+1119|Correção da interface · não verificada
+1120|Ultra
+1121|Indisponível
+1122|Indisponível agora
+1123|Desfazer
+1124|Desfazer o último ajuste
+1125|Desinstalar…
+1126|Desconhecido
+1127|Configuração desconhecida
+1128|Backend de geração de quadros desconhecido
+1129|Sem uso
+1130|Atualizar ou salvar como perfil de jogo
+1131|Atualizando
+1132|Algoritmo de upscaling
+1133|Usar modelo de desempenho
+1134|Dados do usuário
+1135|Usuários na China continental
+1136|Site da VB-Audio
+1137|O VB-CABLE já está instalado
+1138|Regulação automática do VFG
+1139|Qualidade do VFG
+1140|VSync
+1141|Valor fora da faixa
+1142|Atualização variável
+1143|Atualização variável · ativa
+1144|Versão
+1145|Vivacidade
+1146|Vídeo
+1147|Codec de vídeo
+1148|Dispositivo de entrada de vídeo
+1149|Exibir
+1150|Ver licença
+1151|Só visualizar
+1152|Ver atualização
+1153|Assistindo
+1154|Visitar página
+1155|Vívido
+1156|Clareza da voz
+1157|Volume
+1158|Aguardar quadro-chave
+1159|Aguardando amostras
+1160|Aguardando sinal
+1161|Aguardando exportação
+1162|Aguardando apresentação
+1163|Aguardando apresentação no processo
+1164|Ligar
+1165|Ligar cancelado
+1166|WeChat Pay
+1167|Fraco
+1168|Web
+1169|Branco
+1170|Brilho branco
+1171|Rosto inteiro
+1172|Janela
+1173|Janela ou tela
+1174|Tamanho da janela ao iniciar
+1175|Uso do mecanismo de GPU do Windows (
+1176|HDR do Windows
+1177|Ferramenta de arquivos do Windows não encontrada
+1178|Dentro da faixa
+1179|Executando o VB-CABLE Setup…
+1180|X é o limite
+1181|Streaming do Xbox
+1182|Streaming do Xbox…
+1183|Amarelo
+1184|Sim
+1185|Sem movimento
+1186|ex.: Jogo à noite
+1187|giroscópio
+1188|só prévia ao vivo
+1189|minhas
+1190|sem giroscópio
+1191|nenhum atalho definido
+1192|ainda não disponível no modo nós
+1193|recursos insuficientes
+1194|não usado no processamento HDR
+1195|não usado com tamanho NR automático
+1196|scRGB float
+1197|☕ Me pague um café · US$ 5
+1198|=
+1199|=
+1200|=
+1201|=
+1202|=
+1203|ANR FG · Apex Compute · experimental
+1204|Pacote do ANR (*.zip nvngx_dlssg.dll);;Todos os arquivos (*)
+1205|O ANR foi instalado (%1 arquivos). Reinicie o PushFPS e escolha o ANR como método de geração de quadros
+1206|A geração de quadros ANR é da Apex Compute e funciona em placas GTX série 16 e mais novas. Ela não pode vir com o PushFPS: baixe o pacote anr-fg no GitHub da Apex e escolha-o aqui
+1207|A geração de quadros ANR é o Apex Neural Rendering, da Apex Compute
+1208|Geração de quadros ANR, da Apex Compute
+1209|A base do PushFPS, de Likely7
+1210|Baixar o ANR
+1211|Instalar do download…
+1212|Instale primeiro o ANR da Apex em Configurações → Componentes e licenças
+1213|Instalado. A geração de quadros ANR é da Apex Compute; escolha-a como método de geração de quadros no modo Profissional
+1214|Não foi possível criar uma pasta temporária
+1215|Não foi possível copiar os arquivos do ANR para %1
+1216|Não foi possível extrair o pacote do ANR: %1
+1217|Atualizar…
+1218|Não instalado
+1219|Baixar e instalar
+1220|Este arquivo não tem o nvngx_dlssg.dll do ANR. Escolha o pacote anr-fg da Apex
+1221|Escolha o pacote do ANR que você baixou da Apex Compute
+1222|Um jogo a %1 FPS vai rodar a %2 FPS (geração de quadros %3×)
+1223|%1 está rodando. Ele se conecta à interface e ao vídeo, o que pode travar o PushFPS. Reinicie o PushFPS para ativar o desenho compatível: a interface passa a ser desenhada por software e %1 afeta só o vídeo. Reiniciar agora? A reprodução ou o streaming vai parar.
+1224|1% low de apenas %1 FPS, não é estável o suficiente
+1225|Configurações recomendadas para jogos como GTA VI, com minimapa e HUD nítidos
+1226|Coloque o Switch 2 no dock a 60 Hz. Os jogos não têm HDCP, então são capturados como estão.
+1227|No Xbox, escolha 60 Hz em Configurações → Geral → Opções de TV e exibição. Os jogos não têm HDCP, então são capturados como estão.
+1228|Há uma curva personalizada no modo Profissional; arrastar a substitui
+1229|Brilho dos meios-tons; o preto e o branco não mudam
+1230|Escolha a taxa de quadros e a imagem para jogos de console. Todo o resto fica no modo Profissional.
+1231|Os jogos mantêm a taxa de quadros do console
+1232|Seu console por uma placa de captura, levado a 60 ou 120 FPS pelo seu PC
+1233|Coloque o console em 60 Hz. No PlayStation, desative o HDCP em Configurações → Sistema → HDMI, senão a imagem capturada fica preta.
+1234|Coloque o console em 60 Hz e desative o HDCP se houver essa opção, senão a imagem capturada pode ficar preta.
+1235|Equalizador de 5 bandas, ±12 dB por banda
+1236|Salvar as configurações atuais como predefinição
+1237|Conecte primeiro a placa de captura e coloque a imagem do jogo na tela, depois comece
+1238|Desligado: só geração de quadros. Ligado: cada quadro também passa pelo renderizador neural da NVIDIA (DLSS 5 NR) para uma imagem mais nítida, com mais carga na GPU
+1239|Menos fila, menor latência de entrada
+1240|Excluir “%1”
+1241|Jogos de história e filmes: a imagem inteira recebe geração de quadros
+1242|Realça detalhes e bordas (textura)
+1243|Ação · HUD nos cantos de baixo
+1244|Inclui a taxa de quadros do jogo, a taxa alvo e as áreas de “Excluir todos os efeitos” que você desenhou no modo Profissional
+1245|Equilibra partes altas e baixas, para jogar tarde da noite
+1246|Chegou a apenas %1 FPS
+1247|Minimapa ou bússola no canto superior direito
+1248|Velocidade, marcha e minimapa no canto inferior direito
+1249|Testa cada combinação na sua imagem real e escolhe a melhor
+1250|Testa cada método de geração de quadros, melhoria com IA e upscaler na sua imagem real e escolhe a combinação mais fluida e com menor latência
+1251|Copie o código para mandar aos amigos ou postar no Reddit / Discord, ou salve-o como arquivo
+1252|A maioria dos jogos de console roda a 30 FPS; escolha 60 para modos de desempenho
+1253|Latência medida do PC (da chegada da imagem da placa de captura até a entrega à tela) e taxa de quadros; a placa de captura, a tela e o jogo somam a deles
+1254|Diálogos e chat de voz mais claros, sem ronco grave
+1255|Tiro · HUD nos quatro cantos
+1256|Minimapa no canto inferior esquerdo, dinheiro e nível de procurado no superior direito. Layout estimado pela série GTA; confira quando jogar
+1257|Minimapa redondo ou quadrado no canto inferior esquerdo
+1258|Vida no canto inferior esquerdo, arma e munição no inferior direito
+1259|“%1” salvo (%2 áreas do HUD)
+1260|“%1” excluído
+1261|Clipe copiado. Pressione Ctrl+V no Discord para colar
+1262|Copiado. Cole em qualquer chat ou pasta
+1263|“%1” aplicado
+1264|“%1” aplicado: %2 áreas do HUD protegidas. Ajuste-as no modo Profissional → Qualidade → Excluir todos os efeitos
+1265|“%1” adicionado
+1266|Tela cheia bloqueada · Ctrl+L para desbloquear, Esc para sair da tela cheia
+1267|Latência %1 ms
+1268|Latência = tempo da imagem da placa de captura chegando ao PC até ser entregue à tela (só a parte do PC; não a placa de captura, a tela ou o jogo). Quanto mais perto o 1% low estiver da média, mais fluido.
+1269|Adiciona latência demais (%1 ms)
+1270|A cadeia de processamento não tem etapa de cor
+1271|Este método de geração de quadros vai até %1×: um jogo a %2 FPS chega a cerca de %3 FPS
+1272|A gravação já tem quadros gerados. Desligue a geração de quadros no modo Profissional antes de exportar, para que os quadros não sejam gerados duas vezes.
+1273|Salve estas configurações para um jogo e mude para elas com um clique
+1274|Barra de reprodução oculta · leve o ponteiro ao topo e clique no olho do dock para trazê-la de volta
+1275|Geração de quadros na imagem inteira
+1276|Não foi possível medir a imagem de referência: %1
+1277|Graves e agudos mais encorpados, compressão leve
+1278|Melhor combinação: %1. Aplicada.
+1279|A VRAM não parou de crescer em tela cheia nesta sessão. Use a reprodução em janela; reabra a fonte para testar a tela cheia de novo.
+1280|Este software é gratuito e de código aberto. Se ele ajuda você, você pode →
+1281|%1 detectado
+1282|Serviço de overlay do RTSS detectado
+1283|O serviço de overlay do RTSS está rodando. Reinicie o PushFPS para ativar o desenho compatível e mostrar o OSD só no vídeo. Reiniciar agora? A reprodução ou o streaming vai parar.
+1284|Configurações recomendadas por jogo, com minimapa e HUD nítidos (essas áreas não recebem geração de quadros nem efeitos)
+1285|Nenhuma combinação manteve o alvo de forma estável, então suas configurações foram mantidas. Tente um alvo menor ou desligue outros efeitos e rode de novo
+1286|Não troque de fonte enquanto ele roda; você pode continuar jogando
+1287|As configurações mudaram durante a medição
+1288|A imagem parou. A otimização foi cancelada e suas configurações restauradas
+1289|Realça passos e tiros, para jogos competitivos
+1290|As áreas verdes mantêm a imagem do console como está, sem geração de quadros, para que o texto e o minimapa fiquem nítidos
+1291|Coloque o jogo na tela pela placa de captura e comece. O PushFPS testa cada combinação disponível na sua imagem real (cerca de 10 segundos cada, 1 a 2 minutos no total), mede a taxa de quadros real, o 1% low e a latência, e escolhe a melhor.
+1292|Corrida · velocímetro no canto inferior direito
+1293|Ninguém relatou esta placa ainda; compartilhe seus resultados no GitHub
+1294|Esse não é um código de predefinição do PushFPS válido
+1295|Uma predefinição integrada já usa este nome
+1296|Este PC não consegue rodar esta combinação
+1297|A placa de captura perdeu %1% dos quadros
+1298|. As gravações também mantêm isso. O passthrough Dolby / DTS não é afetado
+1299|Configurações avançadas de codificação
+1300|Controle de taxa, predefinição do codificador, intervalo de quadros-chave, taxa de bits do áudio e contêiner, como as configurações de saída do OBS. Desligado usa as configurações padrão
+1301|VBR: a taxa acompanha a complexidade da imagem (padrão). CBR: a mesma taxa a cada segundo, bom para uploads. Qualidade constante: qualidade fixa, o tamanho do arquivo acompanha a imagem
+1302|Qualidade constante
+1303|Nível de qualidade
+1304|1–51; menor é melhor qualidade e arquivo maior; o padrão é 22
+1305|Predefinição do codificador
+1306|Mais à direita é melhor qualidade, mas mais trabalho para o codificador da GPU; o padrão é 4. Diminua se as gravações travarem
+1307|Intervalo de quadros-chave
+1308|Segundos; mais curto facilita editar e avançar, com arquivos um pouco maiores; o padrão é 2
+1309|Taxa de bits do áudio
+1310|kbps por faixa de áudio; o padrão é 192
+1311|MP4 toca em qualquer lugar (padrão). MKV serve para programas de edição; replays instantâneos são sempre salvos em MP4
+1312|Restaurar configurações padrão
+1313|Se a GPU não aceitar uma combinação, a gravação passa para as configurações padrão e avisa você
+1314|Restaurar
+1315|A GPU não aceita as configurações avançadas de codificação escolhidas; gravando com as padrão
+zh:轻|Leve
+zh:亮|Luz
+1316|G-SYNC ou FreeSync: o monitor atualiza quando chega um novo quadro, e não em frequência fixa; assim uma taxa irregular não causa cortes nem engasgos
+1317|HUD no lugar errado?
+1318|Proteção do HUD
+1319|Falha na detecção do HUD
+1320|NVIDIA Image Scaling é um filtro de código aberto de ampliação e nitidez que funciona em placas de vídeo de qualquer marca. Nitidez demais cria halos brancos nas bordas
+1321|Console · %1 FPS
+1322|Parar clipe comparativo
+1323|Limpar tudo
+1324|Um quadro-chave é uma imagem completa; os quadros intermediários só guardam o que mudou. Players e editores de vídeo só conseguem começar a decodificar em um quadro-chave
+1325|Menos quadros esperam na fila da placa de vídeo, então a imagem reage mais rápido depois de apertar um botão. Somente placas NVIDIA
+1326|Detecte o HUD na imagem do seu jogo ou arraste as caixas manualmente
+1327|Arraste sobre a imagem para desenhar uma nova caixa (até 4). Arraste uma caixa para movê-la e os cantos para redimensioná-la
+1328|Clipe comparativo
+1329|O clipe comparativo não tem quadros gerados, então as duas metades são iguais. Verifique se a geração de quadros está funcionando
+1330|Partes fixas como minimapa, vida e munição mantêm os pixels do console e não são interpoladas, então continuam nítidas. Depois da detecção automática, você pode arrastar as caixas para corrigir
+1331|Proteção do HUD desligada; a imagem inteira é interpolada
+1332|Aplicado: %1 áreas mantêm os pixels do console
+1333|Ajuda
+1334|O formato de imagem atual não permite a detecção automática do HUD
+1335|Grave um vídeo comparativo de 15 segundos: à esquerda a taxa de quadros original do console, à direita o PushFPS
+1336|%1 áreas de HUD encontradas. Confira as caixas verdes, arraste para corrigir se precisar e clique em Aplicar
+1337|Não foi possível ler a imagem; detecção do HUD interrompida
+1338|Memória de vídeo insuficiente para detectar o HUD
+1339|No máximo 4 caixas; exclua uma primeiro
+1340|Gravando um clipe comparativo de %1 segundos: à esquerda a taxa original do console, à direita o PushFPS
+1341|Obtendo a imagem…
+1342|Observando a imagem %1 / %2
+1343|Observando a imagem por cerca de 5 segundos. Gire a câmera ou ande pelo jogo
+1344|O máximo de quadros exibidos por segundo. Com geração de quadros, mantém a saída na taxa alvo, deixando o movimento mais uniforme
+1345|Nenhum HUD encontrado. Arraste sobre a imagem para desenhar caixas manualmente
+1346|Nenhuma imagem chegou. Verifique se a imagem está sendo reproduzida e se a janela do PushFPS não está minimizada
+1347|Nada está sendo reproduzido, então não é possível detectar o HUD
+1348|Sem imagem. Conecte uma placa de captura e comece a reproduzir para ajustar as caixas na imagem do seu jogo
+1349|Adicionar caixa
+1350|Quantas imagens novas o próprio jogo desenha por segundo. O console sempre envia um sinal de 60 Hz, então um jogo a 30 FPS mostra cada imagem duas vezes. O PushFPS usa isso para decidir quantos quadros gerar
+1351|A IA remove os blocos e o ruído deixados pela compressão da placa de captura, deixando os detalhes mais claros. É independente da geração de quadros e pode ser ligada separadamente
+1352|A imagem quase não se moveu, então não foi possível distinguir o HUD. Gire a câmera ou ande no jogo e tente de novo
+1353|A taxa de bits é a quantidade de dados que o vídeo usa por segundo. O controle de taxa decide como o codificador a distribui: mais dados, mais qualidade e arquivo maior
+1354|Quanto esforço o codificador dedica a cada quadro. Mais lento comprime melhor, então o mesmo tamanho de arquivo tem mais qualidade
+1355|Encontra o minimapa e o HUD automaticamente e os deixa fora da geração de quadros; dá para corrigir as caixas manualmente
+1356|Detectar automaticamente
+1357|Imagens exibidas por segundo após a geração de quadros. Os quadros gerados entram entre duas imagens reais para suavizar o movimento; o controle não responde mais rápido
+1358|Observa a imagem por alguns segundos para encontrar o HUD fixo
+1359|Ative primeiro a geração de quadros: o clipe comparativo coloca a taxa original do console ao lado da imagem gerada
+1360|Conecte primeiro uma placa de captura e comece a reproduzir
+1361|Ajustar áreas do HUD
+1362|Gire a câmera ou ande: o HUD fica parado enquanto o resto se move
+1363|Obter uma nova imagem
+1364|Vídeo antes/depois de 15 s
+1365|GTA VI e mais, HUD nítido
+1366|Tema
+1367|Indisponível durante a gravação
+1368|Gravando…
+1369|Testa cada combinação e escolhe a melhor
+1370|Detecção automática, ajustável à mão
+1371|Precisa de uma imagem em reprodução
+1372|AMD FRC · interpolação de vídeo · 2X
+1373|Configurar NVIDIA G-SYNC
+1374|Sem entrada de áudio
+1375|Reparar
+1376|Parar a música nesta execução
+1377|Outra área de trabalho
+1378|Clique ou pressione uma tecla para pular
+1379|Animação de abertura
+1380|Conectar ao iniciar
+1381|Música de abertura
+1382|Não verificado
+1383|Janela e tela cheia não configuradas
+1384|Janela e tela cheia permitidas
+1385|Selecionado
+1386|Este perfil não pode ser alterado sozinho
+1387|Restaurar original
+1388|O backup não corresponde ao perfil atual
+1389|Câmera lenta do celular
+1390|Não é possível salvar nem remover o backup
+1391|Entardecer
+1392|Mostrar contornos das áreas
+1393|Perfil do driver não confirmado
+1394|Monitoramento local do áudio
+1395|Área de trabalho %1
+1396|Área de trabalho %1 · %2
+1397|Processando o perfil do driver…
+1398|Medir o atraso total
+1399|Esquema de cores
+1400|Quadros de diferença
+1401|Sempre visível
+1402|Clássico
+1403|Tela cheia ao conectar
+1404|Selecionar
+1405|Requer direitos de administrador
+1406|Entrada de áudio
+1407|O perfil do driver está em uso
+1408|Logo Sunset City
+1409|Chave de transmissão
+1410|Plataforma
+1411|Servidor
+1412|Entrar ao vivo
+1413|Ao vivo
+1414|Parar transmissão
+1415|Adicionar plataforma
+1416|Som do jogo
+1417|Taxa de bits de vídeo
+1418|RTMP personalizado
+1419|Cole a chave de transmissão
+1420|Não iniciada
+1421|Falha na conexão
+1422|Microfone
+1423|Layout
+1424|Lado a lado
+1425|Iniciar gravação
+1426|Duração
+1427|Ritmo de quadros suave
+zh:令牌|Token
+zh:端口|Porta
+zh:标记|Marcadores
+zh:问题|Problema
+zh:提示|Nota
+zh:已更改|Alterado
+zh:特大|Muito grande
+zh:高对比度|Alto contraste
+zh:锐利缩放|Escala nítida
+zh:本机控制|Controle local
+zh:重新检查|Verificar de novo
+zh:建议更改|Recomendado
+zh:可以试试|Vale a pena testar
+zh:复制令牌|Copiar token
+zh:换一个|Novo token
+zh:怎么用|Como usar
+zh:打开说明|Abrir o guia
+zh:检查我的设置|Verificar minha configuração
+zh:标记这一刻|Marcar este momento
+zh:画面读数大小|Tamanho da leitura na tela
+zh:同时录一份竖屏副本|Gravar também uma cópia vertical
+zh:打开采集设置|Abrir as configurações de captura
+zh:改用「高」|Usar Alto
+zh:补帧没有开|Frame generation está desligado
+zh:没有选声音输入|Nenhuma entrada de som escolhida
+zh:试试「%1」|Testar %1
+zh:标记 %1|Marcador %1
+zh:已标记 %1|Marcado em %1
+zh:找出影响画质的设置|Encontre o que reduz a qualidade
+zh:正在读取数据…|Lendo os dados…
+zh:没有发现需要改的地方|Nada precisa ser alterado
+zh:录制时标记这一刻|Marcar este momento ao gravar
+zh:端口 %1 无法使用，可能被别的程序占用|Não é possível usar a porta %1; outro programa pode estar usando
+zh:已关闭：没有打开任何端口|Desligado: nenhuma porta está aberta
+zh:正在监听 127.0.0.1:%1（仅本机）|Escutando em 127.0.0.1:%1 (somente este PC)
+zh:竖屏副本已保存：%1|Cópia vertical salva: %1
+zh:竖屏副本：%1|Cópia vertical: %1
+zh:补帧开着，但没有生成的画面显示出来|Frame generation está ligado, mas nenhum quadro gerado chega à tela
+zh:「保持 HUD 清晰」开着|Keep the HUD sharp está ligado
+zh:采集卡送来的是压缩画面|A placa de captura envia uma imagem comprimida
+zh:上半部分|Metade superior
+zh:下半部分|Metade inferior
+zh:下面三分之一（字幕、对话）|Terço inferior (legendas, diálogo)
+zh:再读一次|Ler de novo
+zh:去设置|Configurar
+zh:已复制|Copiado
+zh:文字的语言|Idioma do texto
+zh:正在翻译…|Traduzindo…
+zh:正在读取…|Lendo…
+zh:翻译|Traduzir
+zh:自动（Windows 的语言）|Automático (seus idiomas do Windows)
+zh:语言设置|Configurações de idioma
+zh:读到 %1 行|%1 linhas lidas
+zh:读取|Ler
+zh:读取失败，请再试一次|A leitura falhou. Tente de novo
+zh:读取画面上的文字|Ler o texto da imagem
+zh:读哪一部分|Parte da imagem
+zh:本地翻译模型正在下载|O modelo de tradução local está sendo baixado
+zh:自定义 API 还没有设置好|A API personalizada ainda não está configurada
+zh:本地模型正在下载… %1%|Baixando o modelo local… %1%
+zh:按「读取」来读正在播放的画面|Pressione Ler para ler a imagem em reprodução
+zh:先让画面播放起来，再来读取|Primeiro reproduza uma imagem, depois leia
+zh:Windows 没有可用的文字识别语言。在 Windows 的语言设置里添加一种语言（带「光学字符识别」）后再试|O Windows não tem um idioma com que possa ler texto. Adicione um idioma nas configurações de idioma do Windows (com "Reconhecimento óptico de caracteres") e tente de novo
+zh:Windows 里没有装文字识别语言：在语言设置里添加语言（带「光学字符识别」）|O Windows não tem um idioma de reconhecimento de texto instalado: adicione um idioma nas configurações de idioma (com "Reconhecimento óptico de caracteres")
+zh:取一帧画面，由 Windows 在这台电脑上识别其中的文字，可以复制或翻译。快捷键 %1|Pega um quadro da imagem e faz o Windows ler o texto, neste PC. O texto pode ser copiado ou traduzido. Atalho: %1
+zh:取正在播放的一帧画面，由 Windows 在这台电脑上识别其中的文字。识别过程不联网，这一帧用完即删|Pega um quadro da imagem em reprodução e faz o Windows ler o texto, neste PC. A leitura não usa a rede e o quadro é apagado depois
+zh:只能读 Windows 里装了文字识别的语言。要读日文、韩文等，先在 Windows 的语言设置里添加它|Só podem ser lidos os idiomas para os quais o Windows tem reconhecimento de texto. Para ler japonês, coreano etc., adicione antes o idioma nas configurações de idioma do Windows
+zh:只读一部分时字更大，读得更准|Uma parte da imagem é lida em tamanho maior e, portanto, com mais precisão
+zh:在这台电脑上翻译，文字不会离开这台电脑。第一次需要一点时间加载模型|Traduzido neste PC: o texto não sai dele. A primeira vez leva um instante enquanto o modelo carrega
+zh:打开后立即读取；窗口开着时再按一次，读现在的画面|Abre e lê na hora; pressionada de novo com a janela aberta, lê a imagem como está agora
+zh:按下「翻译」后，读到的文字会发送给 %1|Ao pressionar Traduzir, o texto lido é enviado para %1
+zh:文字太长，只翻译了开头的一部分|O texto é longo demais: só o começo foi traduzido
+zh:本地模型还没有下载（约 %1 GB，只需一次）|O modelo local ainda não foi baixado (cerca de %1 GB, uma única vez)
+zh:正在保存截图或导出图片，请稍后再试|Uma captura de tela ou exportação de imagem está sendo salva. Tente de novo em instantes
+zh:没有拿到画面：现在没有画面在播放|Nenhum quadro chegou: nenhuma imagem está em reprodução agora
+zh:这一帧里没有读到文字。试试只读画面的一部分，或换一种语言|Nenhum texto foi encontrado neste quadro. Tente ler só uma parte da imagem ou outro idioma
+zh:PushFlow 的模型每生成一帧，都要把前后两个真实帧各编码一遍。开启后，每个真实帧只编码一次，结果留给下一对画面和同一对里的其他时刻使用，所以 3× 和 4× 省得更多。画面应当和不开启时一样：启动时会在你的显卡上和完整模型对比，不一致就不使用。能省多少取决于你的显卡|Para cada quadro que gera, o modelo do PushFlow codifica ambos os quadros reais novamente. Com isso, cada quadro real é codificado uma vez e o resultado é mantido para o próximo par e para os outros momentos do mesmo par, então 3× e 4× salvar mais. A imagem deve ser a mesma que sem ela: no início é comparado com todo o modelo em sua placa gráfica, e não é usado se eles diferem. O quanto economiza depende da sua placa de vídeo
+zh:开启 Predict 后，屏幕上显示的是预测帧。录制、即时回放和直播记录的是屏幕上的画面，所以也会包含这些预测帧。Dual 让它们改用真实的画面：真实帧本身，以及同一对真实帧之间真实的中间帧（Predict 已经算出了它，几乎不增加开销），时间上比屏幕晚一帧。你看到的画面和延迟都不变。只在 Predict 正在运行并且倍率是 2X 时起作用；对比短片仍然记录屏幕上的画面；录下的声音会比画面早一帧（30 FPS 时约 33 毫秒）|Com o Predict ligado, a tela mostra quadros de previsão. Gravações, repetição instantânea e fluxos gravam o que está na tela, então eles contêm essas previsões também. Dual dá-lhes a imagem verdadeira em vez disso: os quadros reais em si, eo verdadeiro entre-frame de cada par de quadros reais (Predict já trabalhou para fora, por isso custa quase nada), um frame atrás da tela. O que vês e o seu atraso não mudam. Ele só atua enquanto Predict está rodando em 2X; clipes de comparação ainda gravam o que está na tela; som gravado é um quadro à frente da imagem (cerca de 33 ms em 30 FPS)
+zh:普通补帧要等下一个真实帧到达，才能在两帧之间生成画面，所以真实画面会晚大约一帧才显示。Predict 不等：最新的真实帧处理完就显示，它之后的画面由已经到达的两帧预测出来。延迟更低，但预测可能出错：物体突然改变方向或新物体出现时，预测帧会和实际不同，直到下一个真实帧纠正。不可信的位置保持最新真实帧不动，不会凭空生成画面。只用于采集卡、串流等实时画面，不用于视频文件和导出。延迟降低多少、画面是否可以接受，取决于你的显卡和游戏，由你来判断|A geração de quadros comuns tem que esperar pelo próximo quadro real antes que ele possa fazer os quadros no meio, então a imagem real é mostrada sobre um quadro atrasado. Predict não espera: o mais novo quadro real é mostrado assim que é processado, e os quadros depois que são previstos a partir dos dois quadros reais que já chegaram. O atraso é menor, mas uma previsão pode estar errada: quando algo muda de direção de repente ou algo novo aparece, o quadro de previsão difere do que realmente acontece até que o próximo quadro real corrija. Onde o movimento não é confiável, o quadro mais novo real é deixado como é; nada é inventado. Apenas para imagens ao vivo, como um cartão de captura ou um fluxo, não para arquivos de vídeo ou exportação. Quanto atraso economiza e se a imagem é aceitável depende da sua placa de vídeo e do seu jogo: cabe a você julgar
+zh:Response 的设想是：在主机自己的画面到达之前，先根据右摇杆把画面转动一点。第一步只测量，不改动画面：画面自身的运动是否跟随右摇杆、有多强、晚多少。它只观察两样已经在 PushFPS 里的东西：PushFPS 自己发给主机的右摇杆（目前只有 PS5 Remote Play；接在主机上的手柄看不到），以及 Predict 运行时 PushFlow 算出的画面整体运动。不读取任何按键，不写入磁盘，不发送到任何地方；关闭开关或更换画面来源时全部清除。玩几分钟、多转动视角，这里就会显示结果，性能报告里也有|A ideia de Resposta é virar a imagem um pouco do stick direito antes da própria moldura do console chegar. O primeiro passo só mede e não muda nada na imagem: o movimento da própria imagem segue a vara certa, quão forte, e quão tarde? Observa apenas duas coisas que já estão dentro PushFPS: o stick direito PushFPS em si envia para o console (apenas PS5 Remote Play por enquanto; um controlador conectado ao console não é visto), e todo o movimento da imagem que PushFlow funciona enquanto Predict corre. Nenhum botão é lido, nada é escrito no disco, nada é enviado para qualquer lugar, e tudo é limpo quando o interruptor é desligado ou as mudanças de origem. Toque por alguns minutos e rode muito a câmera: o resultado aparece aqui e no relatório de desempenho
+zh:愿意的话请复制结果发给我们：真实显卡的数据都来自大家|Se quiser, copie o resultado e envie para nós: os números de placas de vídeo reais vêm todos dos usuários
+zh:欢迎在 GitHub 上分享这张卡的使用结果|Compartilhe no GitHub como esta placa funciona para você
+zh:本机控制保存的令牌无法读取，已生成新的令牌：请在设置里重新复制|O token salvo do controle local não pôde ser lido, então um novo foi criado: copie-o de novo nas Configurações
+zh:FSR 4 ML 需要支持的 RX 9000 和驱动，不可用时自动改用 FSR 3.1|FSR 4 ML necessita de um RX 9000 suportado e condutor e muda para FSR 3.1 quando não estiver disponível
+zh:60→30：每两帧保留一帧，游戏不足30帧时跳过重复画面。自动去除：检测并跳过重复画面。|60→30 mantém um quadro a cada dois e pula as imagens repetidas quando o jogo cai abaixo de 30 FPS. A remoção automática detecta as imagens duplicadas e as pula.
+zh:欢迎使用 PushFPS|Boas-vindas ao PushFPS
+zh:用一分钟看一遍：接上采集卡，选好帧率，开始游戏。按 Esc 可以随时退出，以后在首页还能再看。|Um minuto para ver como funciona: conecte a placa de captura, escolha a taxa de quadros e jogue. Esc sai do guia a qualquer momento, e ele pode ser aberto de novo na página inicial.
+zh:主机的 HDMI 接到采集卡，采集卡接到这台电脑。点「采集卡」打开采集设置。|O HDMI do console vai para a placa de captura, e a placa de captura para este PC. Clique em Placa de captura para abrir as configurações.
+zh:选好设备和格式后，在这里连接。画面出现后，剩下的都在首页的「快速设置」里。|Com o dispositivo e o formato escolhidos, conecte aqui. Quando a imagem aparecer, todo o resto está em Configuração rápida, na página inicial.
+zh:告诉 PushFPS 你玩的是什么|Diga ao PushFPS o que você joga
+zh:选你的主机和游戏本身的帧率。多数主机游戏是 30 FPS；选对了，重复的画面才会被去掉，补帧才干净。|Escolha o console e a taxa de quadros em que o próprio jogo roda. A maioria dos jogos de console roda a 30 FPS. Com o valor certo, as imagens repetidas são removidas e a geração de quadros fica limpa.
+zh:选择目标帧率|Escolha a taxa de quadros alvo
+zh:60、120，或者跟随显示器。PushFPS 在游戏的每两帧之间生成新的画面，补到这个帧率。|60, 120 ou o que a sua tela exibir. O PushFPS cria quadros novos entre cada dois quadros do jogo para chegar a essa taxa.
+zh:想要更清晰、更有层次的画面，就打开它。风格和处理尺寸可以在下面调，不喜欢随时关掉。|Ative para uma imagem mais nítida e com mais profundidade. O estilo e o tamanho de trabalho são ajustados logo abaixo, e dá para desativar a qualquer momento.
+zh:常用工具都在这一排|As ferramentas ficam nesta fileira
+zh:「为我的电脑优化」实测这台电脑并选出合适的设置；「检查我的设置」找出影响画质的地方；「游戏预设」让小地图和 HUD 保持清晰。这里还能录对比片段和开播。|Otimizar para o meu PC mede este PC e escolhe as configurações adequadas. Verificar minha configuração encontra o que está custando qualidade de imagem. Predefinições de jogos mantêm o minimapa e o HUD nítidos. Os clipes comparativos e a transmissão ao vivo também começam aqui.
+zh:可以开始了|Tudo pronto
+zh:更细的设置在专业模式里，录制和直播各有自己的页面。想再看一遍引导，点首页下方的「查看新手引导」。|Os ajustes mais finos ficam no Modo Pro, e a gravação e a transmissão têm páginas próprias. Para ver este guia de novo, clique em Abrir o guia rápido na parte de baixo da página inicial.
+zh:查看新手引导|Abrir o guia rápido
+zh:片段尺寸|Tamanho do clipe
+zh:近无损|Quase sem perdas
+zh:标准码率：文件较小，适合直接分享|Taxa de bits padrão: arquivos menores, bons para compartilhar na hora
+zh:固定画质编码：细节清楚、画面干净，文件大小随画面内容变化|Codificado com qualidade fixa: detalhes claros e imagem limpa. O tamanho do arquivo acompanha o que está na tela
+zh:几乎看不出和原画的差别。文件很大（4K 每分钟可达数 GB），建议录到固态硬盘|Difícil de distinguir do que estava na tela. Os arquivos são grandes (um clipe 4K pode ter vários GB por minuto): grave em um SSD
+zh:长时间录制时每隔一段时间接着写入一个新文件；各段之间不丢画面也不丢声音，可以无缝接起来。单个文件更小，出问题时损失更少|Uma gravação longa continua em um novo arquivo de tempos em tempos. Nenhuma imagem e nenhum som se perde entre as partes, então elas se juntam sem emendas. Cada arquivo fica menor, e perde-se menos se algo der errado
+zh:文件快到这个大小时，在关键帧处接着写入新文件；各段之间不丢画面也不丢声音。0 表示关闭，下次录制时生效|Quando um arquivo chega perto deste tamanho, a gravação continua em um novo arquivo em um quadro-chave. Nenhuma imagem e nenhum som se perde entre as partes. 0 desativa; vale a partir da próxima gravação
+zh:交换两侧|Trocar os lados
+zh:开启放大|Ativar o upscaling
+zh:放大到屏幕|Upscaling para a minha tela
+zh:正在使用 %1|Usando %1
+zh:画面是 %1p，屏幕是 %2p|A imagem é %1p, sua tela é %2p
+zh:画面是 %1p，屏幕是 %2p：开启后全屏更清晰|A imagem é %1p, sua tela é %2p: mais nítida em tela cheia com isto ligado
+zh:左边增强后，右边原画|Melhorada à esquerda, original à direita
+zh:在画面上按住左键拖动分割线：左边增强、右边原画。|Segure o botão esquerdo sobre a imagem e arraste a linha divisória: melhorada à esquerda, original à direita.
+zh:全屏时画面只是被拉大到屏幕大小，所以看起来发软。开启放大后由显卡把画面放大到屏幕分辨率，更清晰，也更吃显卡；帧率掉了就关掉|Em tela cheia a imagem é apenas esticada até o tamanho da tela, por isso parece suave. Com o upscaling ligado, a placa de vídeo a amplia para a resolução da tela: mais nítida, e mais trabalho para a placa. Desligue se a taxa de quadros cair
+zh:采集的画面比屏幕小时，全屏只是把它拉大，看起来发软。开启后由显卡把画面放大到屏幕分辨率，边缘和文字更清晰，也更吃显卡。放大方式可以在专业模式的「画质」里更换|Quando a imagem capturada é menor que a sua tela, a tela cheia apenas a estica e ela parece suave. Com isto ligado, a placa de vídeo faz o upscaling para a resolução da tela: bordas e texto mais nítidos, e mais trabalho para a placa. O método pode ser trocado no modo profissional, em Qualidade
+zh:把画面分成两半：一边是没有 AI 画面增强的原画，另一边是增强后的画面，方便边调边看。在专业模式的画面上或全屏时，按住鼠标左键可以拖动分割线；两侧可以交换|Divide a imagem em duas: um lado é o original sem a melhoria de imagem por IA, o outro a imagem melhorada, para ajustar enquanto você olha. Sobre a imagem do modo profissional ou em tela cheia, segure o botão esquerdo do mouse para arrastar a linha divisória; os lados podem ser trocados
+zh:开关、风格、微调和其他画面设置现在都在「画质」页|A chave, o estilo, o ajuste fino e os outros ajustes de imagem agora ficam na aba Qualidade
+zh:设计|Design
+zh:新版|Novo
+zh:旧版|Clássico
+zh:新版把导航、预览和全部快速设置放在同一个窗口里；旧版是 4.2 及更早版本的界面。两种设计的功能完全相同|Novo reúne a navegação, a prévia e toda a configuração rápida em uma só janela. Clássico é a interface da versão 4.2 e anteriores. Os dois designs têm exatamente os mesmos recursos
+zh:更多外观设置|Mais ajustes de aparência
+zh:语言、启动方式和窗口选项在「设置」里|Idioma, inicialização e opções de janela ficam em Configurações
+zh:打开 PushFPS 时播放约 2 秒的开场动画，单击或按任意键可跳过|Reproduz uma abertura de 2 segundos quando o PushFPS abre; clique ou pressione qualquer tecla para pular
+zh:展开导航栏|Expandir a navegação
+zh:收起导航栏|Recolher a navegação para ícones
+zh:显示右侧设置栏|Mostrar o painel de configurações à direita
+zh:隐藏右侧设置栏|Ocultar o painel de configurações à direita
+zh:当前补帧方式自行估算运动，不使用此选项|Este método de geração de quadros calcula o movimento sozinho e não usa esta opção
+zh:连接采集卡后打开专业模式|Abrir o Modo Pro ao conectar uma placa de captura
+zh:关闭时留在首页，画面显示在首页中间|Desligado: você fica no Início, onde a imagem é reproduzida no centro
+zh:“连接后自动全屏”已开启：连接后总是进入专业模式并全屏|"Tela cheia ao conectar" está ligado: conectar sempre abre o Modo Pro em tela cheia
+zh:准星保持|Fixação da mira
+zh:准星静止而背后的画面在动时，补帧会把准星当成背景一起移动：它从原位消失，在两侧各出现一个较淡的重影。开启后，PushFPS 在屏幕中央找出准星，补帧前先把它从画面里取出，补帧后再原样放回。准星刚出现或其线条正在收放时，需要先静止片刻才会被识别。|Quando a mira fica parada e a imagem atrás dela se move, a geração de quadros move a mira junto com o fundo: ela some do lugar e uma cópia mais fraca aparece de cada lado. Com esta opção ligada, o PushFPS encontra a mira no centro da tela, tira-a da imagem antes da geração de quadros e a coloca de volta sem alterações depois. Uma mira que acabou de aparecer, ou cujas linhas ainda estão abrindo ou fechando, precisa ficar parada por um instante antes de ser reconhecida.
+zh:已关闭：画面移动时准星可能闪烁或出现重影|Desligado: a mira pode piscar ou deixar fantasmas quando a imagem se move
+zh:已开启：准星不交给补帧，补出的每一帧里都原样放回|Ligado: a mira fica fora da geração de quadros e é colocada de volta sem alterações em cada quadro gerado
+zh:当前补帧方式暂不支持：可用于 NVIDIA VFG、AMD FRC 和 PushFlow|Ainda não com este método de geração de quadros: funciona com NVIDIA VFG, AMD FRC e PushFlow
+zh:正在运行：已找到准星，补出的每一帧里都原样放回|Em execução: mira encontrada. Ela é recolocada sem alterações em cada quadro gerado
+zh:正在运行：画面中央还没有找到准星（背后的画面动起来才会识别）|Em execução: ainda não foi encontrada uma mira no centro da imagem (ela é detectada quando a imagem atrás dela se move)
+zh:已开启：有画面播放并且补帧开启后开始运行|Ligado: começa quando há imagem em reprodução com a geração de quadros ligada
+zh:这种补帧方式暂不支持，请换一种补帧方式|Ainda não funciona com este método de geração de quadros: escolha outro
+zh:统计|Estatísticas
+zh:返回|Voltar
+zh:延迟|Latência
+zh:画面尺寸|Tamanho da imagem
+zh:输出帧率|Taxa de quadros de saída
+zh:声音延迟|Atraso do som
+zh:去除的重复帧|Quadros duplicados removidos
+zh:镜头切换|Cortes de cena
+zh:没赶上的运动|Movimento que não ficou pronto a tempo
+zh:这台电脑的额外等待|Espera extra neste computador
+zh:译文停留时间|A tradução permanece por
+zh:原字幕结束或换成下一句后，译文继续显示这么久，方便读完；下一句的译文一出来就换上。设为 0 就和原字幕一起消失|Depois que a linha original termina ou a próxima começa, a tradução permanece por esse tempo para poder ser lida; a próxima tradução a substitui assim que fica pronta. Em 0 ela some junto com a linha original
+zh:正在停止播放…|Parando a reprodução…
+zh:停止播放并测试|Parar a reprodução e testar
+zh:已测试：半精度在这块显卡上并不更快，继续使用全精度|Testado: a meia precisão não é mais rápida nesta placa de vídeo, então a precisão total continua em uso
+zh:先测试这块显卡；通过后才能开启。测试需要先停止播放|Teste primeiro esta placa de vídeo; ela pode ser ativada depois que o teste for aprovado. O teste exige parar a reprodução antes
+zh:FSR 的运动估算可以更省|A estimativa de movimento do FSR pode ser mais leve
+zh:FSR 补帧前，PushFPS 先从画面里估算运动。改用更省的估算后每帧少占显卡，中低端显卡更容易跟上；物体边缘会粗一些，看起来变差就撤销|Antes de o FSR gerar um quadro, o PushFPS estima o movimento a partir da imagem. Uma estimativa mais leve exige menos da placa de vídeo a cada quadro, o que ajuda placas intermediárias e de entrada a acompanhar; as bordas dos objetos ficam um pouco mais grosseiras. Desfaça se a imagem piorar
+zh:改用更省的运动估算|Usar a estimativa de movimento mais leve
+zh:发给 PS5 的带宽请求，主机不保证达到。有线网络下 30 Mbps 或更高会更清晰；画面卡顿就调低|A largura de banda pedida ao PS5; o console não garante atingi-la. Em uma rede cabeada, 30 Mbps ou mais fica mais nítido; reduza se a imagem engasgar
+zh:有画面播放时开始放大|O upscaling começa quando uma imagem estiver sendo reproduzida
+zh:画面显示得不比原尺寸大，现在不需要放大|A imagem não está sendo mostrada maior que o próprio tamanho: nada a ampliar agora
+zh:这台电脑的图形接口不能运行放大：需要 Vulkan、Metal 或 OpenGL 4.3|A interface gráfica deste computador não consegue fazer o upscaling: é preciso Vulkan, Metal ou OpenGL 4.3
+zh:放大没能在这块显卡上启动，画面照常显示|O upscaling não conseguiu iniciar nesta placa de vídeo; a imagem é mostrada normalmente
+zh:放大到屏幕分辨率|Amplia para a resolução da sua tela
+zh:0 只放大不锐化；50 为 NVIDIA 默认。一次最多放大 2 倍，更大的倍数由普通缩放补足。|0 amplia sem nitidez; 50 é o padrão da NVIDIA. O NIS amplia até 2× por passagem; fatores maiores são concluídos com o redimensionamento comum.
+zh:帧节奏修复|Correção do ritmo de quadros
+zh:Linux 和 macOS 预览版：补帧、帧节奏修复和实时 HUD 锁定都是 PushFPS 自己的技术，不需要 NVIDIA、AMD 或 Intel 的组件。|Prévia para Linux e macOS: a geração de quadros, a Correção do ritmo de quadros e o Bloqueio HUD vivo são tecnologia própria do PushFPS e não precisam de componentes da NVIDIA, AMD ou Intel.
+zh:一键打开所有不影响画质的低延迟设置：显卡只排队一帧（NVIDIA 显卡用 NVIDIA 低延迟），连接后进入全屏（绕过桌面合成，少等一次刷新），屏幕支持 G-SYNC/FreeSync 时用可变刷新同步（不撕裂、不跳帧）。补帧、AI 增强、HUD 锁定和帧节奏修复保持不变。关闭后恢复之前的设置|Liga de uma vez todas as configurações de baixa latência que não custam qualidade de imagem: a placa de vídeo enfileira só um quadro (NVIDIA Low Latency em placas NVIDIA), tela cheia ao conectar (evita o compositor da área de trabalho, uma atualização a menos de espera) e sincronização com taxa variável em telas G-SYNC/FreeSync (sem tearing nem quadros pulados). A geração de quadros, a melhoria por IA, o bloqueio do HUD e a Correção do ritmo de quadros continuam como estão. Desligar restaura suas configurações anteriores
+zh:已开启：运动估计用「快速」，帧节奏修复关闭。关闭后恢复原来的设置|Ligado: o movimento é calculado do jeito rápido e a Correção do ritmo de quadros fica desligada. Desligar traz de volta o que estava configurado antes
+zh:帧节奏修复 · 已重排 %1%|Correção do ritmo de quadros · %1% reajustado
+zh:帧节奏修复 · 等待去重测出帧率|Correção do ritmo de quadros · aguardando a remoção de duplicados medir a taxa de quadros
+zh:引擎未接受帧节奏修复，原设置保留|O mecanismo não aceitou a Correção do ritmo de quadros; a configuração anterior foi mantida
+zh:黑边|Barras
+zh:裁切|Recortar
+zh:拉伸|Esticar
+zh:裁剪和缩放|Recortar e redimensionar
+zh:宽屏填充|Preenchimento em tela larga
+zh:氛围填充|Ambiente
