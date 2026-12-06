@@ -75,6 +75,19 @@ jobs:
           & .\pf\Install-PushFPS.ps1 -Gpu NVIDIA -InstallDir D:\pf -NoShortcuts -NoLaunch
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # PushFPS Native is built into VeyraPushFPS (the Steam build puts it in native\); the package a build uploads
+      # leaves it out, so it is placed here the same way packaging/steam/make_depot.py does, from its pinned release.
+      - name: PushFPS Native
+        run: |
+          $n = Get-Content packaging/native.json -Raw | ConvertFrom-Json
+          gh release download $n.tag -R $n.repo -p $n.asset -D nat --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'could not download PushFPS Native' }
+          $h = (Get-FileHash (Join-Path nat $n.asset) -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $n.sha256) { throw "PushFPS Native's package does not match packaging/native.json ($h)" }
+          Expand-Archive (Join-Path nat $n.asset) -DestinationPath D:\pf\native -Force
+          foreach ($need in $n.required) { if (-not (Test-Path (Join-Path D:\pf\native $need))) { throw "PushFPS Native: $need not found" } }
+          "PushFPS Native $($n.version)" | Set-Content D:\pf\native\PUSHFPS-NATIVE-VERSION.txt -Encoding utf8
+
       # The interface is loaded from disk next to the program, so another commit's qml/ can be laid over it.
       # Only what the installed program already offers works behind it (a new preference needs a new build).
       - name: Interface files of another commit (optional)
@@ -328,7 +341,11 @@ jobs:
             @{ name = 'R-appearance'; size = '1440x900'; args = @('--page', 'home', '--dialog', 'appearance', '--lang', 'en', '--pref', 'pushQuickFolded=fg,picture,hud') },
             @{ name = 'R-legacy'; size = '1440x900'; args = @('--page', 'home', '--lang', 'en', '--pref', 'pushDesign=legacy', '--pref', 'pushSunset=false') },
             @{ name = 'R-sides-folded'; size = '1440x900'; args = @('--page', 'home', '--lang', 'en', '--pref', 'pushSideCollapsed=true', '--pref', 'pushNavCollapsed=true') },
-            @{ name = 'R-pro-folded'; size = '1440x900'; args = @('--page', 'pro', '--lang', 'en', '--pref', 'pushProFolded=quality,fg,audio') }
+            @{ name = 'R-pro-folded'; size = '1440x900'; args = @('--page', 'pro', '--lang', 'en', '--pref', 'pushProFolded=quality,fg,audio') },
+            @{ name = 'R-native'; size = '1440x900'; args = @('--page', 'native', '--lang', 'en') },
+            @{ name = 'R-hud'; size = '1440x900'; args = @('--page', 'home', '--lang', 'en', '--pref', 'pushQuickFolded=setup,fg,picture', '--scroll-to', 'pushfps-section-hud') },
+            @{ name = 'R-live'; size = '1440x900'; args = @('--page', 'live', '--lang', 'en') },
+            @{ name = 'R-intro'; size = '1440x900'; args = @('--page', 'home', '--lang', 'en', '--intro-at', '1760') }
           )
           if ($env:ONLY) { $list = @($list | Where-Object { $_.name -match $env:ONLY }); Write-Host "Only: $($list.name -join ', ')" }
           foreach ($s in $list) {
