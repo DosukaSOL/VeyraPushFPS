@@ -50,7 +50,9 @@ jobs:
       # Only for the test-pattern sender (tools/frame-input): the screenshots that show a playing picture.
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: tools/frame-input
+          sparse-checkout: |
+            tools/frame-input
+            packaging
           path: repo
 
       - name: Screen resolution
@@ -79,7 +81,7 @@ jobs:
       # leaves it out, so it is placed here the same way packaging/steam/make_depot.py does, from its pinned release.
       - name: PushFPS Native
         run: |
-          $n = Get-Content packaging/native.json -Raw | ConvertFrom-Json
+          $n = Get-Content repo/packaging/native.json -Raw | ConvertFrom-Json
           gh release download $n.tag -R $n.repo -p $n.asset -D nat --clobber
           if ($LASTEXITCODE -ne 0) { throw 'could not download PushFPS Native' }
           $h = (Get-FileHash (Join-Path nat $n.asset) -Algorithm SHA256).Hash.ToLower()
