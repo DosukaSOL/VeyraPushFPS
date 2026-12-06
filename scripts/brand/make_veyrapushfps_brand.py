@@ -72,4 +72,16 @@ for size, name in ((32, 'favicon-32.png'), (180, 'apple-touch-icon.png'), (512, 
 icon.save(site / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
 mark.save(site / 'mark.png', optimize=True)
 crop_to_content(transparent_background(logo)).save(site / 'logo-wordmark.png', optimize=True)
+# The link preview (og:image, 1200 x 630): the finished logo of the logo animation and one line.
+import sys as _sys
+_sys.path.insert(0, str(ROOT / 'scripts/brand'))
+import veyrapushfps_motion as motion
+from PIL import ImageDraw, ImageFont
+og = motion.render(motion.TIMES['hold'], (1200, 630), 'dark', background=True, away=False,
+                   scale=820 / 1968, centre=(600, 270))
+f = ImageFont.truetype(str(ROOT / 'website/fonts/InterTight-var.woff'), 34)
+f.set_variation_by_name('Medium')
+ImageDraw.Draw(og).text((600, 420), 'Frame generation, AI picture enhancement and streaming', font=f,
+                        fill=(178, 178, 186, 255), anchor='ma')
+og.convert('RGB').save(site / 'og-image.png', optimize=True)
 print('brand files written')

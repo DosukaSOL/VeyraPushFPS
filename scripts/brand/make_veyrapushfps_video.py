@@ -279,8 +279,10 @@ def shot(name):
 
 
 @lru_cache(None)
-def framed(name, width):
+def framed(name, width, crop=None):
     im = shot(name)
+    if crop: im = im.crop(crop)
+    if im.height * width / im.width > 760: width = int(im.width * 760 / im.height)
     h = int(im.height * width / im.width)
     im = im.resize((width, h), Image.LANCZOS)
     r = 16
@@ -318,43 +320,46 @@ def wrap(s, size, weight, width):
 def feature(lt, dur, title, sub, shot_name, side="right", crop=None, tag=None):
     img = Image.new("RGBA", (W, H), INK + (255,))
     # The screenshot: slides in, then drifts slowly.
-    width = 1120
-    fr, pad = framed(shot_name, width)
+    width = 1080
+    fr, pad = framed(shot_name, width, crop)
     a = out(at(lt, 0.0, 0.45))
-    drift = lt / dur
-    k = 1.0 + 0.025 * drift
+    k = 1.0 + 0.025 * (lt / dur)
     fw, fh = int(fr.width * k), int(fr.height * k)
     frk = fr.resize((fw, fh), Image.LANCZOS) if k != 1 else fr
-    fx = (W - 70 - fw + pad) if side == "right" else (70 - pad)
-    fy = (H - fh) // 2 + 20
+    room = W - 60 - 720                      # the screenshot's half of the frame
+    fx = (W - 60 - (fw - pad) - max(0, (room - (fw - 2 * pad)) // 2)) if side == "right" else (60 - pad + max(0, (room - (fw - 2 * pad)) // 2))
+    fy = (H - fh) // 2 + 30
     fx += int((1 - a) * (70 if side == "right" else -70))
     if a < 1:
-        al = frk.getchannel("A").point(lambda v: int(v * a)); frk = frk.copy(); frk.putalpha(al)
+        frk = frk.copy(); frk.putalpha(frk.getchannel("A").point(lambda v: int(v * a)))
     img.alpha_composite(frk, (fx, fy))
-    # The words.
-    tx = 120 if side == "right" else W - 120 - 600
-    ty = 330
+    # The words, centred on the screenshot's height.
+    col_w = 560
+    tx = 110 if side == "right" else W - 110 - col_w
+    tlines = wrap(title, 60, "SemiBold", col_w - 34)
+    slines = wrap(sub, 32, "Regular", col_w - 34)
+    block = len(tlines) * 72 + 24 + len(slines) * 46 + (60 if tag else 0)
+    ty = H // 2 + 30 - block // 2 + (60 if tag else 0)
     a1 = out(at(lt, 0.15, 0.6)); a2 = out(at(lt, 0.35, 0.8))
     if tag:
         ta = out(at(lt, 0.05, 0.4))
         d = ImageDraw.Draw(img)
-        tf = font(26, "SemiBold"); tw = tf.getlength(tag)
-        d.rounded_rectangle([tx, ty - 70, tx + tw + 32, ty - 26], 8, fill=LIME + (int(255 * ta),))
-        text(img, (tx + 16, ty - 48), tag, 26, "SemiBold", INK, ta, "lm")
+        tw = font(26, "SemiBold").getlength(tag)
+        d.rounded_rectangle([tx + 34, ty - 62, tx + 34 + tw + 32, ty - 20], 8, fill=LIME + (int(255 * ta),))
+        text(img, (tx + 50, ty - 41), tag, 26, "SemiBold", INK, ta, "lm")
     # A lime pixel before the title: the logo's own square.
-    ImageDraw.Draw(img).rectangle([tx, ty + 14, tx + 14, ty + 28], fill=LIME + (int(255 * a1),))
-    lines = wrap(title, 62, "SemiBold", 560)
+    ImageDraw.Draw(img).rectangle([tx, ty + 16, tx + 14, ty + 30], fill=LIME + (int(255 * a1),))
     y = ty
-    for ln in lines:
-        text(img, (tx + 34, y + (1 - a1) * 14), ln, 62, "SemiBold", WHITE, a1)
-        y += 74
-    y += 22
-    for ln in wrap(sub, 32, "Regular", 580):
+    for ln in tlines:
+        text(img, (tx + 34, y + (1 - a1) * 14), ln, 60, "SemiBold", WHITE, a1)
+        y += 72
+    y += 24
+    for ln in slines:
         text(img, (tx + 34, y + (1 - a2) * 14), ln, 32, "Regular", (178, 178, 186), a2)
         y += 46
     lg = small_logo(); la = out(at(lt, 0.2, 0.7)) * 0.9
     l2 = lg.copy(); l2.putalpha(lg.getchannel("A").point(lambda v: int(v * la)))
-    img.alpha_composite(l2, (tx + 34, 120) if side == "right" else (W - 120 - lg.width, 120))
+    img.alpha_composite(l2, (tx + 34, 96) if side == "right" else (W - 110 - lg.width, 96))
     return img
 
 
@@ -393,12 +398,12 @@ SCENES = [
                                    "AI picture enhancement, upscaling and HDR, live.", "pro")),
     (24.0, 28.0, lambda lt: feature(lt, 4, "PC games, built in.",
                                    "Native mode adds frame generation and HDR to single-player PC games.", "native",
-                                   side="left", tag="New")),
+                                   side="left", tag="New", crop=(205, 20, 1440, 430))),
     (28.0, 32.0, lambda lt: feature(lt, 4, "Every frame generation method.",
                                    "NVIDIA, AMD FSR, Intel XeSS, ANR by Apex Compute and PushFlow.", "framegen")),
     (32.0, 36.0, lambda lt: feature(lt, 4, "Made for playing.",
                                    "Crosshair Hold, Subtitle Hold, mouse and keyboard for PS5, Check my setup.", "hud",
-                                   side="left")),
+                                   side="left", crop=(480, 50, 1440, 880))),
     (36.0, 40.0, lambda lt: feature(lt, 4, "Record, stream, compare.",
                                    "Instant replay, going live and before-and-after clips.", "live")),
     (40.0, 44.0, lambda lt: words_scene(lt, ["Made together by", "Likely7 and DosukaSOL."],
@@ -454,7 +459,7 @@ def main():
     if ARGS.music:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(silent), "-ss", str(MUSIC_START), "-i", ARGS.music,
                         "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k",
-                        "-af", f"afade=t=in:st=0:d=0.25,afade=t=out:st={TOTAL - 1.6}:d=1.6",
+                        "-af", f"volume=-1.5dB,afade=t=in:st=0:d=0.25,afade=t=out:st={TOTAL - 1.6}:d=1.6",
                         "-t", str(TOTAL), "-movflags", "+faststart", ARGS.out], check=True)
     print("done", ARGS.out)
 

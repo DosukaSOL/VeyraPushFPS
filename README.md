@@ -75,6 +75,27 @@ One install with everything that may ship, and automatic updates through Steam.
 </tr>
 </table>
 
+## A look inside
+
+<table>
+<tr>
+<td width="50%"><img src="assets/screenshots/home.png" alt="The home page: sources, the picture and quick setup"></td>
+<td width="50%"><img src="assets/screenshots/native.png" alt="Native mode for single-player PC games"></td>
+</tr>
+<tr>
+<td align="center"><sub>Home: every source, the picture and quick setup in one window</sub></td>
+<td align="center"><sub>Native mode: single-player PC games, with its safety rules first</sub></td>
+</tr>
+<tr>
+<td><img src="assets/screenshots/frame-generation.png" alt="Professional mode, frame generation"></td>
+<td><img src="assets/screenshots/live.png" alt="Streaming mode with scenes and the audio mixer"></td>
+</tr>
+<tr>
+<td align="center"><sub>Professional mode: every setting, a click away</sub></td>
+<td align="center"><sub>Streaming mode: scenes, the mixer, going live and recording</sub></td>
+</tr>
+</table>
+
 ## Coming to Steam
 
 VeyraPushFPS is coming to Steam soon. The Steam build is the ready-made app with its runtimes, kept up to date by
