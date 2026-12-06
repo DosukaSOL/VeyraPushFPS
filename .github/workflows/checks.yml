@@ -71,6 +71,9 @@ jobs:
 
       # The one QML object every interface test shares (tests/qml/QuickSmokeTests.cpp). When it does not
       # load, no test runs, and the Windows build only says so forty minutes in.
+      - name: The Steam depot holds only what may be passed on (packaging/steam/make_depot.py)
+        run: python3 -I tests/steam/test_make_depot.py
+
       - name: The interface tests' bridge loads
         run: python3 -B scripts/checks/qml_fixture.py
 
@@ -89,7 +92,7 @@ jobs:
         shell: pwsh
         run: |
           $bad = 0
-          foreach ($f in @(Get-ChildItem packaging, obs-plugin/packaging, obs-plugin/ci -Filter *.ps1)) {
+          foreach ($f in @(Get-ChildItem packaging, packaging/steam, obs-plugin/packaging, obs-plugin/ci -Filter *.ps1)) {
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors) | Out-Null
             foreach ($e in $errors) { Write-Host "::error file=$($f.FullName),line=$($e.Extent.StartLineNumber)::$($e.Message)"; $bad++ }

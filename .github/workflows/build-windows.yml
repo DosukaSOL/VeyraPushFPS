@@ -22,14 +22,13 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Publish this build as a release with this tag (vX.Y.Z, e.g. v2.1.5). Leave empty for a test build.'
+        description: 'Version of this build (vX.Y.Z, e.g. v1.0.0). Nothing is published on GitHub: VeyraPushFPS is sold and updated on Steam.'
         required: false
         default: ''
-      full_release:
-        description: 'Publish as a full (latest) release (the owner''s standing choice, November 2026). Untick only for a one-off pre-release.'
-        type: boolean
+      steam_branch:
+        description: 'Upload the depot to this Steam branch (beta, testing, ...); empty = no upload. Needs the Steam secrets (docs/STEAM.md). Never "default": a build goes live on the default branch in Steamworks.'
         required: false
-        default: true
+        default: ''
 
 permissions:
   contents: read
@@ -67,8 +66,13 @@ env:
   CHIAKI_COMMIT: 0e16950165f06e5c3291537c2eeba6e852be7120
   MOONLIGHT_COMMIT: f900dd4767759c7b9d0e93bcea666b55c69ea62f
 
+# VeyraPushFPS: while the repository is private, builds run only when started by hand (Actions minutes on
+# Windows runners count double on private repositories); once it is public, pushes and pull requests build too.
+# Nothing a build makes is published on GitHub: no releases, and no package artifact once the repository is public
+# (on a public repository any signed-in GitHub user can download a run's artifacts). docs/STEAM.md.
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: windows-2022
     timeout-minutes: 240
     defaults:
@@ -92,10 +96,10 @@ jobs:
           if ($tag -and $tag -notmatch '^v\d+\.\d+\.\d+$') { throw "release_tag must look like v2.1.5" }
           if ($tag) { $v = $tag.TrimStart('v') }
           elseif ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.TrimStart('v') }
-          else { $v = "2.1.5-pushfps.$env:GITHUB_RUN_NUMBER" }
+          else { $v = "1.0.0-dev.$env:GITHUB_RUN_NUMBER" }
           "PUSHFPS_VERSION=$v" | Out-File -Append $env:GITHUB_ENV
           New-Item -ItemType Directory -Force $env:DEPS | Out-Null
-          Write-Host "PushFPS $v"
+          Write-Host "VeyraPushFPS $v"
 
       - uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -841,12 +845,67 @@ jobs:
           (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() + "  " + (Split-Path $zip -Leaf) | Set-Content "$zip.sha256" -Encoding ascii
           Get-Item $zip | Format-List Name, Length
 
+      # The Steam depot (docs/STEAM.md): the program folder with only what may be passed on
+      # (packaging/steam/depot-policy.json), PushFPS Native and ANR built in, and the corresponding source of the
+      # streaming libraries in source\. Made on every build, so the policy is checked every time; uploaded to Steam
+      # only when steam_branch is given and the Steam secrets exist. Never uploaded as an artifact.
+      - name: Steam depot
+        id: depot
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        timeout-minutes: 30
+        run: |
+          $cache = Join-Path $env:TEMP 'PushFPS-download'
+          $v = $env:UPSTREAM_TAG.TrimStart('v')
+          $runtimes = @("Veyra-$v-NVIDIA-win64-portable.zip", "Veyra-$v-AMD-win64-portable.zip") | ForEach-Object { Join-Path $cache $_ }
+          foreach ($r in $runtimes) { if (-not (Test-Path $r)) { throw "runtime package not in the installer's cache: $r" } }
+          $native = Get-Content packaging/native.json -Raw | ConvertFrom-Json
+          $anr = Get-Content packaging/anr.json -Raw | ConvertFrom-Json
+          New-Item -ItemType Directory -Force D:\steam-in | Out-Null
+          gh release download $native.tag -R $native.repo -p $native.asset -D D:\steam-in --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'could not download PushFPS Native' }
+          gh release download $anr.tag -R $anr.repo -p $anr.asset -D D:\steam-in --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'could not download ANR' }
+          $zip = (Get-ChildItem dist -Filter 'PushFPS-*-win64.zip')[0].FullName
+          Expand-Archive $zip -DestinationPath D:\steam-pkg -Force
+          python -I packaging/steam/make_depot.py --runtime-zip $runtimes[0] --runtime-zip $runtimes[1] `
+            --program-dir D:\steam-pkg\PushFPS-files --native-zip (Join-Path D:\steam-in $native.asset) `
+            --anr-zip (Join-Path D:\steam-in $anr.asset) --out D:\steam\depot --version $env:PUSHFPS_VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force D:\steam\depot\source | Out-Null
+          Copy-Item dist\PushFPS-*-streaming-source.zip D:\steam\depot\source\
+          @"
+          VeyraPushFPS is free software under the GNU GPL-3.0 (the PS5 Remote Play part also AGPL-3.0).
+          The complete source of this version: https://github.com/DosukaSOL/VeyraPushFPS/tree/$env:GITHUB_SHA
+          The source of the streaming libraries built into the program is in this folder.
+          "@ | Set-Content D:\steam\depot\source\SOURCE.txt -Encoding utf8
+          # The program must start from the depot exactly as Steam installs it.
+          $p = Start-Process D:\steam\depot\VeyraPushFPS.exe -PassThru -ArgumentList @('--data-dir', 'D:\steam-data', '--exit-after', '12000')
+          if (-not $p.WaitForExit(90000)) { $p | Stop-Process -Force; throw 'VeyraPushFPS from the depot did not exit' }
+          $log = Get-Content D:\steam\depot\logs\pushfps-qml.log -Raw -ErrorAction SilentlyContinue
+          if ($log -notmatch 'QML session started') { throw 'VeyraPushFPS from the depot did not reach its QML session' }
+          if ($log -match '\[ERROR\] \[qml\]') { throw 'QML errors when started from the depot' }
+          Remove-Item D:\steam\depot\logs, D:\steam\depot\runtime_local -Recurse -Force -ErrorAction SilentlyContinue
+          $m = Get-Content D:\steam\depot-manifest.json -Raw | ConvertFrom-Json
+          "Depot: $($m.files.Count) files, $([math]::Round($m.bytes / 1MB)) MB; left out: $($m.left_out.Count)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload to Steam
+        if: ${{ !cancelled() && steps.depot.outcome == 'success' && inputs.steam_branch != '' }}
+        env:
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
+          STEAM_APP_ID: ${{ vars.STEAM_APP_ID }}
+          STEAM_DEPOT_ID: ${{ vars.STEAM_DEPOT_ID }}
+          STEAM_BRANCH: ${{ inputs.steam_branch }}
+        run: ./packaging/steam/upload.ps1 -Depot D:\steam\depot -Version $env:PUSHFPS_VERSION
+
       # The package is kept whenever it was made, also from a run in which a check failed: the screenshot workflow
       # can then show such a build (its run_id input). Nothing is released from a failed run: the release job
       # needs this job to succeed.
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        # Only while the repository is private: a public repository's artifacts are a download for anyone.
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && github.event.repository.private }}
         with:
+          retention-days: 3
           name: PushFPS-${{ env.PUSHFPS_VERSION }}
           path: |
             dist/*.zip
@@ -857,6 +916,7 @@ jobs:
   # real OBS Studio (latest release) with a scene that holds a PushFPS source, and the OBS log is
   # checked for the plugin loading, the source being created and its capture child starting.
   obs-plugin:
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: windows-2022
     timeout-minutes: 30
     defaults:
@@ -928,7 +988,9 @@ jobs:
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
+        if: github.event.repository.private
         with:
+          retention-days: 3
           name: PushFPS-OBS-Plugin
           path: |
             dist/*.zip
@@ -939,6 +1001,8 @@ jobs:
   # PushFPS source, the source starts PushFPS itself (--obs-game-capture), finds its window and hands it to
   # OBS game capture. No GPU here, so there is no picture to receive; the steps up to the hook are checked.
   obs-integration:
+    # It takes the two packages from the jobs above, which exist only while the repository is private.
+    if: github.event.repository.private
     needs: [build, obs-plugin]
     runs-on: windows-2022
     timeout-minutes: 40
@@ -980,33 +1044,3 @@ jobs:
           name: obs-integration-log
           path: D:\obs-logs
           if-no-files-found: ignore
-
-  # Publishes a tagged build as a full (latest) GitHub release: the owner asked (November 2026) that
-  # every new build is released as a full release, never a pre-release. A manual run can still untick
-  # full_release for a one-off pre-release.
-  release:
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
-    needs: [build, obs-plugin]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ inputs.release_tag || github.ref_name }}
-      FULL_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && !inputs.full_release) && 'false' || 'true' }}
-      UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            packaging/release-notes
-            scripts/release
-            docs
-            .github/workflows
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          pattern: PushFPS-*
-          merge-multiple: true
-      - name: Create the release
-        run: bash scripts/release/publish.sh
