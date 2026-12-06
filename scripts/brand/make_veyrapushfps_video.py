@@ -255,8 +255,17 @@ def brand(tb, centre=None, scale_mul=1.0, flash=0.0):
     s = min(W * 0.78, 1400 * W / 1920) / (M.CONTENT[2] - M.CONTENT[0]) * scale_mul
     img = M.render(min(tb, M.TIMES["hold"]), (W, H), "dark", background=True, scale=s, centre=centre, away=False)
     if flash > 0:
-        cells, (bx, by, bw, bh) = landing()
-        glow_spot(img, bx + bw / 2, by + bh / 2, 380, LIME, 0.32 * flash)
+        # The flash follows the chevrons as the mark moves to its place.
+        st = M.state(min(tb, M.TIMES["hold"]))
+        cx0, cy0, cx1, cy1 = M.CONTENT
+        cx, cy = centre or (W / 2, H / 2)
+        ox = cx - (cx0 + cx1) / 2 * s; oy = cy - (cy0 + cy1) / 2 * s
+        shift = 763.0 * (1 - st["slide"]); z = st["zoom"]
+        pcx, pcy = M.PAD_CENTRE
+        _, (bx, by, bw, bh) = M.chevron()
+        gx = ox + (pcx + shift + (bx - M.CHEV_SHIFT / 2 + bw / 2 - pcx) * z) * s
+        gy = oy + (pcy + (by + bh / 2 - pcy) * z) * s
+        glow_spot(img, gx, gy, 380 * z / 1.7, LIME, 0.32 * flash)
     return img
 
 
@@ -264,7 +273,7 @@ def scene_logo(t):  # 8.0 .. 12.0
     lt = t - 8.0
     tb = BRAND_AT_LANDING + lt * 1000
     up = ease(at(lt, 1.7, 2.3))
-    img = brand(tb, centre=(W / 2, H / 2 - 95 * up), scale_mul=1 - 0.12 * up, flash=M.pulse(lt * 1000, -40, 700))
+    img = brand(tb, centre=(W / 2, H / 2 - 95 * up), scale_mul=1 - 0.12 * up, flash=M.pulse(lt * 1000, -40, 520))
     a1 = out(at(lt, 2.0, 2.5)); a2 = out(at(lt, 2.35, 2.85))
     text(img, (W / 2, 600 + (1 - a1) * 16), "Frame generation, AI picture enhancement and streaming.", 46, "SemiBold", WHITE, a1, "ma")
     text(img, (W / 2, 670 + (1 - a2) * 16), "For consoles, videos and PC games.", 40, "Regular", (178, 178, 186), a2, "ma")
