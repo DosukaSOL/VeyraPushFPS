@@ -111,7 +111,7 @@ QtObject {
     // Five more accents (after 4.1). Each has a bright form for dark backgrounds, a deeper one for the light
     // background, and the colour of text drawn on it.
     readonly property var accents: ({
-        "orange": { dark: "#89F52A", light: "#2F7A06", inkDark: "#0D1A04", inkLight: "#FFFFFF" },
+        "orange": { dark: "#A3F03A", light: "#2F7A06", inkDark: "#0D1A04", inkLight: "#FFFFFF" },
         "white":  { dark: "#F3F3F5", light: "#15171A", inkDark: "#0B0B0E", inkLight: "#FFFFFF" },
         "ice":    { dark: "#5CE1E6", light: "#0B6F7B", inkDark: "#04191B", inkLight: "#FFFFFF" },
         "blue":   { dark: "#6EA8FF", light: "#1E5FD6", inkDark: "#071631", inkLight: "#FFFFFF" },
@@ -122,7 +122,7 @@ QtObject {
     readonly property var accentPair: accents[accentName] || accents["orange"]
     readonly property color accent: light ? accentPair.light : accentPair.dark
     // The logo's green, also with the white accent (the PushFPS wordmark's "FPS").
-    readonly property color brandGreen: light ? "#2F7A06" : "#89F52A"
+    readonly property color brandGreen: light ? "#2F7A06" : "#A3F03A"   // VeyraPushFPS lime (assets/brand)
     readonly property color accentInk: light ? accentPair.inkLight : accentPair.inkDark
     readonly property color accentSoft: accentWhite ? ink(0.1) : Qt.rgba(accent.r, accent.g, accent.b, light ? 0.12 : 0.14)
     readonly property color accentGlow: accentWhite ? ink(0.35) : Qt.rgba(accent.r, accent.g, accent.b, light ? 0.30 : 0.35)

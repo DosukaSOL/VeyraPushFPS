@@ -75,7 +75,7 @@ Item {
             Theme.design = "new"; Theme.mode = "default"
             verify(Theme.modern && Theme.modernTone)
             compare(String(Theme.card), "#141a21"); compare(String(Theme.card2), "#1c242e"); compare(String(Theme.bgOuter), "#0b0f14")
-            compare(String(Theme.t1), "#f4f7fa"); compare(String(Theme.accent), "#89f52a", "the brand green in both")
+            compare(String(Theme.t1), "#f4f7fa"); compare(String(Theme.accent), "#a3f03a", "the brand green in both")
             Theme.mode = "light"
             compare(String(Theme.card), "#ffffff"); compare(String(Theme.bgOuter), "#f5f7fa"); compare(String(Theme.accent), "#2f7a06")
             // ...and every other theme is one table for both designs.

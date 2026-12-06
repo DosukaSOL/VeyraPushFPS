@@ -85,7 +85,7 @@ Item {
     readonly property real edge: pulse(sweepAt - 40, sweepAt + 700)
     readonly property real away: inOutSine(at(handoffAt, total))
     // The colours of the design it opens (the theme is known before the first frame).
-    readonly property color lime: Theme.accentPair ? (Theme.light ? Theme.accentPair.light : Theme.accentPair.dark) : "#89F52A"
+    readonly property color lime: Theme.accentPair ? (Theme.light ? Theme.accentPair.light : Theme.accentPair.dark) : "#A3F03A"
     readonly property real unit: Math.max(0.7, Math.min(1.5, Math.min(width / 1280, height / 720)))
 
     // The ground: the window's own colour, so nothing jumps when the intro lets go.

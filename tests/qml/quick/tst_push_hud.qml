@@ -13,7 +13,7 @@ Item {
     Item { id: host; anchors.fill: parent; property string dialog: ""; function close() { dialog = "" } }
     PushHudDialog { id: hud; dialogHost: host; timeoutEnabled: false }
     PushQuickSetup { id: quick; width: 560; y: 700 }
-    PushWordmark { id: mark; x: 10; y: 10; name: "PushFPS" }
+    PushWordmark { id: mark; x: 10; y: 10; name: "VeyraPushFPS" }
     PushWordmark { id: otherMark; x: 10; y: 60; name: "Veyra" }
     ColumnLayout {
         y: 100; width: 420
@@ -234,13 +234,11 @@ Item {
             verify(none === null || !none.visible, "rows without help have no mark")
         }
         function test_wordmark_colours() {
-            compare(mark.head, "Push")
-            compare(mark.tail, "FPS")
-            compare(String(mark.tailColor), String(Theme.brandGreen))
+            // VeyraPushFPS: the logo writes the name "Veyra PushFPS", one colour.
+            compare(mark.text, "Veyra PushFPS")
             compare(String(mark.color), Theme.light ? String(Theme.t1) : "#ffffff")
-            verify(mark.text.indexOf(String(Theme.brandGreen)) > 0 && mark.text.indexOf("FPS") > 0, mark.text)
-            compare(otherMark.head, "Veyra")
-            compare(otherMark.text, "Veyra", "a name without FPS is one colour")
+            compare(mark.Accessible.name, "VeyraPushFPS")
+            compare(otherMark.text, "Veyra", "a name that is only Veyra stays as it is")
         }
     }
 }

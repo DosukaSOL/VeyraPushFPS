@@ -657,7 +657,7 @@ namespace {
 //  - PushFPS side: the PushFPS logo (qml/Veyra/pushfps-badge-logo.png) and its frame rate,
 //    with a logo-green outline and "FPS" in logo green.
 // Sized for the picture height; the recorder scales them when the recorded size differs.
-constexpr QRgb kBadgeGreen = 0xff8df237; // the logo green (Brand rule)
+constexpr QRgb kBadgeGreen = 0xffa3f03a; // the VeyraPushFPS lime (assets/brand)
 QFont badgeFont(int pixels, int weight) {
     QFont font(QStringLiteral("Bahnschrift"));
     font.setStyleHint(QFont::SansSerif);
@@ -739,7 +739,7 @@ veyra::engine::RecordingLabel drawCompareBadge(bool pushFps, const QString& word
     }
     x += leftWidth + gap;
     // A thin divider between the name and the frame rate.
-    painter.setPen(QPen(pushFps ? QColor(141, 242, 55, 110) : QColor(255, 255, 255, 60), outline));
+    painter.setPen(QPen(pushFps ? QColor(163, 240, 58, 110) : QColor(255, 255, 255, 60), outline));
     painter.drawLine(QPointF(x, height * 0.28), QPointF(x, height * 0.72));
     x += outline + gap;
     const qreal base = mid + (mn.ascent() - mn.descent()) / 2;

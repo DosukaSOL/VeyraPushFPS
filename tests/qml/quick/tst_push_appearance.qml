@@ -122,7 +122,7 @@ Item {
         function test_tinted_backgrounds_and_more_accents() {
             Theme.mode = "default"
             compare(String(Theme.card2), "#19191e"); compare(String(Theme.bgOuter), "#070709")
-            compare(String(Theme.accent), "#89f52a", "the default accent is the brand green")
+            compare(String(Theme.accent), "#a3f03a", "the default accent is the brand green")
             const seen = {}
             for (const m of ["midnight", "plum", "forest"]) {
                 Theme.mode = m
@@ -133,7 +133,7 @@ Item {
             }
             // An unknown mode or accent is the default, never a broken colour.
             Theme.mode = "nonsense"; compare(String(Theme.card2), "#19191e")
-            Theme.accentName = "nonsense"; compare(String(Theme.accent), "#89f52a")
+            Theme.accentName = "nonsense"; compare(String(Theme.accent), "#a3f03a")
             // Every accent is its own colour, and the white one keeps its quiet soft fill.
             Theme.mode = "default"
             const colours = {}
