@@ -1591,7 +1591,7 @@
     {
      "file": "tests/qml/quick/tst_push_intro.qml",
      "ci": "tst_push_intro",
-     "contains": "\"a held clock is a held picture\""
+     "contains": "function test_parts_come_in_order()"
     }
    ]
   },

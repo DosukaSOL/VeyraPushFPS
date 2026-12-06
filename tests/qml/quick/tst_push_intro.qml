@@ -1,112 +1,88 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 DosukaSOL and the PushFPS contributors. Part of PushFPS, a modified version of Veyra.
-// The Sunset City intro (PushIntro.qml): its clock, the beats the logo parts land on, the glide into
-// the home page logo and skipping. The clock is set by hand, as a probe would.
+// Copyright (C) 2026 Likely7, DosukaSOL and the VeyraPushFPS contributors.
+// VeyraPushFPS's startup animation (VeyraPushFpsIntro.qml): its clock, the order its parts come in, a
+// held clock being a held picture, and letting go. The clock is set by hand, as a probe would.
 import QtQuick
 import QtTest
 import Veyra
 Item {
     id: root
     width: 1280; height: 800
-    PushIntro { id: intro; anchors.fill: parent; target: Qt.rect(450, 120, 380, 156) }
-    // The new design's startup animation (PushIntroModern.qml): the same interface, driven the same way.
-    PushIntroModern { id: fresh; anchors.fill: parent; visible: false }
-    property int freshFinished: 0
-    property int freshRevealed: 0
-    Connections { target: fresh; function onFinished() { root.freshFinished++ } function onRevealHome() { root.freshRevealed++ } }
+    VeyraPushFpsIntro { id: intro; anchors.fill: parent }
     property int finishedCount: 0
     property int revealCount: 0
     Connections { target: intro; function onFinished() { root.finishedCount++ } function onRevealHome() { root.revealCount++ } }
 
     TestCase {
-        name: "PushIntro"
+        name: "VeyraPushFpsIntro"
         when: windowShown
         function init() {
-            intro.running = false; intro.dismissing = false; intro.speed = 1; intro.opacity = 1
+            intro.running = false; intro.dismissing = false; intro.revealed = false; intro.speed = 1; intro.opacity = 1
             intro.ms = 0; root.finishedCount = 0; root.revealCount = 0
         }
-        // The new design's intro: every value on screen is a function of its clock alone, so a held clock
-        // is a held picture; it is about two seconds; a click or a key lets go at once.
-        function test_new_design_intro_follows_its_clock() {
-            fresh.visible = true; fresh.opacity = 1; fresh.running = false; fresh.dismissing = false
-            root.freshFinished = 0; root.freshRevealed = 0
-            verify(fresh.total >= 1800 && fresh.total <= 2600, "about two seconds: " + fresh.total)
-            fresh.ms = 0
-            compare(fresh.lineOn, 0); compare(fresh.markOn, 0); compare(fresh.wordOn, 0); compare(fresh.away, 0); compare(fresh.edge, 0)
-            fresh.ms = fresh.markAt + 310
-            verify(fresh.lineOn > 0.9, "the line is open before the mark has landed")
-            verify(fresh.markOn > 0.5 && fresh.markOn < 1 && fresh.wordOn === 0)
-            fresh.ms = 1250
-            verify(fresh.markOn > 0.99 && fresh.wordOn > 0.99, "mark and wordmark stand")
-            verify(fresh.sweep > 0 && fresh.sweep < 1 && fresh.edge > 0, "the bright frame runs and the edge is lit")
-            compare(fresh.away, 0)
-            const held = [fresh.lineOn, fresh.markOn, fresh.wordOn, fresh.sweep, fresh.edge].join()
-            wait(120)
-            compare([fresh.lineOn, fresh.markOn, fresh.wordOn, fresh.sweep, fresh.edge].join(), held, "a held clock is a held picture")
-            fresh.ms = fresh.total
-            compare(fresh.away, 1); compare(fresh.edge, 0)
-            // The same switches the main window drives the Sunset intro through.
-            for (const name of ["target", "skipText", "speed", "musicClock", "followMusic", "frames", "worstFrameMs"]) verify(fresh[name] !== undefined, name)
-            // Letting go: the home page is shown at once, then the intro is finished.
-            fresh.ms = 400
-            fresh.skip()
-            verify(fresh.dismissing)
-            compare(root.freshRevealed, 1)
-            tryCompare(root, "freshFinished", 1, 3000)
-            fresh.skip()
-            compare(root.freshRevealed, 1, "once")
-            fresh.visible = false
-        }
-        function test_parts_land_on_their_beats() {
-            compare(intro.travel(intro.hit1, 360, intro.hit1), 0, "first chevron in place on 0.64 s")
-            compare(intro.travel(intro.hit2, 500, intro.hit2), 0, "second chevron on 0.76 s")
-            compare(intro.travel(intro.hit3, 860, intro.hit3), 0, "the word on 1.12 s")
-            verify(intro.travel(500, 360, intro.hit1) > 0.5, "still flying before its beat")
-        }
-        function test_scene_warms_after_the_big_hit() {
-            intro.ms = 600
-            compare(intro.warm, 0)
-            compare(intro.horizonOn, 0)
-            intro.ms = 2400
-            verify(intro.warm > 0.99)
-            verify(intro.sunUp > 0.5)
-            verify(intro.cityUp > 0.99)
-        }
-        function test_glide_ends_on_the_home_logo() {
+        function state() { return [intro.chevOn, intro.split, intro.built, intro.slide, intro.written, intro.bar, intro.away].join() }
+
+        // One chevron, then a second out of it, then the gamepad, then it moves, then the wordmark.
+        function test_parts_come_in_order() {
+            verify(intro.total >= 2000 && intro.total <= 2800, "about two and a half seconds: " + intro.total)
+            intro.ms = 0
+            compare(intro.chevOn, 0); compare(intro.split, 0); compare(intro.built, 0); compare(intro.written, 0); compare(intro.away, 0)
+            intro.ms = intro.splitAt - 10
+            verify(intro.chevOn > 0.9, "the first chevron is there before the second comes out of it")
+            compare(intro.split, 0)
+            intro.ms = intro.padAt - 10
+            verify(intro.split > 0.95, "the second chevron stands beside the first")
+            compare(intro.built, 0)
+            intro.ms = intro.slideAt
+            verify(intro.band(0) > 0.99, "the gamepad builds outwards from the chevrons")
+            compare(intro.slide, 0)
+            verify(intro.zoom > 1.6, "the mark is larger until it moves to its place")
+            intro.ms = intro.wordAt + intro.wordLen / 2
+            verify(intro.built > 0.99 && intro.slide > 0.99, "the gamepad is whole and in its place")
+            verify(intro.written > 0.2 && intro.written < 0.8 && intro.bar > 0.9, "the scan line writes the wordmark")
             intro.ms = intro.handoffAt
-            verify(Math.abs(intro.logoW - intro.heroW * intro.camera) < 0.5)
+            compare(intro.written, 1); compare(intro.bar, 0); compare(intro.away, 0)
+            compare(intro.zoom, 1)
             intro.ms = intro.total
-            compare(intro.glide, 1)
-            verify(Math.abs(intro.logoW - intro.artW) < 0.5)
-            verify(Math.abs(intro.logoX - intro.artX) < 0.5)
-            verify(Math.abs(intro.logoY - intro.artY) < 0.5)
-            compare(intro.scene, 0)
+            compare(intro.away, 1)
         }
-        function test_hero_fits_small_and_large_windows() {
-            verify(intro.heroW <= root.width * 0.64 + 1)
-            verify(intro.heroW <= 1000)
-            verify(intro.heroH > 100)
+        // Every value on screen is a function of the clock alone.
+        function test_a_held_clock_is_a_held_picture() {
+            intro.ms = 1700
+            const held = state()
+            wait(120)
+            compare(state(), held, "a held clock is a held picture")
+            // The interface the main window drives the animation through.
+            for (const name of ["target", "skipText", "speed", "musicClock", "followMusic", "frames", "worstFrameMs"]) verify(intro[name] !== undefined, name)
         }
-        function test_skip_before_landing_dismisses() {
-            intro.ms = 500
+        // The logo stays inside the window at a small and a wide size.
+        function test_the_logo_fits_the_window() {
+            for (const size of [[900, 560], [1280, 800], [3840, 2160]]) {
+                root.width = size[0]; root.height = size[1]
+                verify(intro.ox + 120 * intro.s >= 0, "left edge inside at " + size)
+                verify(intro.ox + 2088 * intro.s <= size[0], "right edge inside at " + size)
+                verify(intro.oy + 120 * intro.s >= 0 && intro.oy + 397 * intro.s <= size[1], "inside vertically at " + size)
+            }
+            root.width = 1280; root.height = 800
+        }
+        // It runs by itself to the end; the home page is shown first, then it is finished.
+        function test_it_runs_to_the_end() {
+            intro.speed = 8
+            intro.start()
+            tryCompare(root, "finishedCount", 1, 3000)
+            compare(root.revealCount, 1)
+            verify(intro.frames > 2)
+        }
+        // A click or a key lets go at once: the home page is shown, then the animation is finished.
+        function test_letting_go() {
+            intro.ms = 400
+            intro.start()
             intro.skip()
             verify(intro.dismissing)
             compare(root.revealCount, 1)
-            tryCompare(root, "finishedCount", 1, 2000)
-        }
-        function test_skip_after_landing_speeds_up_the_glide() {
-            intro.ms = 1800
+            tryCompare(root, "finishedCount", 1, 3000)
             intro.skip()
-            verify(!intro.dismissing)
-            compare(intro.ms, intro.handoffAt)
-            compare(intro.speed, 2.5)
-        }
-        function test_runs_to_the_end() {
-            intro.speed = 4
-            intro.start()
-            tryCompare(root, "finishedCount", 1, 5000)
-            compare(intro.ms, intro.total)
-            verify(root.revealCount >= 1)
+            compare(root.revealCount, 1, "once")
         }
     }
 }

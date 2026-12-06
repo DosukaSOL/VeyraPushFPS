@@ -106,10 +106,9 @@ PushAppearanceDialog 1.0 PushAppearanceDialog.qml
 PushSidebar 1.0 PushSidebar.qml
 PushTitleBar 1.0 PushTitleBar.qml
 PushStatusStrip 1.0 PushStatusStrip.qml
-PushIntroModern 1.0 PushIntroModern.qml
+VeyraPushFpsIntro 1.0 VeyraPushFpsIntro.qml
 PushStreamDialog 1.0 PushStreamDialog.qml
 PushCompareDialog 1.0 PushCompareDialog.qml
-PushIntro 1.0 PushIntro.qml
 StudioPage 1.0 StudioPage.qml
 WatchPage 1.0 WatchPage.qml
 PushNativePage 1.0 PushNativePage.qml

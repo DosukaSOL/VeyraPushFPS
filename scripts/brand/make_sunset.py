@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 DosukaSOL, Likely7 and the VeyraPushFPS contributors.
-"""The "Sunset City" look: the VeyraPushFPS logo filled with a neon sunset over a palm-lined city, and
-the layers of the startup intro (qml/Veyra/PushIntro.qml) and the website.
+"""The "Sunset City" look of the legacy home page: the VeyraPushFPS logo filled with a neon sunset over a
+palm-lined city (qml/Veyra/sunset-logo.png). The startup animation is VeyraPushFPS's own
+(scripts/brand/veyrapushfps_motion.py, qml/Veyra/VeyraPushFpsIntro.qml).
 
 Everything here is drawn from scratch (gradients, a striped sun, a procedural skyline, palm
 silhouettes, a perspective road grid); no game artwork or trademarks are used.
@@ -19,7 +20,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parents[2]
 QML = ROOT / "qml/Veyra"
 WEB = ROOT / "website/assets"
-LW, LH = 1200, 410   # the canvas the intro (qml/Veyra/PushIntro.qml) was laid out for
+LW, LH = 1200, 410   # the canvas the home page logo is laid out on
 
 
 def _veyrapushfps_logo():
@@ -273,30 +274,6 @@ def main():
     home = g.copy()
     home.alpha_composite(full, (pad, pad))
     home.resize((home.width // 2, home.height // 2), Image.LANCZOS).save(QML / "sunset-logo.png", optimize=True)
-    # Intro layers: the parts on the same canvas, and the glow on its padded canvas.
-    for name in ("push", "fps", "chev1", "chev2"):
-        part = filled(m[name], scene)
-        part.resize((LW, LH), Image.LANCZOS).save(QML / f"sunset-logo-{name}.png", optimize=True)
-    g.resize((g.width // 2, g.height // 2), Image.LANCZOS).save(QML / "sunset-logo-glow.png", optimize=True)
-
-    sun(900).save(QML / "sunset-sun.png", optimize=True)
-    back = skyline(2400, 420, 31, BUILDING_BACK, windows=False, density=1.1)
-    front = skyline(2400, 300, 47, BUILDING_FRONT, windows=True, max_frac=0.9)
-    city = Image.new("RGBA", (2400, 420), (0, 0, 0, 0))
-    city.alpha_composite(back)
-    city.alpha_composite(front, (0, 420 - 300))
-    city.save(QML / "sunset-skyline.png", optimize=True)
-    palm(900, seed=13, lean=0.2).save(QML / "sunset-palm.png", optimize=True)
-    road(1800, 520).save(QML / "sunset-road.png", optimize=True)
-    # A dark haze the intro puts behind the logo over the bright scene (no shader effects in the
-    # software scene graph, so the radial falloff is baked).
-    yy, xx = np.mgrid[0:400, 0:800]
-    r = np.sqrt(((xx - 400) / 400) ** 2 + ((yy - 200) / 200) ** 2)
-    alpha = (np.clip(1 - r, 0, 1) ** 1.3 * 255).astype(np.uint8)
-    shade = Image.new("RGBA", (800, 400), (16, 5, 34, 0))
-    shade.putalpha(Image.fromarray(alpha, "L"))
-    shade.save(QML / "sunset-shade.png", optimize=True)
-
     if False:   # VeyraPushFPS's website has its own look (website/); only the app's files are written
         home.resize((1100, int(home.height * 1100 / home.width)), Image.LANCZOS).save(WEB / "sunset-logo.webp", quality=90, method=6)
         home.resize((560, int(home.height * 560 / home.width)), Image.LANCZOS).save(WEB / "sunset-logo-560.webp", quality=90, method=6)

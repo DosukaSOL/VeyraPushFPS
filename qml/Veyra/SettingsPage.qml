@@ -360,7 +360,7 @@ VPage {
                     }
                     VH3 { text: qsTr("首页与启动"); Layout.topMargin: 6 }
                     VGroup {
-                        // PushFPS Sunset City: the logo on the home page, the intro (PushIntro.qml) and the music.
+                        // The legacy home page logo (Sunset City), the startup animation (VeyraPushFpsIntro.qml) and the music.
                         VRow {
                             visible: !Theme.modern   // (the logo of the legacy home page; the new design has the wordmark in its title bar)
                             label: qsTr("日落之城标志")
@@ -373,8 +373,7 @@ VPage {
                         }
                         VRow {
                             label: qsTr("启动动画")
-                            hint: Theme.modern ? qsTr("打开 VeyraPushFPS 时播放约 2 秒的开场动画，单击或按任意键可跳过")
-                                               : qsTr("打开 VeyraPushFPS 时播放约 3 秒的日落之城开场，单击或按任意键可跳过")
+                            hint: qsTr("打开 VeyraPushFPS 时播放约 2 秒的开场动画，单击或按任意键可跳过")
                             VSwitch {
                                 objectName: "set-intro"
                                 checked: veyra.preferences.introAnimation !== false

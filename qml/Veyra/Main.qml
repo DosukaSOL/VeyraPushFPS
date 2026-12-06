@@ -1413,32 +1413,22 @@ Window {
         root.y = a.y + Math.round((a.height - root.height) / 2)
     }
     onClosing: if (!root.fullscreen && !root.maximized && !root.cinema) veyra.rememberWindowSize(root.width, root.height)
-    // 日落 startup intro (DuskIntro.qml, 2026-11-15): on a plain start to the home page in the
-    // dusk palette, unless 设置 → 外观 → 启动动画 is off, animations are reduced or a test
-    // switch is set. Its clock starts with the first frame on screen; a page change (a file
-    // from the command line, a resumed source) fades it out at once.
+    // The startup animation (VeyraPushFpsIntro.qml): on a plain start to the home page, unless
+    // 设置 → 外观 → 启动动画 is off, animations are reduced or a test switch is set. Its clock
+    // starts with the first frame on screen; a page change (a file from the command line, a
+    // resumed source) fades it out at once.
     Loader {
         id: introLoader
         anchors.fill: parent
         z: 1000
         active: false
-        // PushFPS redesign: each design has its own (the new one: PushIntroModern.qml, the logo on the new graphite).
-        sourceComponent: Theme.modern ? modernIntro : sunsetIntro
+        // VeyraPushFPS's own startup animation, the same in both designs (VeyraPushFpsIntro.qml).
+        sourceComponent: brandIntroComponent
         onLoaded: item.target = root.introTarget()
     }
     Component {
-        id: sunsetIntro
-        PushIntro {
-            skipText: qsTr("单击或按任意键跳过")
-            musicClock: () => { const s = vyMusic.position(); return s >= 0 ? s * 1000 : -1 }
-            onFrame: target = root.introTarget()
-            onRevealHome: homePage.introHold = false
-            onFinished: root.endIntro()
-        }
-    }
-    Component {
-        id: modernIntro
-        PushIntroModern {
+        id: brandIntroComponent
+        VeyraPushFpsIntro {
             skipText: qsTr("单击或按任意键跳过")
             onRevealHome: homePage.introHold = false
             onFinished: root.endIntro()
@@ -1507,7 +1497,7 @@ Window {
         if (root.test.menu !== undefined) testMenuTimer.start()
         if (root.test.scrollTo !== undefined) testScrollTimer.start()
         if (root.test.fullBar !== undefined) testFullTimer.start()
-        // PushFPS: the Sunset City intro (PushIntro.qml), see brandIntro.
+        // The startup animation (VeyraPushFpsIntro.qml), see brandIntro.
         if (root.brandIntro && veyra.preferences.introAnimation !== false
                 && !veyra.reducedMotion && root.page === "home" && Object.keys(root.test).length === 0) {
             homePage.introHold = true
@@ -1535,7 +1525,7 @@ Window {
     onPushOnTopChanged: applyOnTop()
     onVisibilityChanged: Qt.callLater(root.applyOnTop)
 
-    // PushFPS "Sunset City" intro (PushIntro.qml) and the startup music, each with its own switch in
+    // The startup animation (VeyraPushFpsIntro.qml) and the startup music, each with its own switch in
     // 设置 → 外观 (introAnimation unset = on; introMusic unset = off, PushFPS default since 3.0.0). The music is the file Veyra's runtime
     // package installs (media/startup-music.mp3); PushFPS never ships or copies it.
     readonly property bool brandIntro: veyra.preferences.introAnimation !== false

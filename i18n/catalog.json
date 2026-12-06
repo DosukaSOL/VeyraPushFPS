@@ -40863,24 +40863,6 @@
    "ru": "При запуске VeyraPushFPS показывает 2-секундную заставку; щелчок или любая клавиша пропускают её"
   },
   {
-   "zh": "打开 VeyraPushFPS 时播放约 3 秒的日落之城开场，单击或按任意键可跳过",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "開啟 VeyraPushFPS 時播放約 3 秒的日落之城開場，按一下或按任意鍵可跳過",
-   "en": "Plays a 3-second Sunset City intro when VeyraPushFPS opens; click or press any key to skip",
-   "ja": "VeyraPushFPS を開くと約 3 秒のサンセットシティのオープニングを再生します。クリックか任意のキーでスキップできます",
-   "ko": "VeyraPushFPS를 열 때 3초짜리 Sunset City 인트로를 재생합니다. 클릭하거나 아무 키나 누르면 건너뜁니다",
-   "nl": "Plays a 3-second Sunset City intro when VeyraPushFPS opens; click or press any key to skip",
-   "de": "Spielt ein 3-sekündiges Sunset City-Intro ab, wenn VeyraPushFPS geöffnet wird; klicke oder drücke eine beliebige Taste, um zu überspringen",
-   "es": "Juega una introducción Sunset City de 3 segundos cuando VeyraPushFPS se abre; haga clic o pulse cualquier tecla para saltar",
-   "fr": "Joue une intro 3 secondes Sunset City lorsque VeyraPushFPS s'ouvre; cliquez ou appuyez sur n'importe quelle clé pour sauter",
-   "it": "Gioca un intro di 3 secondi Sunset City quando VeyraPushFPS si apre; fare clic o premere qualsiasi tasto per saltare",
-   "pt-BR": "Toca uma introdução Sunset City de 3 segundos quando VeyraPushFPS abre; clique ou pressione qualquer tecla para pular",
-   "tr": "Plays a 3-second Sunset City intro when VeyraPushFPS opens; click or press any key to skip",
-   "ar": "يَلْعبُ مدخل مدينةِ صنستِ ثلاث ثوانِ عندما VeyraPushFPS يَفْتحُ؛ نقرُ أَو يَضْربُ أيّ مفتاحَ للتَغَوُّل",
-   "pl": "Plays a 3-second Sunset City intro when VeyraPushFPS opens; click or press any key to skip",
-   "ru": "Играет 3-секундное введение Sunset City, когда VeyraPushFPS открывается; нажмите или нажмите любой ключ, чтобы пропустить"
-  },
-  {
    "zh": "打开 VeyraPushFPS 时直接连接上次使用的采集卡",
    "src": "portable/app/qml/HomePage.qml",
    "zh-TW": "開啟 VeyraPushFPS 時直接連接上次使用的擷取卡",

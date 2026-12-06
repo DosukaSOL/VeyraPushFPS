@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/veyrapushfps-banner.png" alt="Veyra PushFPS" width="560">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/veyrapushfps-logo-animated-dark.png">
+  <img src="assets/veyrapushfps-logo-animated-light.png" alt="Veyra PushFPS" width="640">
+</picture>
 
 ### Frame generation, AI picture enhancement and streaming, for consoles, videos and PC games.
 
