@@ -2019,6 +2019,8 @@ VPage {
                             label: "PushFPS Native"
                             hint: veyra.pushNative && veyra.pushNative.installed
                                   ? qsTr("已安装。侧栏里的 Native 模式可以把它装进单人 PC 游戏并调整设置。")
+                                  : veyra.pushNative && veyra.pushNative.bundled === true
+                                    ? qsTr("PushFPS Native 随 VeyraPushFPS 提供，但程序文件夹里找不到它：请在 Steam 中验证游戏文件的完整性。")
                                   : qsTr("VeyraPushFPS 家族的 PC 游戏版本：为单人 Direct3D 11 和 12 游戏提供补帧、HDR 和游戏内菜单，只用于没有反作弊的单人游戏。安装后侧栏会出现 Native 模式。约 1 MB，从它的 GitHub 发布页下载并校验 SHA-256。")
                             VTag {
                                 objectName: "set-native-status"
@@ -2034,6 +2036,7 @@ VPage {
                                 spacing: 6
                                 VButton {
                                     objectName: "set-native-install"
+                                    visible: !(veyra.pushNative && veyra.pushNative.bundled === true)
                                     primary: !(veyra.pushNative && veyra.pushNative.installed)
                                     enabled: !!veyra.pushNative && veyra.pushNative.packageAvailable && !veyra.pushNative.packageBusy
                                     text: veyra.pushNative && veyra.pushNative.packageBusy ? qsTr("请稍候…")
@@ -2050,7 +2053,7 @@ VPage {
                                 }
                                 VButton {
                                     objectName: "set-native-remove"
-                                    visible: !!veyra.pushNative && veyra.pushNative.installed
+                                    visible: !!veyra.pushNative && veyra.pushNative.installed && veyra.pushNative.bundled !== true
                                     ghost: true
                                     enabled: !!veyra.pushNative && !veyra.pushNative.packageBusy
                                     text: qsTr("从 VeyraPushFPS 中移除")
@@ -2193,8 +2196,8 @@ VPage {
                     VGroup {
                         VRow {
                             objectName: "about-creator-row"
-                            label: "PushFPS"
-                            hint: qsTr("由 DosukaSOL 制作 · X：@DosukaSOL")
+                            label: "VeyraPushFPS"
+                            hint: qsTr("由 DosukaSOL 与 Likely7 共同制作 · X：@DosukaSOL")
                             VButton {
                                 objectName: "about-open-creator"
                                 text: qsTr("在 X 上关注")
@@ -2213,7 +2216,7 @@ VPage {
                         }
                         VRow {
                             label: "Veyra"
-                            hint: qsTr("VeyraPushFPS 的基础，作者 Likely7")
+                            hint: qsTr("Likely7 的视频增强引擎，VeyraPushFPS 建立在它之上")
                             VButton {
                                 objectName: "about-open-veyra"
                                 text: qsTr("访问页面")
@@ -2222,8 +2225,18 @@ VPage {
                             }
                         }
                         VRow {
+                            label: "PushFPS"
+                            hint: qsTr("DosukaSOL 的主机补帧程序：快速设置、PushFlow 和 PushFPS Native 来自这里")
+                            VButton {
+                                objectName: "about-open-pushfps"
+                                text: qsTr("访问页面")
+                                iconName: "external"
+                                onClicked: veyra.pushOpenLink("pushfps")
+                            }
+                        }
+                        VRow {
                             label: "Apex Neural Rendering (ANR)"
-                            hint: qsTr("ANR 补帧，作者 Apex Compute")
+                            hint: qsTr("ANR 补帧，作者 Apex Compute；经 Apex Compute 同意随程序提供")
                             VButton {
                                 objectName: "about-open-anr"
                                 text: qsTr("访问页面")
@@ -2243,7 +2256,7 @@ VPage {
                         }
                         VRow {
                             label: qsTr("源代码")
-                            hint: "github.com/DosukaSOL/PushFPS"
+                            hint: "github.com/DosukaSOL/VeyraPushFPS"
                             VButton {
                                 objectName: "about-open-source"
                                 text: qsTr("打开源代码页")
@@ -2254,6 +2267,8 @@ VPage {
                     }
                     VGroup {
                         VRow {
+                            // VeyraPushFPS: Steam updates the program, so the build has no update check (Brand.h).
+                            visible: veyra.updates.available !== false
                             label: qsTr("检查更新")
                             // PushFPS signed updates (UpdateVerify.h): one click when the release is signed.
                             hint: veyra.updates.installState === "downloading" ? qsTr("正在下载更新… %1%").arg(Math.round(veyra.updates.installProgress * 100))

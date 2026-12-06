@@ -41,6 +41,9 @@ class PushNativeMode : public QObject {
     Q_PROPERTY(bool packageAvailable READ packageAvailable NOTIFY changed)
     // The PushFPS Native release this PushFPS installs (brand::kNativeVersion).
     Q_PROPERTY(QString pinnedVersion READ pinnedVersion CONSTANT)
+    // VeyraPushFPS: PushFPS Native comes with the program (brand::kNativeBundled); it is never downloaded,
+    // updated or removed from Settings, Steam keeps the files.
+    Q_PROPERTY(bool bundled READ bundled CONSTANT)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool packageBusy READ packageBusy NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
@@ -60,6 +63,7 @@ public:
     QString version() const;
     bool packageAvailable() const;
     QString pinnedVersion() const;
+    bool bundled() const;
     bool busy() const { return busy_; }
     bool packageBusy() const { return packageBusy_; }
     QString message() const { return message_; }

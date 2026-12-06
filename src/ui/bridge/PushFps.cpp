@@ -461,6 +461,9 @@ QString QmlPlayerBridge::pushLinkUrl(const QString& key) const {
     if (key == QLatin1String("repo")) return QString::fromLatin1(brand::kRepositoryUrl);
     if (key == QLatin1String("issues")) return QString::fromLatin1(brand::kIssuesUrl);
     if (key == QLatin1String("veyra")) return QString::fromLatin1(brand::kUpstreamUrl);
+    if (key == QLatin1String("pushfps")) return QString::fromLatin1(brand::kPushFpsUrl);
+    if (key == QLatin1String("pushfpsSite")) return QString::fromLatin1(brand::kPushFpsWebsiteUrl);
+    if (key == QLatin1String("likely7")) return QString::fromLatin1(brand::kCoCreatorUrl);
     if (key == QLatin1String("anr")) return QString::fromLatin1(brand::kAnrUrl);
     if (key == QLatin1String("rife")) return QString::fromLatin1(brand::kRifeUrl);
     if (key == QLatin1String("anrReleases")) return QString::fromLatin1(brand::kAnrReleasesUrl);

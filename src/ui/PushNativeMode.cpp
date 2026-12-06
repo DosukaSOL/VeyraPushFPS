@@ -87,7 +87,10 @@ QString PushNativeMode::version() const {
     return first.startsWith(QStringLiteral("PushFPS Native ")) ? first.mid(15) : QString();
 }
 
-bool PushNativeMode::packageAvailable() const { return QFileInfo::exists(appDir() + QStringLiteral("/Install-PushFPS.ps1")); }
+bool PushNativeMode::packageAvailable() const {
+    return !bundled() && QFileInfo::exists(appDir() + QStringLiteral("/Install-PushFPS.ps1"));
+}
+bool PushNativeMode::bundled() const { return veyra::brand::kNativeBundled; }
 QString PushNativeMode::pinnedVersion() const { return QString::fromLatin1(brand::kNativeVersion); }
 
 void PushNativeMode::setMessage(const QString& text, bool bad) {
@@ -389,11 +392,13 @@ void PushNativeMode::runInstaller(const QStringList& args, const QString& doing)
 }
 
 void PushNativeMode::installPackage() {
+    if (bundled()) return;   // VeyraPushFPS: Steam keeps the files
     veyra::log::info("push-native", "package install requested");
     runInstaller({QStringLiteral("-NativeOnly")}, tr("正在下载并安装 PushFPS Native…"));
 }
 
 void PushNativeMode::removePackage() {
+    if (bundled()) return;
     // Games PushFPS Native is installed in keep it (it works on its own); taking out the package would leave
     // no way here to change or remove it, so they come first.
     QStringList still;
