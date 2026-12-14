@@ -828,6 +828,7 @@ void VideoPresenter::applyDisplayState(const DisplayState& state){
     refreshHz_=hz;sink_.setDisplayRefreshHz(hz);
     if(!(vrr==vrr_)||!refreshQueried_)veyra::log::info("display-vrr",std::format("level={} known={} monitorSupportsVrr={} currentlyCapable={} trueGsync={} capsKnown={} possible={} requested={} active={} displayInVrrMode={} indicator={} simulated={} driver={} status={} refreshHz={:.3f} (NVIDIA G-SYNC / G-SYNC Compatible or AMD FreeSync state of the window's monitor; read-only monitor query, per-application setup is a separate explicit action)",gfx::vrrLevel(vrr),vrr.known,vrr.supportsVrr,vrr.currentlyCapable,vrr.trueGsync,vrr.capsKnown,vrr.possible,vrr.requested,vrr.enabled,vrr.inVrrMode,vrr.indicator,vrr.simulated,!vrr.known?"none":vrr.amd?"amd":"nvidia",vrr.status,hz));
     vrr_=vrr;refreshQueried_=true;displayStateSerial_=state.serial;
+    sink_.setVrrActive(vrr_.enabled || vrr_.inVrrMode);
 }
 double VideoPresenter::displayRefreshHz(){
     if(!window_)return 0;
@@ -838,6 +839,7 @@ double VideoPresenter::displayRefreshHz(){
         // Never apply the previous monitor's VRR/cap to a moved window; its own
         // stored state (an earlier visit) applies at once when there is one.
         refreshMonitor_=monitor;refreshHz_=0;vrr_={};refreshQueried_=false;displayStateSerial_=0;reason="monitor-change";
+        sink_.setVrrActive(false);
     }
     if(const auto generation=displayStates_->generation();generation!=displayGeneration_){displayGeneration_=generation;reason="display-change";}
     // request() starts a query only when this monitor's state is stale or
@@ -901,6 +903,7 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     displayRefreshHz();
     const bool wasVrrSync=vrrSync_;
     vrrSync_=vrrSyncWanted(requested,vrr_);
+    sink_.setVrrActive(vrr_.enabled || vrr_.inVrrMode);
     // VRR presentation just started: ask the driver once more whether it runs.
     if(vrrSync_&&!wasVrrSync)vrrConfirmAt_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
     if(vrrSync_){requested.display=DisplaySync::Vsync;effective.display=DisplaySync::Vsync;}

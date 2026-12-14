@@ -1142,10 +1142,7 @@ VPage {
                         spacing: 6
                         VEyebrow { text: qsTr("帧率与节奏") }
 
-                        // The submit rate is the headline, as an overlay such as RTSS shows
-                        // it: both count Present calls. Panel scanout is not measured, so
-                        // there is no separate display rate (it only ever said 未测). The
-                        // 1% low is the 99th-percentile present interval of the last 10 s.
+                        // Display statistics are independent of the Present rate. No estimate on unsupported paths.
                         RowLayout {
                             spacing: 6
                             Text {
@@ -1160,7 +1157,8 @@ VPage {
                             Rectangle { implicitWidth: 1; implicitHeight: 12; color: Theme.stroke2 }
                             Text {
                                 objectName: "fps-low1"
-                                text: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—"
+                                text: "DXGI " + (veyra.scanoutFps > 0 ? veyra.scanoutFps.toFixed(1) : "—")
+                                      + " / " + (veyra.scanoutLowFps > 0 ? veyra.scanoutLowFps.toFixed(1) : "—")
                                 color: Theme.t1
                                 font.family: Theme.fontMono
                                 font.pixelSize: 13

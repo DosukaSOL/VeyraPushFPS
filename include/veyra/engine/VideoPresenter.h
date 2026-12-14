@@ -89,6 +89,8 @@ public:
     const HdrCurveCoverage& liveCurveCoverage() const { return liveCoverage_; }
     // PushFPS: the newest one-second summary of Present call to the vblank that showed the frame, and how
     // the picture reaches the screen (DXGI frame statistics; see PresentSink::DisplayLatencySummary).
+    gfx::ScanoutTelemetry scanoutTelemetry() const { return sink_.scanoutTelemetry(); }
+    void resetScanoutPace() { sink_.resetScanoutPace(); }
     const gfx::PresentSink::DisplayLatencySummary& displayLatency() const { return lastDisplayLatency_; }
     // Test-only buffer reference for lossless HDR readback. Drains the private
     // queue; caller drains the shared queue and releases before resize/close.

@@ -483,7 +483,8 @@ VPage {
                                 { k: qsTr("输入"), v: veyra.sourceSummary, hi: false },
                                 { k: qsTr("输出"), v: veyra.outputSummary.length > 0 ? veyra.outputSummary : qsTr("未测"), hi: false },
                                 { k: veyra.submitFpsLabel + " fps", v: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测"), hi: true },
-                                { k: qsTr("1% low"), v: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—", hi: false },
+                                { k: "DXGI fps", v: veyra.scanoutFps > 0 ? veyra.scanoutFps.toFixed(1) : "—", hi: false },
+                                { k: "DXGI " + qsTr("1% low"), v: veyra.scanoutLowFps > 0 ? veyra.scanoutLowFps.toFixed(1) : "—", hi: false },
                                 { k: qsTr("待呈现"), v: veyra.queuedFramesKnown ? veyra.queuedFrames.toFixed(0) + qsTr(" 帧") : qsTr("未测"), hi: false }
                             ]
                             delegate: RowLayout {

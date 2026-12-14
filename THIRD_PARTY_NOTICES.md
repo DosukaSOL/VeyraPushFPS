@@ -1317,3 +1317,8 @@ Linux OBS filter work is adopted from andreanjoes PR #96 at
 validates malformed cube LUTs, clears failed LUT selections, samples LUT texel
 centres and preserves premultiplied transparency. OBS's public colour-filter
 shader was consulted for the alpha contract; no OBS DLL is bundled here.
+
+### F01 · Veyra integration
+
+Adapted ScanoutTelemetry, FrameRateWindow, the PresentSink observation thread and timing tests. Retain the PushFPS peak trust policy, reset checks and measurement clock. VideoPresenter and EngineController expose independent DXGI rates through the QML bridge and dashboard.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).

@@ -81,6 +81,18 @@ QVariantMap QmlPlayerBridge::pushLiveStats() const {
                    flow.latest.frame.settingsRevision == s.applied.revision;
     m["submitFps"] = optionalNumber(s.submissionFps);
     m["submitLowFps"] = optionalNumber(s.submissionLow1Fps);
+    const auto& dxgi = s.scanout;
+    if (dxgi.supported) {
+        if (dxgi.fps > 0) m["scanoutFps"] = dxgi.fps;
+        m["scanoutLowFps"] = optionalNumber(dxgi.displayLow1Fps);
+        m["scanoutRawLowFps"] = optionalNumber(dxgi.low1Fps);
+        m["scanoutDisplayed"] = qulonglong(dxgi.displayedTotal);
+        if (dxgi.fixedRefreshSlotCounters) {
+            m["scanoutDrops"] = qulonglong(dxgi.dropsTotal);
+            m["scanoutRepeats"] = qulonglong(dxgi.repeatsTotal);
+            m["scanoutMultiRepeats"] = qulonglong(dxgi.multiRepeatsTotal);
+        }
+    }
     m["sourceFps"] = s.fps;
     m["contentFps"] = s.contentFps;
     m["captureFps"] = s.captureFps;

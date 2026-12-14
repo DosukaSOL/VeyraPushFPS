@@ -1,5 +1,6 @@
 #pragma once
 #include "veyra/pipeline/FramePacket.h"
+#include "veyra/gfx/ScanoutTelemetry.h"
 #include <windows.h>
 #include <atomic>
 #include <mutex>
@@ -172,6 +173,7 @@ struct PlayerSnapshot {
     std::vector<uint8_t> posterRgba;
     uint32_t posterWidth=0,posterHeight=0;
     diagnostics::FrameMetrics metrics;
+    gfx::ScanoutTelemetry scanout; // DXGI retirement observations. Never substitute the Present rate here.
     std::optional<double> submissionFps;
     std::optional<double> submissionLow1Fps; // 1% low of the presents, as an overlay reports it
     uint32_t flowPerf=0;int contentFps=0;

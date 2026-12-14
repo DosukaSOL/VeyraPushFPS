@@ -354,6 +354,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(double submitFps READ submitFps NOTIFY snapshotChanged)
     Q_PROPERTY(bool submitFpsKnown READ submitFpsKnown NOTIFY snapshotChanged)
     // 1% low of the presents over the last ten seconds (FramePaceWindow).
+    Q_PROPERTY(double scanoutFps READ scanoutFps NOTIFY snapshotChanged)
+    Q_PROPERTY(double scanoutLowFps READ scanoutLowFps NOTIFY snapshotChanged)
     Q_PROPERTY(double submitLowFps READ submitLowFps NOTIFY snapshotChanged)
     Q_PROPERTY(bool submitLowFpsKnown READ submitLowFpsKnown NOTIFY snapshotChanged)
     Q_PROPERTY(double lateMs READ lateMs NOTIFY snapshotChanged)
@@ -1018,6 +1020,8 @@ public:
 
     double submitFps() const;
     bool submitFpsKnown() const;
+    double scanoutFps() const;
+    double scanoutLowFps() const;
     double submitLowFps() const;
     bool submitLowFpsKnown() const;
     double lateMs() const;
