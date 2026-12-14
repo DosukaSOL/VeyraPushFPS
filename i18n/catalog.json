@@ -78577,6 +78577,24 @@
    "ru": "Карта захвата передаёт сжатое изображение"
   },
   {
+   "zh": "采集卡驱动仍在释放上一会话，请稍后手动重试",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "擷取卡驅動程式仍在釋放上一個工作階段，請稍後手動重試",
+   "en": "The capture driver is still closing the previous session. Try again in a moment.",
+   "ja": "ドライバーが前のキャプチャーを終了しています。しばらくしてから再試行してください。",
+   "ko": "캡처 드라이버가 이전 세션을 종료하는 중입니다. 잠시 후 다시 시도하세요.",
+   "nl": "Het stuurprogramma sluit de vorige sessie nog af. Probeer het straks opnieuw.",
+   "de": "Der Aufnahmetreiber schließt noch die vorherige Sitzung. Versuche es gleich noch einmal.",
+   "es": "El controlador de la capturadora aún está cerrando la sesión anterior. Vuelve a intentarlo en un momento.",
+   "fr": "Le pilote ferme encore la session de capture précédente. Réessayez dans un instant.",
+   "it": "Il driver sta chiudendo la sessione precedente. Riprova tra poco.",
+   "pt-BR": "O driver ainda está encerrando a sessão de captura anterior. Tente de novo em instantes.",
+   "tr": "Sürücü önceki oturumu kapatıyor. Biraz sonra tekrar deneyin.",
+   "ar": "لا يزال برنامج التشغيل يغلق الجلسة السابقة. أعد المحاولة بعد قليل.",
+   "pl": "Sterownik nadal zamyka poprzednią sesję. Spróbuj ponownie za chwilę.",
+   "ru": "Драйвер ещё завершает предыдущий сеанс захвата. Повторите попытку чуть позже."
+  },
+  {
    "zh": "采集帧率优先选 60 FPS",
    "src": "qml/OnboardingGuide.qml",
    "zh-TW": "擷取幀率優先選 60 FPS",

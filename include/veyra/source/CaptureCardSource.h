@@ -58,8 +58,12 @@ public:
     bool configure(const SourceOpenDesc&);
     bool start();
     bool reconnect(float gain,unsigned syncMode,int offsetMs);
-    // Owner-thread recovery of DirectShow audio pins; same video filter retained.
-    void recoverAudio(float gain,unsigned syncMode,int offsetMs);
+    // The consumer parks before the worker changes the shared DirectShow graph.
+    bool audioRecoveryNeeded();
+    bool driverAudioGainNeeded(float gain) const;
+    bool videoFallbackNeeded() const;
+    bool resumeDirectShowVideo();
+    void recoverAudio(float gain,unsigned syncMode,int offsetMs,bool due=false);
     bool setAudioGain(float); // call on the graph owner thread; never system volume
     // 0 automatic, 1 PCM only, 2 bitstream preferred. Takes effect on the next
     // connect/reconnect because the audio media type is negotiated there.

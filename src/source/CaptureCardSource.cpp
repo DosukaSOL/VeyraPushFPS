@@ -1007,6 +1007,10 @@ void CaptureCardSource::setCpuUnpack(bool enabled){
     p.cpuUnpack=enabled;
     log::warn("capture-unpack",std::format("legacy CPU per-pixel unpack={} (diagnostic; takes effect on the next connect)",enabled?1:0));
 }
+bool CaptureCardSource::driverAudioGainNeeded(float gain) const {
+    const auto& p=*p_;
+    return !p.wasapi&&!p.audioSession&&p.graph&&p.audioFilter&&sink::clampAudioGain(gain)!=p.lastAudioGain;
+}
 bool CaptureCardSource::setAudioGain(float gain){
     gain=sink::clampAudioGain(gain);
     if(p_->wasapi){p_->wasapi->setGain(gain);return p_->wasapi->snapshot().available;}
@@ -1954,7 +1958,23 @@ bool CaptureCardSource::start(){
     if(p.info.opened&&p.wasapi&&!p.wasapi->start())p.audioError=L"WASAPI 音频启动失败；视频继续运行";
     veyra::log::info("capture",std::format("Run hr=0x{:X} actual={}x{} nominalFps={:.3f} mailbox=1 ownedBuffers=2",unsigned(hr),p.info.width,p.info.height,p.info.averageFps));return p.info.opened;
 }
-void CaptureCardSource::recoverAudio(float gain,unsigned syncMode,int offsetMs){
+bool CaptureCardSource::audioRecoveryNeeded(){
+    auto& p=*p_;
+    if(!p.info.opened||!p.control||p.wasapi||p.magewellDeferredGraph)return false;
+    if(p.vendorAudio)return p.vendorAudio->state().failed;
+    if(p.audioRecovery.disabled()||!p.audioSession)return false;
+    const auto state=p.audioSession->snapshot();
+    if(p.audioRecovery.due(state.inputBlocks,GetTickCount64()))return true;
+    if(p.audioRecovery.exhausted()){
+        p.audioRecovery.disable();
+        p.audioError=L"采集音频设备或 PCM 格式不可用；视频继续运行";
+        log::warn("capture-audio-reconnect",std::format("no PCM after {} attempts; audio recovery off so the video is not stopped again",
+            AudioInputRecovery::kMaxAttempts));
+    }
+    return false;
+}
+void CaptureCardSource::recoverAudio(float gain,unsigned syncMode,int offsetMs,bool due){
+    if(!due&&!audioRecoveryNeeded())return;
     auto& p=*p_;if(!p.info.opened||!p.control||p.wasapi||p.magewellDeferredGraph)return;
     bool vendorFailed=false;
     if(p.vendorAudio){
@@ -1973,19 +1993,6 @@ void CaptureCardSource::recoverAudio(float gain,unsigned syncMode,int offsetMs){
         static bool reported=false;
         if(!reported){reported=true;log::warn("capture-audio-reconnect","embedded audio pin is absent on this device; recovery disabled, select a separate audio device");}
         return;
-    }
-    if(!vendorFailed){
-        if(p.audioRecovery.disabled()||!p.audioSession)return;
-        const auto state=p.audioSession->snapshot();
-        if(!p.audioRecovery.due(state.inputBlocks,GetTickCount64())){
-            if(p.audioRecovery.exhausted()){
-                p.audioRecovery.disable();
-                p.audioError=L"采集音频设备或 PCM 格式不可用；视频继续运行";
-                log::warn("capture-audio-reconnect",std::format("no PCM after {} attempts; audio recovery off so the video is not stopped again",
-                    AudioInputRecovery::kMaxAttempts));
-            }
-            return;
-        }
     }
     // DirectShow audio/video pins share one graph. Briefly stop it to mutate
     // only the audio branch; do not renegotiate or replace the video device.
@@ -2066,10 +2073,11 @@ CaptureMetrics CaptureCardSource::metrics()const{
     if(p.recentArrivals.size()>1&&Impl::Clock::now()-p.latestArrival<std::chrono::seconds(1)){const double elapsed=std::chrono::duration<double>(p.recentArrivals.back()-p.recentArrivals.front()).count();if(elapsed>0)m.callbackFps=(p.recentArrivals.size()-1)/elapsed;}
     if(p.sequence)m.frameAgeMs=std::chrono::duration<double,std::milli>(Impl::Clock::now()-p.readArrival).count();return m;
 }
-SourceReadStatus CaptureCardSource::read(pipeline::FramePacket& packet,const AVFrame** frame){return readWithWait(packet,frame,30);}
-SourceReadStatus CaptureCardSource::tryRead(pipeline::FramePacket& packet,const AVFrame** frame){return readWithWait(packet,frame,0);}
-SourceReadStatus CaptureCardSource::readWithWait(pipeline::FramePacket& packet,const AVFrame** frame,unsigned milliseconds){auto& p=*p_;*frame=nullptr;if(!p.info.opened)return SourceReadStatus::Error;
-    if(p.decklink&&p.decklink->needsReopen()){error_=p.decklink->error();log::warn("decklink-reconnect",narrowForLog(error_));return SourceReadStatus::Error;}
+bool CaptureCardSource::videoFallbackNeeded() const {
+    return p_->magewellDelivering.load()&&!p_->magewell->running();
+}
+bool CaptureCardSource::resumeDirectShowVideo(){
+    auto& p=*p_;
     // running() goes false only after the SDK releases its DMA buffers and channel.
     // Do not change the audio route. Mark the first DirectShow frame as a clock boundary.
     if(p.magewellDelivering.load()&&!p.magewell->running()){
@@ -2086,7 +2094,18 @@ SourceReadStatus CaptureCardSource::readWithWait(pipeline::FramePacket& packet,c
         const auto hr=p.magewellDeferredGraph?p.control->Run():S_OK;
         p.magewellDeferredGraph=false;
         log::warn("magewell",std::format("SDK capture ended; DirectShow video resumed hr=0x{:08X}",uint32_t(hr)));
-        if(FAILED(hr))return SourceReadStatus::Error;
+        if(FAILED(hr)){p.info.opened=false;return false;}
+    }
+    return true;
+}
+SourceReadStatus CaptureCardSource::read(pipeline::FramePacket& packet,const AVFrame** frame){return readWithWait(packet,frame,30);}
+SourceReadStatus CaptureCardSource::tryRead(pipeline::FramePacket& packet,const AVFrame** frame){return readWithWait(packet,frame,0);}
+SourceReadStatus CaptureCardSource::readWithWait(pipeline::FramePacket& packet,const AVFrame** frame,unsigned milliseconds){auto& p=*p_;*frame=nullptr;if(!p.info.opened)return SourceReadStatus::Error;
+    if(p.decklink&&p.decklink->needsReopen()){error_=p.decklink->error();log::warn("decklink-reconnect",narrowForLog(error_));return SourceReadStatus::Error;}
+    if(videoFallbackNeeded()){
+        // The non-blocking consumer schedules fallback on its driver worker.
+        if(!milliseconds)return SourceReadStatus::Waiting;
+        if(!resumeDirectShowVideo())return SourceReadStatus::Error;
     }
     long code=0;LONG_PTR a=0,b=0;while(p.events&&p.events->GetEvent(&code,&a,&b,0)==S_OK){if(code==EC_DEVICE_LOST||code==EC_ERRORABORT)log::warn("capture-reconnect",std::format("DirectShow event={} detail=0x{:X}",code,uint64_t(a)));p.events->FreeEventParams(code,a,b);if(code==EC_DEVICE_LOST||code==EC_ERRORABORT)return SourceReadStatus::Error;}
     double time=0;int64_t nativeTime100ns=0;uint32_t flags=0;uint64_t sequence=0;pipeline::Rational duration;AVFrame* delivered=nullptr;AVFrame* expiredHardware=nullptr;bool feedDecode=false;
