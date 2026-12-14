@@ -1327,3 +1327,5 @@ Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3
 - U02 — Remove the unused startup music path while keeping the PushFPS intro. Drop the Media Foundation startup player, both switches and the launch-only mute control. Keep the custom animation, skip behavior and the Steam depot exclusion. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
 
 - U04 — Pan the node canvas with a trackpad, hand tool or Alt and arrows. Preserve port dragging, marquee selection, editing focus and existing playback shortcuts. Store the hand tool in PushFPS preferences. Source revisions: 511e9c01d67184ab04abebabd0e3f2911d691753.
+
+- U06 — Select and encode CFR frames on a shared recording clock. Opt in to CFR before GPU conversion. Use frame indices for each PushFPS file part and replay, retain the VFR default and the stream and comparison paths, and test missed ticks and grid rounding. Source revisions: e3e8246d617b8aa4140c4474d57492ad0b3d07b1, a156aeb4923868aff02049fad0e1b0bb9af7b515.
