@@ -1677,6 +1677,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_sources(veyra_qml_bridge PRIVATE
     src/ui/bridge/PushFps.cpp
     src/ui/bridge/PushTools.cpp
+    src/diagnostics/PushFrameTimeline.cpp
     src/ui/bridge/PushStream.cpp
     src/ui/bridge/PushControl.cpp
     src/ui/bridge/PushKbm.cpp
@@ -1763,6 +1764,11 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   # piece of the old shell worth keeping, and its own dialog is what users
   # expect from a desktop app. No QWidget UI is created.
   target_link_libraries(veyra_qml_bridge PUBLIC veyra_engine Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Widgets Qt6::Network PRIVATE shell32 ole32 oleaut32 uiautomationcore iphlpapi ws2_32)
+  add_executable(veyra_push_frame_timeline_tests
+    tests/unit/PushFrameTimelineTests.cpp src/diagnostics/PushFrameTimeline.cpp)
+  target_link_libraries(veyra_push_frame_timeline_tests PRIVATE Qt6::Core veyra_base)
+  add_test(NAME veyra_push_frame_timeline_tests COMMAND veyra_push_frame_timeline_tests)
+
   add_executable(veyra_playlist_tests tests/unit/PlaylistModelTests.cpp src/ui/PlaylistModel.cpp include/veyra/ui/PlaylistModel.h)
   set_target_properties(veyra_playlist_tests PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_playlist_tests PRIVATE cxx_std_20)

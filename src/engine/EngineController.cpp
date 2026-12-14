@@ -2753,8 +2753,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(injectedReject)veyra::log::error("settings-test","test-only reject NR-disable transaction before graph process; no driver failure");
                 pipeline::EnhanceGraph::FgAdmission admitFg;
                 // This capture pair's FG decision, for LiveFgRejectionHold.
+                bool fgAdmissionDenied=false;
                 std::optional<pipeline::EnhanceGraph::FgDecision> capturePairDecision;
                 const auto logAdmission=[&](const pipeline::FrameBatch& batch,int64_t now,int64_t deadline,double elapsed,double blit,bool admitted,bool warmingHistory,const char* timeline,int64_t firstDeadline=0,double queuedMs=0){
+                    if(!admitted)fgAdmissionDenied=true;
                     if(admitted)++fgAdmittedPairs;else ++fgRejectedPairs;
                     // Keep the first rejection even if the periodic sample just
                     // logged a success. Both channels remain rate bounded.
@@ -3191,7 +3193,22 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(veyra::log::verboseFrameLogs())veyra::log::info("frame-lineage",std::format("batch={} epoch={} revision={} sourceA={} sourceB={} ptsA={} ptsB={} arrivalA={} arrivalB={} captureCallbacks={}",out.batch.batchId,out.batch.identity.epoch,out.batch.identity.settingsRevision,lineage->a.identity.sourceFrameId,lineage->b.identity.sourceFrameId,lineage->a.pts100ns,lineage->b.pts100ns,lineage->a.host100ns,lineage->b.host100ns,lineage->a.captureCallback&&lineage->b.captureCallback));
                 }
                 processTimes.add(processMs);
-                traceFrame(diagnostics::TraceKind::Submitted,out.batch.identity,out.batch.batchId,std::max(out.videoFenceValue,out.genFenceValue),out.batch.b100ns,out.fgSkippedBeforeEval,out.fgEvaluated,processMs);
+                {
+                    using Decision=diagnostics::TraceFgDecision;
+                    diagnostics::FrameTraceEvent event{host100ns(),runSessionId,out.batch.identity,out.batch.batchId,
+                        std::max(out.videoFenceValue,out.genFenceValue),out.batch.b100ns,
+                        diagnostics::TraceKind::Submitted,out.fgSkippedBeforeEval,out.fgEvaluated,processMs};
+                    if(physicalCapture&&!rereadCached)event.captureHost=pkt.arrivalHost100ns;
+                    event.decodeMs=float(decodeMs);event.slotWaitMs=float(processSlotWaitMs);
+                    event.fgCandidates=out.fgCandidates;event.fgResetSkipped=out.fgSkippedForReset;
+                    if(out.fgBudgetSeed)event.fgDecision=Decision::BudgetSeed;
+                    else if(out.fgReduced)event.fgDecision=Decision::Reduced;
+                    else if(out.fgFastForBudget)event.fgDecision=Decision::BudgetFast;
+                    else if(out.fgSkippedBeforeEval)event.fgDecision=fgAdmissionDenied?Decision::AdmissionDenied:Decision::Skipped;
+                    else if(out.fgSkippedForReset||(out.fgCandidates&&out.historyReset&&!out.hasGenerated))event.fgDecision=Decision::HistoryReset;
+                    else if(out.fgEvaluated)event.fgDecision=Decision::Evaluated;
+                    Logger::instance().recordFrame(event);
+                }
                 frameFlow->cpu(diagnostics::CpuStage::Decode,decodeMs,host100ns());
                 if(isStream&&pkt.decodedHost100ns>0&&!rereadCached)frameFlow->cpu(diagnostics::CpuStage::DecodedQueue,std::max(0.0,double(std::chrono::duration_cast<std::chrono::nanoseconds>(decodeStart.time_since_epoch()).count()/100-pkt.decodedHost100ns)/10000),host100ns());
                 frameFlow->update([&](auto& m){m.lastSubmit100ns=host100ns();});
@@ -3425,6 +3442,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 if(physicalCapture&&veyra::log::verboseFrameLogs())veyra::log::info("capture-present-sample",std::format("source={} epoch={} revision={} batch={} subframe={} generated={} arrival={} arrivalA={} ready={} begin={} end={}",item.identity.sourceFrameId,item.identity.epoch,item.identity.settingsRevision,batch.batch.batchId,item.subframe,generated,captureArrival,lineage?lineage->a.host100ns:0,watch->frameReadyObserved[s.next],optionalNow,host100ns()));
                                 if(veyra::log::verboseFrameLogs())veyra::log::info("pacing-sample",std::format("mode={} enabled={} sync={} pts={} begin={} end={} ready={} process={} generated={} queue={} lateMs={:.3f} arrival={} deadlinePaced={} duringProcess={}",unsigned(presentationEffective.mode),presentationEffective.enabled,unsigned(presentationEffective.display),item.pts100ns,optionalNow,host100ns(),watch->frameReadyObserved[s.next],std::chrono::duration_cast<std::chrono::nanoseconds>(watch->processStart.time_since_epoch()).count()/100,generated,liveScheduler->occupancy(),isCapture?(timeline.paced()?double(optionalNow-timeline.deadline(item.pts100ns))/10000:0):fileAwaitingVideo?0:nowMs()-itemPtsMs,captureArrival,!isCapture||timeline.paced(),processingGraph));
                                 diagnostics::FrameTraceEvent event{presentEndHost,runSessionId,item.identity,batch.batch.batchId,item.lease->consumerFence,item.pts100ns,diagnostics::TraceKind::Present,item.subframe,1,elapsed};
+                                event.generated=generated;
                                 event.decodedHost=baselineReady;event.processHost=std::chrono::duration_cast<std::chrono::nanoseconds>(watch->processStart.time_since_epoch()).count()/100;
                                 event.readyHost=watch->frameReadyObserved[s.next];event.presentBeginHost=presentBeginHost;event.presentEndHost=presentEndHost;
                                 event.entryDeviationMs=entryDeviation;event.returnDeviationMs=returnDeviation;event.queueDepth=unsigned(liveScheduler->occupancy());event.mediaDeviationValid=deviationValid;

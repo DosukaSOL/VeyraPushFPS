@@ -312,6 +312,12 @@ bool verboseFrameLogs()
 void Logger::diagnosticContext(diagnostics::DiagnosticEvent event){threadDiagnosticContext=std::move(event);}
 std::string Logger::latestProblem(){std::lock_guard lock(mutex_);return diagnostics::redact(latestProblem_);}
 void Logger::recordFrame(diagnostics::FrameTraceEvent event){std::lock_guard lock(traceMutex_);frameTrace_.add(event);}
+std::vector<diagnostics::FrameTraceEvent> Logger::frameTraceTail(size_t limit) {
+    std::vector<diagnostics::FrameTraceEvent> events;
+    events.reserve(std::min(limit,diagnostics::FrameTrace::capacity));
+    {std::lock_guard lock(traceMutex_);frameTrace_.copyTail(events,limit);}
+    return events;
+}
 std::pair<size_t,uint64_t> Logger::frameTraceSize(){std::lock_guard lock(traceMutex_);return {frameTrace_.size(),frameTrace_.overwritten()};}
 std::string Logger::diagnosticReport(){std::ostringstream o;o<<"VeyraPushFPS 本地诊断（复制前脱敏预览；不会上传）\n";
     {std::lock_guard lock(mutex_);

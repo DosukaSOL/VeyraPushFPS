@@ -57,6 +57,7 @@ What is in it:
 | `softwareLatencyMs` | Arrival in PushFPS to `Present`, mean and 95th percentile, with the sample count |
 | `frameGenerationHealth` | 0 fine; 1 nothing to add at this target or on this screen; 2, 3 or 4 mean frame generation is on and shows nothing (the notes in the report say which is which) |
 | `evidence` | What the numbers are worth, in words |
+| `frameTimeline` | Recent per-frame timings and frame generation decisions from the active playback session, when available |
 
 What is never in it: your Windows user name, a file or folder, a device name, a network address, an account,
 a stream key. The fields do not exist, and the one free text (the card's name) is reduced to plain characters.
@@ -64,6 +65,27 @@ a stream key. The fields do not exist, and the one free text (the card's name) i
 A healthy 30 FPS game at a 120 FPS target reads about `realFps` 30, `generatedFps` 90, `presentedFps` 120.
 If `generatedFps` is far below that, the card is skipping frames: lower the tier, the multiplier or the output
 resolution.
+
+### Finding a hitch
+
+Copy the performance report as soon as you see a hitch. The optional `frameTimeline` covers up to 120 recent
+`Present` calls and up to 120 source submissions for the current settings. The recorder is an in-memory ring.
+The clipboard report shortens dense timelines to keep the JSON within 48 KiB. Unmeasured fields are omitted.
+
+- In `presents`, `gapMs` measures the interval between two `Present` returns. `hitch` marks intervals over
+  `hitchLimitMs`, derived from the usual cadence. `generated` identifies a generated output. These times
+  describe software submission. For the refresh measured by Windows, use `display.presentToScreenMs`.
+- Use `sourceIndex` as a zero-based index into `sources`. Several outputs can share one source. For capture,
+  `captureGapHigh` flags a long gap between source arrivals. `gpuStageOverBudget` means one measured GPU
+  stage exceeded the usual arrival interval, or the usual submission interval when capture timing is absent.
+  These flags can coincide. A single flag cannot establish what caused a pause.
+- `fg` distinguishes a scheduler refusal (`admissionDenied`), a budget-driven history seed (`budgetSeed`),
+  a reduced group (`reduced`), fast mode (`budgetFast`), a history reset and other skips. Check
+  `invalidGenerated` for failed or unusable outputs after evaluation. GPU stage spans can overlap, especially
+  the individual `fg1` through `fg7` spans inside `fgBatch`. Adding them would double-count time.
+- `processToObservedReadyMs` ends when the CPU observed GPU readiness. `presentMs` measures time spent in
+  `Present`. Neither is a GPU timestamp. Times use milliseconds relative to the copied window and contain
+  no media timestamps or session identifiers.
 
 ## The delay you feel (level 4)
 
