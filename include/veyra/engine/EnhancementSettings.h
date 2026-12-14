@@ -97,6 +97,8 @@ inline constexpr uint32_t kVideoSrFsr=5;
 // upscaler with adaptive sharpening on every DirectX 12 GPU. Single SR only: double SR
 // and the supersample shrink keep their own backends. Sharpness: pipeline/NisSettings.h.
 inline constexpr uint32_t kVideoSrNis=6;
+inline constexpr uint32_t kVideoSrAmf10=25;
+constexpr bool amdVideoSr(uint32_t quality){return quality==kVideoSrAmf10;}
 inline constexpr uint32_t kVideoSrXess=27; // Keep PushFPS NIS at its existing ID 6.
 // Fresh SR selections use RTX Video SR medium; explicit saved selections retain
 // their numeric IDs. The UI seeds FSR separately on AMD/Intel adapters.
@@ -116,10 +118,13 @@ constexpr bool ngxVideoSr(uint32_t q){return q>=1&&q<=4;}
 constexpr bool vfxVideoSr(uint32_t q){return (q>=16&&q<=19)||q==21||q==23;}
 constexpr bool vfxVideoSrNeedsAmpere(uint32_t q){return q==21||q==23;}
 constexpr bool rtxVideoSr(uint32_t q){return ngxVideoSr(q)||vfxVideoSr(q);}
-constexpr bool validVideoSrQuality(uint32_t q){return q<=kVideoSrNis||vfxVideoSr(q)||q==kVideoSrXess;}
+constexpr bool validVideoSrQuality(uint32_t q){return q<=kVideoSrNis||vfxVideoSr(q)||q==kVideoSrXess||amdVideoSr(q);}
 // SR backends that run on any DirectX 12 adapter (FSR, NIS); the others need NVIDIA.
 constexpr bool lowResolutionMotionSr(uint32_t q){return q==kVideoSrFsr||q==kVideoSrXess;}
 constexpr bool vendorNeutralVideoSr(uint32_t q){return lowResolutionMotionSr(q)||q==kVideoSrNis;}
+constexpr bool videoSrRunsOn(uint32_t q,bool nvidia,bool amd){
+    return amdVideoSr(q)?amd:nvidia||vendorNeutralVideoSr(q);
+}
 constexpr bool videoSrAvailableForSource(uint32_t q,bool stillImage,bool liveSource){
     return q!=kVideoSrXess||(!stillImage&&!liveSource);
 }

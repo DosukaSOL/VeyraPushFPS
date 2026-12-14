@@ -58,6 +58,7 @@ namespace veyra::guidance { class AmdOpticalFlow; class GpuDisOpticalFlow; }
 namespace veyra::pipeline { class VfgBackend; class VfxSrBackend; }
 
 namespace veyra::gfx {
+class AmfVideoSrBackend;
 class XessSrBackend;
 class D3D12DeviceContext;
 class CommandSlotRing;
@@ -996,6 +997,8 @@ private:
     bool initNgxFeatures();
     bool initFsrSr();
     bool initXessSr();
+    bool initAmfSr();
+    void transferAmfSdr(ID3D12GraphicsCommandList* list,unsigned slot,ID3D12Resource* source,ID3D12Resource* destination,bool encode);
     bool initNis();
     bool initFsrFg();
     bool initVfg();
@@ -1330,6 +1333,9 @@ private:
     std::unique_ptr<ngx::TrueHdrBackend> videoHdrBackend_;
     std::unique_ptr<ngx::DlssFgBackend> fgBackend_;
     std::unique_ptr<gfx::FsrFgPresenter> fsrFgBackend_;
+    std::array<std::unique_ptr<gfx::AmfVideoSrBackend>, 2> amfSr_;
+    std::array<ComPtr<ID3D12Resource>, 2> amfSrCodedInput_, amfSrCodedOutput_;
+    ComputePass amfSrTransfer_;
     std::unique_ptr<gfx::AmfFrcBackend> amfFrc_;
     std::unique_ptr<pushflow::PushFlowBackend> pushFlow_;
     bool pushFlowPredictPaused_=false;

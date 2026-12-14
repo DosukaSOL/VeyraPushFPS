@@ -106,7 +106,7 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
         // One description for the whole job: the stage rules (which SR runs,
         // whether NR/FG are available) come from the same place the preview uses.
         StageRequest stages;stages.nr=options.nr;stages.sr=options.sr;stages.fg=options.fg;stages.fgMultiplier=options.fgMultiplier;
-        stages.width=info.width;stages.height=info.height;stages.exportJob=true;stages.nvidiaAdapter=nvidiaAdapter;stages.amdNr=amdNrExport;
+        stages.width=info.width;stages.height=info.height;stages.exportJob=true;stages.nvidiaAdapter=nvidiaAdapter;stages.amdNr=amdNrExport;stages.amdAdapter=amdAdapter;
         const auto plan=describeStages(stages,options.snapshot(),gd);
         // Export keeps the standard DLSS-G model: quality first, no latency to save.
         gd.dlssgLite=false;
@@ -130,7 +130,7 @@ bool exportVideo(const std::wstring& input,const std::wstring& output,PlayerOpti
                 step.processing.width,step.processing.height,step.output.width,step.output.height));
         }
         if(options.sr&&!srAvailable)fgNote+=fgNote.empty()?L"当前显卡不能使用所选超分，本次导出关闭超分":L"；当前显卡不能使用所选超分，本次导出关闭超分";
-        if(!nvidiaFeatures&&srAvailable)fgNote+=fgNote.empty()?L"本次导出使用 AMD FSR 超分":L"；本次导出使用 AMD FSR 超分";
+        if(!nvidiaFeatures&&srAvailable&&gd.videoSrQuality==kVideoSrFsr)fgNote+=fgNote.empty()?L"本次导出使用 AMD FSR 超分":L"；本次导出使用 AMD FSR 超分";
         gd.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
         // Keep the requested multiplier. Changing it after initialization fails
         // would produce a successful-looking file with different settings.

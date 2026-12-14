@@ -709,7 +709,7 @@ static bool hasPictureOptions(const EffectChain& chain) {
         [](const auto& n) { return n.type==EffectType::VideoDenoise || (n.type==EffectType::NrEnhance && n.nr.model.hdrHighlightProtection); });
 }
 static bool pictureGlobals(const ChainGlobalSettings& g) {
-    return g.smartSr||g.videoSrQuality==kVideoSrXess||g.dualSrQuality==kVideoSrXess;
+    return g.smartSr||amdVideoSr(g.videoSrQuality)||amdVideoSr(g.dualSrQuality)||g.videoSrQuality==kVideoSrXess||g.dualSrQuality==kVideoSrXess;
 }
 static bool pictureConfiguration(const ChainConfiguration& c) {
     return pictureGlobals(c)||hasPictureOptions(c.chain)||(c.editor&&(hasPictureOptions(c.editor->nodes)||

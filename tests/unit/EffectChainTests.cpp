@@ -2083,6 +2083,12 @@ int main() {
             file.liveSource=false; file.stillImage=true; describeStages(file,xess,d);
             check(!d.enableSr,"XeSS SR does not run for still images");
             check(kVideoSrNis==6&&kVideoSrXess!=kVideoSrNis,"NIS preset IDs remain unchanged");
+            file.stillImage=false; xess.videoSrQuality=kVideoSrAmf10;
+            describeStages(file,xess,d); check(!d.enableSr,"AMF cannot run on non-AMD adapters");
+            file.amdAdapter=true; describeStages(file,xess,d);
+            check(d.enableSr&&d.videoSrQuality==kVideoSrAmf10,"AMF can run on AMD without NR");
+            xess.dualSrEnabled=true; xess.dualSrQuality=kVideoSrFsr;
+            check(dualSrRuns(xess,false,false,false,true)&&!dualSrRuns(xess,true),"AMF mixed dual pass is AMD-only");
         }
         s.videoSrQuality=kVideoSrFsr;describeStages(r,s,d);check(d.dualSr&&s.activeVideoSettings().dualSrEnabled&&d.videoSrQuality==kVideoSrFsr&&d.dualSrQuality==1,
             "an FSR base runs double SR with its own second pass");

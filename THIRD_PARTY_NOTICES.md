@@ -1330,3 +1330,4 @@ Ported from [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo) un
 - Add per-frame bilateral luma and chroma denoising to both editors (`72616fa3`, `cc20d5d3`).
 - Detect and reverse one or two scaling passes before RTX Video SR (`85c0f3e0`, `b243d8f5`, `1858b020`, `0ef42163`).
 - Integrate Intel XeSS upscaling without changing NIS preset IDs (`cf68fcaa`, `1daf4093`).
+- Run AMF HQ video scaling on AMD in either SR pass (`41373ef1`, `b9a63401`, `2f8125de`).

@@ -203,6 +203,7 @@ add_library(veyra_gfx STATIC
   src/gfx/XessMfgUnlock.cpp
   src/gfx/XessPacing.cpp
   src/gfx/FsrFgPresenter.cpp
+  src/gfx/AmfVideoSrBackend.cpp
   src/gfx/AmfFrcBackend.cpp
   src/gfx/FsrSrBackend.cpp
   src/gfx/XessSrBackend.cpp
@@ -230,6 +231,9 @@ set(VEYRA_AMF_SDK_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party_local/amd/AMF-SD
 if(EXISTS "${VEYRA_AMF_SDK_ROOT}/include/components/FRC.h")
   target_include_directories(veyra_gfx PRIVATE "${VEYRA_AMF_SDK_ROOT}/include")
   target_compile_definitions(veyra_gfx PRIVATE VEYRA_HAS_AMF=1)
+  if(EXISTS "${VEYRA_AMF_SDK_ROOT}/include/components/HQScaler.h")
+    target_compile_definitions(veyra_gfx PRIVATE VEYRA_HAS_AMF_HQ_SCALER=1)
+  endif()
   target_link_libraries(veyra_gfx PRIVATE ole32)
 else()
   message(STATUS "AMF SDK headers not found at ${VEYRA_AMF_SDK_ROOT}; AMD FRC is unavailable in this build")

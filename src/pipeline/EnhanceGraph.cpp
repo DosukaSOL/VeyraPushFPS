@@ -42,6 +42,7 @@
 #include "veyra/gfx/FsrSrBackend.h"
 #include "veyra/gfx/XessSrBackend.h"
 #include "veyra/gfx/FsrFgPresenter.h"
+#include "veyra/gfx/AmfVideoSrBackend.h"
 #include "veyra/gfx/AmfFrcBackend.h"
 #include "veyra/pushflow/PushFlowPredict.h"
 #include "veyra/pushflow/PushFlowBackend.h"
@@ -104,7 +105,7 @@ bool mixedDualSr(const EnhanceGraphDesc& d){
     return d.dualSr&&(!engine::rtxVideoSr(d.videoSrQuality)||!engine::rtxVideoSr(d.dualSrQuality));
 }
 const char* srRuntimeName(uint32_t quality){
-    return quality==0?"dlss":quality==engine::kVideoSrFsr?"fsr":quality==engine::kVideoSrXess?"xess":quality==engine::kVideoSrNis?"nis":engine::vfxVideoSr(quality)?"video-effects":"ngx";
+    return quality==0?"dlss":quality==engine::kVideoSrFsr?"fsr":engine::amdVideoSr(quality)?"amf-hq":quality==engine::kVideoSrXess?"xess":quality==engine::kVideoSrNis?"nis":engine::vfxVideoSr(quality)?"video-effects":"ngx";
 }
 
 // N1 packed capture ingress helpers. Codes match pipeline::packedInputCode:
@@ -980,6 +981,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc)
     if (!initFsrSr()) return false;
     if (!initXessSr()) return false;
     if (!initNis()) return false;
+    if (!initAmfSr()) return false;
     if (!initFsrFg()) return false;
     if (!initVfg()) return false;
     if (!initAmfFrc()) return false;
@@ -1664,6 +1666,58 @@ bool EnhanceGraph::initFsrSr()
 
 // PushFPS: NVIDIA Image Scaling (NisPass). A pass that cannot be created leaves
 // the SR stage on the ordinary resize rather than failing the graph.
+bool EnhanceGraph::initAmfSr()
+{
+    if (!srEnabled_ || desc_.noFeatures) return true;
+    const auto create = [&](unsigned index, uint32_t quality, Extent input, Extent output) {
+        if (engine::amdVideoSr(quality)) {
+            if (context_.adapter().vendorId != 0x1002) {
+                veyra::log::error("amf-video-sr", "the graph must run on an AMD adapter");
+                return false;
+            }
+            auto* device=context_.device();
+            amfSr_[index] = std::make_unique<gfx::AmfVideoSrBackend>();
+            if(!amfSr_[index]->initialize(device,ring_.queue(),input.width,input.height,output.width,output.height,false))
+                return false;
+            // AMF VideoSR SDR filtering works on sRGB codes. Retain FP16
+            // storage to preserve precision through the paired transfers.
+            if(desc_.hdrWorking())return true;
+            constexpr auto format=DXGI_FORMAT_R16G16B16A16_FLOAT;
+            amfSrCodedInput_[index]=makeTexture(device,input.width,input.height,format,true);
+            amfSrCodedOutput_[index]=makeTexture(device,output.width,output.height,format,false);
+            if(!amfSrCodedInput_[index]||!amfSrCodedOutput_[index])return false;
+            if(amfSrTransfer_.heap)return true;
+            std::vector<uint8_t> bytes;
+            return amfSrTransfer_.loadShader("ScaleBlit.dxil",bytes)&&
+                   amfSrTransfer_.create(device,bytes,ring_.slotCount()*4,1,1);
+        }
+        return true;
+    };
+    if ((desc_.dualSr && desc_.firstSrEnlarges() &&
+         !create(0, desc_.videoSrQuality, {srcW_, srcH_}, {desc_.firstSrWidth, desc_.firstSrHeight})) ||
+        !create(1, desc_.finalSrQuality(), {srInW_, srInH_}, {srOutW_, srOutH_})) {
+        failedBackend_ = engine::FailedBackend::Sr;
+        return false;
+    }
+    return true;
+}
+
+void EnhanceGraph::transferAmfSdr(ID3D12GraphicsCommandList* list,unsigned slot,
+                                  ID3D12Resource* source,ID3D12Resource* destination,bool encode) {
+    // A list may decode stage 1 and then encode stage 2 before submission.
+    const unsigned table=slot*4+(encode?0:2);
+    stager_.stageSrv(source,nullptr,amfSrTransfer_.heap.Get(),table);
+    makeUav(context_.device(),destination,destination->GetDesc().Format,cpuHandleOf(amfSrTransfer_,table+1));
+    tracker_.transition(list,source,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker_.transition(list,destination,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    const auto extent=destination->GetDesc();
+    const float w=uintBits(uint32_t(extent.Width)),h=uintBits(extent.Height);
+    const float constants[8]={w,h,w,h,encode?1.f:-1.f,0,0,0};
+    amfSrTransfer_.bind(list,constants,gpuHandleOf(amfSrTransfer_,table).ptr,gpuHandleOf(amfSrTransfer_,table+1).ptr);
+    list->Dispatch((uint32_t(extent.Width)+15)/16,(extent.Height+15)/16,1);
+    tracker_.transition(list,destination,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+}
+
 bool EnhanceGraph::initNis() {
     nisPass_.reset();
     if(!nisRequested()||!srEnabled_)return true;
@@ -2529,6 +2583,10 @@ bool EnhanceGraph::createComputePasses()
 
 bool EnhanceGraph::submitGraph(uint32_t slot) {
     if(!ring_.submitAndSignal(slot))return false;
+    for(auto& backend:amfSr_)if(backend&&!backend->retireSubmitted()){
+        failedBackend_=engine::FailedBackend::Sr;
+        return false;
+    }
     for(auto& layer:nrInstances_)if(layer->amd && !layer->amd->retireSubmitted()) { failedBackend_=engine::FailedBackend::Nr; return false; }
     return true;
 }
@@ -4023,6 +4081,30 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // the linear first result, its exact-area reduction feeds the second pass, and
     // each temporal pass takes motion at its own extents with the constant far
     // depth; zero motion where the user chose it or this frame has no flow.
+    auto runSpatialSr = [&](unsigned index, ID3D12Resource* input, ID3D12Resource* output) {
+        auto& amf = amfSr_[index];
+        const auto failureBeforeSr = failedBackend_;
+        failedBackend_ = engine::FailedBackend::Sr;
+        auto* codedInput=amfSrCodedInput_[index].Get();
+        auto* codedOutput=amfSrCodedOutput_[index].Get();
+        if(codedInput){
+            transferAmfSdr(list,slot,input,codedInput,true);
+            input=codedInput;
+        }
+        tracker_.transition(list, input, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        if (!amf->copyIn(list, input)) return false;
+        tracker_.transition(list, input, D3D12_RESOURCE_STATE_COMMON);
+        if (!submitGraph(slot) || !amf->evaluate()) return false;
+        list = ring_.acquireNext(slot, st);
+        if (!list) return false;
+        auto* scaled=codedOutput?codedOutput:output;
+        tracker_.transition(list,scaled,D3D12_RESOURCE_STATE_COPY_DEST);
+        if (!amf->copyOut(list,scaled)) return false;
+        if(codedOutput)transferAmfSdr(list,slot,codedOutput,output,false);
+        else tracker_.transition(list,output,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        failedBackend_ = failureBeforeSr;
+        return true;
+    };
     auto runXessSr=[&](gfx::XessSrBackend& backend,ID3D12Resource* input,ID3D12Resource* motion,ID3D12Resource* output){
         auto& restore=output==firstSrLinear_.Get()?firstSrHdrRestore_:srHdrRestore_;
         auto* target=restore.raw?restore.raw.Get():output;
@@ -4081,6 +4163,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }else if(firstFsrSrBackend_&&firstFsrSrBackend_->created()){
                 auto* motion=fsrSourceMotion(haveFlow);
                 if(!fsr(*firstFsrSrBackend_,input,motion?motion:zero,firstSrLinear_.Get(),srcW_,srcH_,desc_.firstSrWidth,desc_.firstSrHeight))return false;
+            }else if(amfSr_[0]){
+                if(!runSpatialSr(0,input,firstSrLinear_.Get()))return false;
             }else if(firstXessSrBackend_){
                 if(!runXessSr(*firstXessSrBackend_,input,fsrSourceMotion(haveFlow),firstSrLinear_.Get()))return false;
             }else{failedBackend_=engine::FailedBackend::Sr;veyra::log::error("dual-sr","first SR pass has no backend");return false;}
@@ -4095,6 +4179,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 if(!dlss(*srBackend_,srPrescaled_.Get(),validMotion&&hasBaseFlow_?baseFlow_.Get():zero,workRgba_.Get()))return false;
             }else if(desc_.dualSrQuality==engine::kVideoSrFsr&&fsrSrBackend_&&fsrSrBackend_->created()){
                 if(!fsr(*fsrSrBackend_,srPrescaled_.Get(),validMotion?secondSrFlow_.Get():zero,workRgba_.Get(),srInW_,srInH_,workW_,workH_))return false;
+            }else if(amfSr_[1]){
+                if(!runSpatialSr(1,srPrescaled_.Get(),workRgba_.Get()))return false;
             }else if(xessSrBackend_){
                 if(!runXessSr(*xessSrBackend_,srPrescaled_.Get(),validMotion?secondSrFlow_.Get():nullptr,workRgba_.Get()))return false;
             }else{failedBackend_=engine::FailedBackend::Sr;veyra::log::error("dual-sr","second SR pass has no backend");return false;}
@@ -4109,6 +4195,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(first&&!desc_.firstSrEnlarges()&&!engine::ngxVideoSr(quality))return true;
         if(quality==0)return first?(firstDlssSrBackend_&&firstDlssSrBackend_->created()):(srBackend_&&srBackend_->created());
         if(quality==engine::kVideoSrFsr)return first?(firstFsrSrBackend_&&firstFsrSrBackend_->created()):(fsrSrBackend_&&fsrSrBackend_->created());
+        if(engine::amdVideoSr(quality))return first?bool(amfSr_[0]):bool(amfSr_[1]);
         if(quality==engine::kVideoSrXess)return first?bool(firstXessSrBackend_):bool(xessSrBackend_);
         if(engine::vfxVideoSr(quality))return first?firstVfxSrBackend_!=nullptr:vfxSrBackend_!=nullptr;
         return first?(firstVideoSrBackend_||videoSrBackend_):videoSrBackend_!=nullptr;
@@ -4120,6 +4207,11 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     const bool mixed=srEnabled_&&mixedDualSr(desc_);
     if(mixed&&dualPassReady(desc_.videoSrQuality,true)&&dualPassReady(desc_.dualSrQuality,false)){
         if(!runMixedDualSr())return false;
+    } else if(!mixed&&srEnabled_&&amfSr_[1]){
+        gpuTimer_.mark(list,GpuStage::Sr);
+        if(!runSpatialSr(1,srStageInput(),workRgba_.Get()))return false;
+        ++metrics_.srEvaluateCount;
+        gpuTimer_.mark(list,GpuStage::Sr,true);
     } else if(!mixed&&srEnabled_&&xessSrBackend_){
         gpuTimer_.mark(list,GpuStage::Sr);
         if(!runXessSr(*xessSrBackend_,srStageInput(),fsrSourceMotion(haveFlow),workRgba_.Get()))return false;
@@ -5404,6 +5496,7 @@ void EnhanceGraph::shutdown()
     if(deferBusyGpuTeardown){
         (void)gpuDis_.release(); (void)amdOf_.release();
         (void)fsrSrBackend_.release(); (void)firstFsrSrBackend_.release();
+        for(auto& b:amfSr_)(void)b.release();
         (void)xessSrBackend_.release(); (void)firstXessSrBackend_.release();
         (void)fsrFgBackend_.release(); (void)amfFrc_.release();
     }
@@ -5419,6 +5512,7 @@ void EnhanceGraph::shutdown()
     upFsrSrDepth_.Reset();
     fsrFgBackend_.reset();
     vfgBackend_.reset();
+    amfSr_={};amfSrCodedInput_={};amfSrCodedOutput_={};amfSrTransfer_={};
     amfFrc_.reset();
     pushFlow_.reset();
     if (fgBackend_) featuresReleased=fgBackend_->release()&&featuresReleased;

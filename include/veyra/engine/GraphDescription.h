@@ -71,21 +71,22 @@ struct StageRequest {
     // Raw capture-card or screen frames: nothing compressed for native-size RTX Video SR to repair.
     bool uncompressedSource=false;
     const ChainRuntimeOrder* nodeOrder=nullptr; // paired with this settings transaction
+    bool amdAdapter=false;   // Independent of whether the AMD NR runtime was requested.
 };
 
 // Double SR (user 2026-11-08): each pass uses DLSS SR, FSR or any RTX Video SR
 // family. It runs where both passes' backends exist - FSR on every adapter, the
 // others on NVIDIA - and not on a still image with an FSR pass (FSR skips still
 // images). Otherwise the base keeps its single pass, saved second fields intact.
-inline bool dualSrRuns(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool liveSource=false){
-    const auto runs=[nvidiaAdapter](uint32_t quality){return nvidiaAdapter||lowResolutionMotionSr(quality);};
+inline bool dualSrRuns(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool liveSource=false,bool amdAdapter=false){
+    const auto runs=[=](uint32_t quality){return videoSrRunsOn(quality,nvidiaAdapter,amdAdapter);};
     // PushFPS: NIS is single-pass only; with NIS on either pass the base keeps one pass.
     return s.dualSrEnabled&&videoSrAvailableForSource(s.videoSrQuality,stillImage,liveSource)&&
         videoSrAvailableForSource(s.dualSrQuality,stillImage,liveSource)&&s.videoSrQuality!=kVideoSrNis&&s.dualSrQuality!=kVideoSrNis&&runs(s.videoSrQuality)&&runs(s.dualSrQuality)&&
         !(stillImage&&(lowResolutionMotionSr(s.videoSrQuality)||lowResolutionMotionSr(s.dualSrQuality)));
 }
-inline pipeline::SrPrescale runningSrPrescale(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool liveSource=false){
-    return dualSrRuns(s,nvidiaAdapter,stillImage,liveSource)?s.srPrescale:pipeline::SrPrescale::Off;
+inline pipeline::SrPrescale runningSrPrescale(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool liveSource=false,bool amdAdapter=false){
+    return dualSrRuns(s,nvidiaAdapter,stillImage,liveSource,amdAdapter)?s.srPrescale:pipeline::SrPrescale::Off;
 }
 // Supersampling (user 2026-10-28): one RTX Video SR pass evaluates at its target
 // and the result is area-shrunk into srOutput before every later effect. Double
@@ -155,8 +156,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     const bool boundedAmd=request.exportJob&&!request.stillImage&&request.amdNr&&
         currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd;
     const auto policy=request.exportJob?exportNrSizePolicy(settings.nrRuntime,settings.nrPolicy):settings.nrPolicy;
-    const bool srRequested=request.sr&&videoSrAvailableForSource(settings.videoSrQuality,request.stillImage,request.liveSource);
-    const auto srPrescale=runningSrPrescale(settings,request.nvidiaAdapter,request.stillImage,request.liveSource);
+    const bool srRequested=request.sr&&(!amdVideoSr(settings.videoSrQuality)||request.amdAdapter)&&videoSrAvailableForSource(settings.videoSrQuality,request.stillImage,request.liveSource);
+    const auto srPrescale=runningSrPrescale(settings,request.nvidiaAdapter,request.stillImage,request.liveSource,request.amdAdapter);
     const auto srOutput=runningSrOutput(settings,request.nvidiaAdapter);
     if(!pipeline::Extent{request.width,request.height}.valid()||!pipeline::validSrTarget(settings.srTarget)||
        !pipeline::validNrSizePolicy(policy)||!pipeline::validSrPrescale(srPrescale)||!pipeline::validSrOutput(srOutput)){
@@ -171,7 +172,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         boundedAmd?pipeline::NrSizePolicy::Realtime:policy,
         (request.stillImage||request.exportJob)&&!boundedAmd,settings.revision,settings.srTarget,lowLatency,
         request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
-        dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.liveSource),settings.dualSrTarget);
+        dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.liveSource,request.amdAdapter),settings.dualSrTarget);
     if(request.exportJob&&!request.stillImage)
         plan.nr=exportNrProcessingExtent(plan.base,settings.nrRuntime,policy);
     desc.sourceWidth=request.width;desc.sourceHeight=request.height;
@@ -194,7 +195,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     const bool smartSr=smartSrAsked&&!desc.smartSrBlocked;
     const bool nativeVideoRestore=srRequested&&!request.stillImage&&(!request.uncompressedSource||smartSr)&&request.nvidiaAdapter&&
         ngxVideoSr(settings.videoSrQuality);
-    desc.enableSr=(plan.srApplied||nativeVideoRestore)&&(request.nvidiaAdapter||vendorNeutralVideoSr(settings.videoSrQuality));
+    desc.enableSr=(plan.srApplied||nativeVideoRestore)&&videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter);
     desc.smartSr=smartSr&&desc.enableSr;
     desc.smartSrNativeCopy=desc.smartSr&&request.uncompressedSource&&!plan.srApplied;
     desc.nrBeforeSr=!request.stillImage&&!request.exportJob&&lowLatency&&desc.enableNr&&desc.enableSr;
