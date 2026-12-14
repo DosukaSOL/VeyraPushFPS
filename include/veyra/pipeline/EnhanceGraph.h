@@ -727,6 +727,9 @@ public:
     const std::string& mvecSource() const { return mvecSource_; }
     bool nrCreated() const { return !nrInstances_.empty() && (nrInstances_.front()->handle() != nullptr || (nrInstances_.front()->amd && nrInstances_.front()->amd->ready())); }
     bool initialized() const { return initialized_; }
+    // A fresh, idle graph may move from its private allocator ring to the render
+    // ring on the same queue before its first input. Never migrate live history.
+    bool useRenderRing(gfx::CommandSlotRing& ring);
     uint32_t sourceWidth() const { return srcW_; }
     uint32_t sourceHeight() const { return srcH_; }
     uint32_t workWidth() const { return workW_; }
@@ -985,7 +988,7 @@ private:
     bool createComputePasses();
 
     gfx::D3D12DeviceContext& context_;
-    gfx::CommandSlotRing& ring_;
+    gfx::CommandSlotRing* ring_;
     ngx::NgxCoreCache* coreCache_ = nullptr; // non-owning; device session outlives graph
     EnhanceGraphDesc desc_{};
     bool initialized_ = false;

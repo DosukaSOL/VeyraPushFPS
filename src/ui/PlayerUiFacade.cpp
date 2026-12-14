@@ -141,7 +141,9 @@ bool PlayerUiFacade::applySettings(const veyra::engine::EnhancementSettings& sav
     auto settings=savedSettings;
     settings.content=veyra::engine::currentContentRate(settings.content);
     uint64_t acceptedRevision=0;
-    if (!engine_.requestSettings(settings, order,&acceptedRevision)) return false;
+    bool changed=false;
+    if (!engine_.requestSettings(settings, order,&acceptedRevision,&changed)) return false;
+    if (!changed) return true;
     veyra::log::info("ui-settings-request", std::format(
         "accepted srTarget={} quality={} fgBackend={} flowBackend={} srPrescale={} srOutput={}",
         int(settings.srTarget), settings.videoSrQuality, int(settings.frameGenerationBackend), int(settings.opticalFlowBackend),

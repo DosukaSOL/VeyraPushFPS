@@ -279,7 +279,7 @@ public:
     bool idle()const;
     bool prewarmEnhancement(EnhancementSettings,unsigned width=1920,unsigned height=1080);
     void setEnhancementPrewarmEnabled(bool);
-    bool requestSettings(EnhancementSettings,std::optional<ChainRuntimeOrder> = std::nullopt,uint64_t* acceptedRevision=nullptr);
+    bool requestSettings(EnhancementSettings,std::optional<ChainRuntimeOrder> = std::nullopt,uint64_t* acceptedRevision=nullptr,bool* changed=nullptr);
     // PushFPS: something outside the settings that shapes the graph has changed (PushFlow's motion size,
     // pushflow/PushFlowMotion.h). The current settings get a new revision, so the run loop describes the
     // graph again and rebuilds it if the description differs, exactly as after a settings change.

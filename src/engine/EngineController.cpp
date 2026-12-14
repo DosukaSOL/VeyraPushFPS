@@ -63,6 +63,7 @@
 #include "veyra/engine/GraphDescription.h"
 #include "veyra/engine/RecentGraphCache.h"
 #include "veyra/engine/PreviewGpuSession.h"
+#include "CaptureGraphPreparation.h"
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/PosterFrame.h"
 #include <avrt.h>
@@ -345,7 +346,8 @@ bool EngineController::selectAudioTrack(uint64_t session,int streamIndex){
     if(std::none_of(snapshot_.audioTracks.begin(),snapshot_.audioTracks.end(),[&](const auto& t){return t.streamIndex==streamIndex;}))return false;
     pendingAudioSession_=session;pendingAudioTrack_=streamIndex;return true;
 }
-bool EngineController::requestSettings(EnhancementSettings s,std::optional<ChainRuntimeOrder> order,uint64_t* acceptedRevision){
+bool EngineController::requestSettings(EnhancementSettings s,std::optional<ChainRuntimeOrder> order,uint64_t* acceptedRevision,bool* changed){
+    if(changed)*changed=false;
     if(!s.validate().empty()){veyra::log::warn("settings","invalid whole settings transaction rejected");status(L"整套设置无效，未应用任何字段",false);return false;}
     if(order){
         // Fail before changing desired state. This is a shape admission check,
@@ -386,6 +388,7 @@ bool EngineController::requestSettings(EnhancementSettings s,std::optional<Chain
     // parameters and audio-only edits must not invalidate in-flight video.
     s.revision=desired_.revision;if(s==desired_&&order==desiredNodeOrder_){if(acceptedRevision)*acceptedRevision=desired_.revision;return true;}
     if(!s.sameVideoConfiguration(desired_)||order!=desiredNodeOrder_)s.revision=++nextRevision_;
+    if(changed)*changed=true;
     desiredNodeOrder_=order;desired_=s;snapshot_.desired=s;snapshot_.applying=snapshot_.applied!=desired_;
     if(acceptedRevision)*acceptedRevision=s.revision;return true;
 }
@@ -1915,6 +1918,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // after a successful rebuild. Keep its status acknowledgement
             // until the first successfully processed frame, across loop turns.
             bool pendingSettingsAck=false;
+            CaptureGraphPreparation preparing;
+            std::optional<EnhancementSettings> preparingSettings;
+            std::optional<ChainRuntimeOrder> preparingOrder;
             OnExit stopPresentation{[&]{liveScheduler.reset();finishReset(stop_?diagnostics::ResetOutcome::Cancelled:diagnostics::ResetOutcome::Failed);std::lock_guard lock(mutex_);if(snapshot_.sessionId==runSessionId){if(frameFlow)snapshot_.metrics.flow=frameFlow->snapshot(host100ns());activeFlow_.reset();}}};
             while(!stop_){
                 watchdog_->beat();
@@ -2060,6 +2066,54 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     veyra::log::info("settings",std::format("Audio applied videoRevision={} mode={} offsetMs={} (video history retained)",requested.revision,unsigned(requested.audioSync),requested.audioOffsetMs));
                 }
                 const auto previous=options.snapshot();const auto previousDesc=gd;const auto previousOrder=options.nodeOrder;bool transaction=false;
+                auto prepared=preparing.takeReady();
+                const bool matches=preparingSettings&&*preparingSettings==requested&&preparingOrder==requestedOrder;
+                if(prepared&&!matches)prepared.reset();
+                if(preparing.pending()){
+                    // Do not starve the old graph, drain its queue, or acknowledge pending settings.
+                    requested=previous;
+                    requestedOrder=previousOrder;
+                }else if(prepared&&!prepared->ready){
+                    std::lock_guard lock(mutex_);
+                    if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;
+                    desired_.rejectVideoRequest(requested,previous);
+                    snapshot_.desired=desired_;
+                    snapshot_.rejectedRevision=requested.revision;
+                    snapshot_.applying=desired_!=previous;
+                    snapshot_.status=L"设置应用失败，已恢复上一套参数";
+                    requested=previous;
+                    requestedOrder=previousOrder;
+                }else if(!prepared&&requested.revision!=previous.revision&&
+                         (physicalCapture||isScreen||testReplayAsCard)&&!paused_&&nvidiaAdapter&&
+                         !xessPresentationRecovery&&!presenter.xessActive()&&!recentGraphCache.hasCachedGraph()&&
+                         previous.captureCompatible==requested.captureCompatible&&
+                         ring.queue()==ctx.directQueue()&&
+                         (engine::requiresGraphRebuild(previous,requested)||previousOrder!=requestedOrder)){
+                    const auto next=PlayerOptions::from(requested,requestedOrder,&options);
+                    auto target=gd;
+                    describeStages(stageRequest(next),next.snapshot(),target);
+                    target.hdrOutput=requested.useHdrPreview(target.hdrInput,displayHdrActive());
+                    target.videoHdr=requested.videoHdr;
+                    target.nrReusePreview=true;
+                    target.nrAutoPoolLayer.reset();
+                    target.vfgAsyncSubmission=requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&
+                        GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT",nullptr,0)==0;
+                    target.vfgFastFallback=target.vfgAsyncSubmission&&requested.vfgAutoRegulate&&requested.multiplier==2&&
+                        GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_LIVE_PACING",nullptr,0)==0;
+                    const bool independent=CaptureGraphPreparation::independent(target);
+                    uint64_t budget=0,used=0;
+                    if((!target.enableFg||target.frameGenerationBackend==FrameGenerationBackend::Vfg)&&
+                       target.hdrOutput==gd.hdrOutput&&target.hdrOutputMode==gd.hdrOutputMode&&
+                       !target.beautyActive()&&ctx.videoMemoryInfo(budget,used)&&
+                       CaptureGraphPreparation::enoughMemory(budget,used,graphBytes)&&
+                       (independent||(CaptureGraphPreparation::independent(gd)&&coreCache.close("capture-switch")))&&
+                       preparing.start(ctx,ring,std::move(target),stop_)){
+                        preparingSettings=requested;
+                        preparingOrder=requestedOrder;
+                        requested=previous;
+                        requestedOrder=previousOrder;
+                    }
+                }
                 if(requested.revision!=previous.revision){
                     holdFileAudio();
                     finishReset(diagnostics::ResetOutcome::Cancelled);
@@ -2087,6 +2141,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // A drain may outlive several slider notifications. Build
                     // only the latest pending configuration at this boundary.
                     {std::lock_guard lock(mutex_);requested=desired_;requestedOrder=desiredNodeOrder_;}
+                    if(prepared&&(*preparingSettings!=requested||preparingOrder!=requestedOrder)){
+                        finishReset(diagnostics::ResetOutcome::Cancelled);
+                        continue;
+                    }
                     if(requested.revision==previous.revision){finishReset(diagnostics::ResetOutcome::Cancelled);continue;}
                     resetRecord->settingsRevision=requested.revision;
                     auto next=PlayerOptions::from(requested,requestedOrder,&options);auto nextDesc=gd;
@@ -2120,6 +2178,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                        // PushFPS: PushFlow's motion size (a preference, not a field of the settings) sizes its network.
                        gd.pushFlowMotion!=nextDesc.pushFlowMotion||gd.pushFlowEncoderCache!=nextDesc.pushFlowEncoderCache||gd.pushFlowGuard!=nextDesc.pushFlowGuard||gd.pushFlowPredict!=nextDesc.pushFlowPredict||gd.pushFlowDual!=nextDesc.pushFlowDual||
                        gd.hudStill!=nextDesc.hudStill||gd.crosshairHold!=nextDesc.crosshairHold||gd.subtitleHold!=nextDesc.subtitleHold)rebuild=true;
+                    if(prepared){nextDesc=prepared->desc;rebuild=true;}
                     bool accepted=ring.drainQueue();out={};hasOutput=false;
                     resetRecord->rebuilt=rebuild;
                     markResetStage(diagnostics::ResetStage::Drain);
@@ -2134,7 +2193,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         bool reused=false;
                         const bool mayRetain=recentCacheAllowed&&!isCapture&&!isImage&&
                             RecentGraphCache::eligible(gd)&&RecentGraphCache::effectsOff(nextDesc);
-                        if(mayRetain&&recentGraphCache.retain(graph,RecentGraphCache::key(previous,previousOrder,gd),graphBytes)){
+                        if(prepared){
+                            accepted=prepared->graph->useRenderRing(ring);
+                            if(accepted){
+                                graph->shutdown();
+                                graph=std::move(prepared->graph);
+                                graphBytes=prepared->bytes;
+                            }
+                        }else if(mayRetain&&recentGraphCache.retain(graph,RecentGraphCache::key(previous,previousOrder,gd),graphBytes)){
                             graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,nullptr);
                             graphBytes=0;
                         }else{
@@ -2149,7 +2215,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             }
                         }
                         markResetStage(diagnostics::ResetStage::Destroy);
-                        accepted=reused?(graph->applySettings(requested)&&openPreparedPresenter(next)):
+                        accepted=prepared?(accepted&&openPreparedPresenter(next,false)):
+                            reused?(graph->applySettings(requested)&&openPreparedPresenter(next)):
                             initializePreview(nextDesc,next,preserveWorkingFg,preserveWorkingNr);
                         markResetStage(diagnostics::ResetStage::Create);
                         if(stop_){veyra::log::info("engine","settings rebuild cancelled; skipping rollback on exit");break;}
@@ -2514,6 +2581,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         std::lock_guard lock(mutex_);snapshot_.sourceWidth=width;snapshot_.sourceHeight=height;snapshot_.sourceHdr=gd.hdrInput;snapshot_.sourceMasteringPeakNits=resizeMastering;snapshot_.sourceMaxCllNits=resizeCll;snapshot_.sourceMaxFallNits=resizeFall;snapshot_.sourceDisplayAspect=activeSource->info().displayAspect;
                     }
                     if(!presenter.prepareGraphChange()){status(L"输入尺寸切换呈现排空失败",true);break;}
+                    preparing.finish();
                     graph->shutdown();recentGraphCache.evict("source-resize");
                     graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;out={};hasOutput=false;
                     if(!graph->initialize(gd)||!openPreparedPresenter(options)){if(!stop_)status(L"串流尺寸切换失败",true);break;}
@@ -2527,7 +2595,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     uint64_t budget=0;ctx.videoMemoryInfo(budget,vramRecoverBefore);
                     veyra::log::warn("vram-watch",std::format("rebuilding the {} to release video memory (usage {} MiB)",step==1?"presentation swapchain":"processing graph and swapchain",vramRecoverBefore>>20));
                     presenter.close();
-                    if(step==2){graph->shutdown();graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;out={};hasOutput=false;}
+                    if(step==2){preparing.finish();graph->shutdown();graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;out={};hasOutput=false;}
                     if(step==1&&testLeakReleases)testLeak.clear();
                     if((step==2&&!graph->initialize(gd))||!openPreparedPresenter(options,step==2)){if(!stop_)status(L"显存回收后重建失败，请重新打开片源",true);break;}
                     reset=true;pendingResetCause=pipeline::ResetReason::Resize;
@@ -3119,6 +3187,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             drainLivePresentation();
                             if(!ring.drainQueue()||!ring.discardRecording()){status(L"增强故障恢复排空失败",true);break;}
                             if(!presenter.prepareGraphChange()){status(L"增强故障恢复排空失败",true);break;}
+                            preparing.finish();
                             out={};hasOutput=false;graph->shutdown();
                             {std::lock_guard lock(mutex_);reduced.revision=++nextRevision_;}
                             options=PlayerOptions::from(reduced,options.nodeOrder,&options);

@@ -151,7 +151,7 @@ uint8_t packedIngressLuma(const uint8_t* data,ptrdiff_t linesize,uint32_t code,u
 EnhanceGraph::EnhanceGraph(gfx::D3D12DeviceContext& context, gfx::CommandSlotRing& ring,
                            ngx::NgxCoreCache* coreCache)
     : context_(context)
-    , ring_(ring)
+    , ring_(&ring)
     , coreCache_(coreCache)
 {
 }
@@ -207,7 +207,7 @@ bool EnhanceGraph::createColorResources(){
         veyra::log::error("color-grade",std::format("colour resources unavailable tables={} lut={}",colorCurveTex_?1:0,colorLutTex_?1:0));
         return false;
     }
-    colorTableUploads_.resize(ring_.slotCount());
+    colorTableUploads_.resize(ring_->slotCount());
     constexpr UINT widths[]={ColorGradeTables::kCurveEntries,ColorGradeTables::kHueEntries,ColorGradeTables::kLumEntries};
     for(auto& slot:colorTableUploads_)for(unsigned t=0;t<3;++t){
         slot[t]=makeUploadBuffer(context_.device(),uint64_t(widths[t])*16);
@@ -351,7 +351,7 @@ bool EnhanceGraph::createAdditionalColorResources(){
         if(!settings.enabled||desc_.nodeColor(i+1))continue;
         auto& instance=additionalColorInstances_[i];
         instance=std::make_unique<ColorGradeInstance>();
-        if(!instance->initialize(context_.device(),ring_.slotCount()))return false;
+        if(!instance->initialize(context_.device(),ring_->slotCount()))return false;
         instance->refresh(settings);
         if(settings.hasLut()){
             // Ingress has already tone-mapped HDR -> SDR here. Validate against
@@ -413,7 +413,7 @@ bool EnhanceGraph::createNodeColorResources(){
             const auto& settings=parameter?desc_.additionalColors[parameter-1]:desc_.color;
             auto& instance=nodeColorInstances_[parameter];
             instance=std::make_unique<ColorGradeInstance>();
-            if(!instance->initialize(context_.device(),ring_.slotCount()))return false;
+            if(!instance->initialize(context_.device(),ring_->slotCount()))return false;
             instance->refresh(settings);
             if(settings.hasLut()){
                 const bool mismatch=desc_.hdrWorking()?settings.lutInputSpace==engine::ColorSettings::kLutInputSrgb:settings.lutInputSpace==engine::ColorSettings::kLutInputPq;
@@ -603,7 +603,7 @@ bool EnhanceGraph::createBeautyShared(){
     const auto model=desc_.beautyModelPath.empty()?beauty::locateFaceModel():std::filesystem::path(desc_.beautyModelPath);
     faceTracker_=std::make_unique<beauty::FaceTracker>();
     std::string error;
-    if(!faceTracker_->initialize(context_.device(),model,ring_.slotCount(),error)){
+    if(!faceTracker_->initialize(context_.device(),model,ring_->slotCount(),error)){
         veyra::log::error("beauty-detect",std::format("face detector unavailable ({}); beauty nodes see no faces",error));
         faceTracker_.reset();
         if(desc_.beautyRequireDetector)return false;
@@ -672,6 +672,14 @@ bool EnhanceGraph::dispatchSlotPasses(ID3D12GraphicsCommandList* list,const std:
         }
         if(log)veyra::log::info("node-dispatch",std::format("recorded {} {} step={} parameter={} resource={}",where,engine::effectTypeName(pass.type),pass.step,pass.parameter,pass.resource));
     }
+    return true;
+}
+
+bool EnhanceGraph::useRenderRing(gfx::CommandSlotRing& ring)
+{
+    if(!initialized_||realFrameIndex_||ring_->queue()!=ring.queue()||ring_->slotCount()!=ring.slotCount())
+        return false;
+    ring_=&ring;
     return true;
 }
 
@@ -904,7 +912,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc)
     const size_t dSize = dPitch_ * workH_;
     nv12Buf_.resize(lumaSize_ + chromaSize_);
 
-    if(!gpuTimer_.initialize(context_.device(),ring_.queue()))veyra::log::warn("gpu-timestamp","GPU timing unavailable");
+    if(!gpuTimer_.initialize(context_.device(),ring_->queue()))veyra::log::warn("gpu-timestamp","GPU timing unavailable");
     if (!createResources()) return false;
     if (!initZeroAndDepthTextures()) return false;
     if (!initNvof()) { failedBackend_=engine::FailedBackend::OpticalFlow; return false; }
@@ -1216,7 +1224,7 @@ bool EnhanceGraph::initZeroAndDepthTextures()
     }
 
     Status st = Status::Ok;
-    ID3D12GraphicsCommandList* list = ring_.acquire(0, st);
+    ID3D12GraphicsCommandList* list = ring_->acquire(0, st);
     if (list == nullptr) return false;
     auto uploadTex = [&](ID3D12Resource* tex, const ComPtr<ID3D12Resource>& up, DXGI_FORMAT fmt,uint32_t width=0,uint32_t height=0,size_t pitch=0) {
         D3D12_RESOURCE_BARRIER b{};
@@ -1294,7 +1302,7 @@ bool EnhanceGraph::initZeroAndDepthTextures()
     // Keep recording/fence ownership in the ring. Closing this list directly
     // left slot 0 marked recording, so graph rebuild/shutdown closed it again.
     // This is the existing one-time initialization wait, never a per-pass wait.
-    if(!ring_.submitAndSignal(0)||!ring_.waitIdle())return false;
+    if(!ring_->submitAndSignal(0)||!ring_->waitIdle())return false;
     veyra::log::info("graph", "depth/zero guidance textures initialized");
     return true;
 }
@@ -1706,7 +1714,7 @@ bool EnhanceGraph::initPushFlow()
     const bool linear=format==DXGI_FORMAT_R16G16B16A16_FLOAT||format==DXGI_FORMAT_R16G16B16A16_TYPELESS;
     const auto encoding=linear?(desc_.hdrOutput?pushflow::Encoding::ScRgbHdr:pushflow::Encoding::LinearSdr):pushflow::Encoding::Encoded;
     pushFlow_=std::make_unique<pushflow::PushFlowBackend>();
-    if(!pushFlow_->initialize(context_.device(),ring_.queue(),desc_.runtimeAbsPath,workW_,workH_,format,encoding,desc_.vfgQuality,desc_.pushFlowMotion,desc_.pushFlowEncoderCache,desc_.pushFlowGuard,desc_.pushFlowPredict)){pushFlow_.reset();return false;}
+    if(!pushFlow_->initialize(context_.device(),ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,format,encoding,desc_.vfgQuality,desc_.pushFlowMotion,desc_.pushFlowEncoderCache,desc_.pushFlowGuard,desc_.pushFlowPredict)){pushFlow_.reset();return false;}
     fgCapsAvailable_=true;fgMultiFrameMax_=3;
     failedBackend_=engine::FailedBackend::None;
     return true;
@@ -1719,7 +1727,7 @@ bool EnhanceGraph::initAmfFrc()
     // APUs (little dedicated memory) take the downscaled motion search AMD suggests for them.
     const bool lowPower=context_.adapter().dedicatedVideoMemoryBytes<(uint64_t(2)<<30);
     amfFrc_=std::make_unique<gfx::AmfFrcBackend>();
-    if(!amfFrc_->initialize(context_.device(),ring_.queue(),workW_,workH_,outputFormat(),lowPower))return false;
+    if(!amfFrc_->initialize(context_.device(),ring_->queue(),workW_,workH_,outputFormat(),lowPower))return false;
     fgCapsAvailable_=true;fgMultiFrameMax_=1;
     failedBackend_=engine::FailedBackend::None;
     return true;
@@ -1911,12 +1919,12 @@ bool EnhanceGraph::initNgxFeatures()
 
     srBackend_ = std::make_unique<ngx::DlssSrBackend>();
     if(desc_.convertVideoHdr()){
-        auto* list=ring_.acquire(0,st);if(!list)return false;
+        auto* list=ring_->acquire(0,st);if(!list)return false;
         failedBackend_=engine::FailedBackend::VideoHdr;
         videoHdrBackend_=std::make_unique<ngx::TrueHdrBackend>();
         if(!videoHdrBackend_->create(*coreHost_,list,desc_.runtimeAbsPath))return false;
         failedBackend_=engine::FailedBackend::Infrastructure;
-        if(!ring_.submitAndSignal(0)||!ring_.waitIdle())return false;
+        if(!ring_->submitAndSignal(0)||!ring_->waitIdle())return false;
     }
 
     } // needNgxCore
@@ -1970,12 +1978,12 @@ bool EnhanceGraph::initNgxFeatures()
                 if(amdNrProvider(context_.adapter().vendorId,context_.adapter().description)==AmdNrProvider::RedDukeRdna3){
                     auto backend=std::make_unique<Rdna3NrBackend>();
                     const auto directory=std::filesystem::path(desc_.runtimeAbsPath)/L".."/L"amd-nr-rdna3";
-                    if(!backend->open(directory.lexically_normal(),context_.device(),ring_.queue(),extent.width,extent.height,instance->model.performance))return false;
+                    if(!backend->open(directory.lexically_normal(),context_.device(),ring_->queue(),extent.width,extent.height,instance->model.performance))return false;
                     instance->amd=std::move(backend);
                 }else{
                     auto backend=std::make_unique<LmxxfNrBackend>();
                     const auto directory=std::filesystem::path(desc_.runtimeAbsPath)/L".."/L"amd-nr";
-                    if(!backend->open(directory.lexically_normal(),context_.device(),ring_.queue(),context_.adapter().vendorId,instance->model.performance))return false;
+                    if(!backend->open(directory.lexically_normal(),context_.device(),ring_->queue(),context_.adapter().vendorId,instance->model.performance))return false;
                     instance->amd=std::move(backend);
                 }
                 if(!instance->amd->admits(extent.width,extent.height))return false;
@@ -2018,7 +2026,7 @@ bool EnhanceGraph::initNgxFeatures()
         sd.inputWidth = desc_.dualSr?srInW_:srcW_; sd.inputHeight = desc_.dualSr?srInH_:srcH_;
         sd.outputWidth = workW_; sd.outputHeight = workH_;
         sd.perfQuality = 1; sd.enableOutputSubrects = false; sd.model = desc_.dlssSrModel;
-        ID3D12GraphicsCommandList* list = ring_.acquire(0, st);
+        ID3D12GraphicsCommandList* list = ring_->acquire(0, st);
         if (list == nullptr) { failedBackend_=engine::FailedBackend::Infrastructure; return false; }
         failedBackend_=engine::FailedBackend::Sr;
         if(engine::ngxVideoSr(finalVideoSrQuality(desc_))){videoSrBackend_=std::make_unique<ngx::VideoSrBackend>();if(!videoSrBackend_->create(*coreHost_,list,desc_.dualSr?srInW_:0,desc_.dualSr?srInH_:0,desc_.dualSr?srOutW_:0,desc_.dualSr?srOutH_:0))return false;veyra::log::info("video-sr",std::format("selected quality={} input={}x{} output={}x{}{}",desc_.videoSrQuality,srcW_,srcH_,workW_,workH_,
@@ -2047,7 +2055,7 @@ bool EnhanceGraph::initNgxFeatures()
             }
         }
         failedBackend_=engine::FailedBackend::Infrastructure;
-        if(!ring_.submitAndSignal(0)||!ring_.waitIdle())return false;
+        if(!ring_->submitAndSignal(0)||!ring_->waitIdle())return false;
     }
 
     if(srEnabled_&&!desc_.noFeatures&&desc_.dualSr){
@@ -2067,11 +2075,11 @@ bool EnhanceGraph::initNgxFeatures()
         ngx::DlssSrBackend::CreateDesc dd{};
         dd.inputWidth=dd.outputWidth=d.width;dd.inputHeight=dd.outputHeight=d.height;
         dd.perfQuality=1;dd.enableOutputSubrects=false;dd.model=desc_.dlssSrModel;dd.nativeResolution=true;
-        ID3D12GraphicsCommandList* list=ring_.acquire(0,st);
+        ID3D12GraphicsCommandList* list=ring_->acquire(0,st);
         if(list==nullptr){failedBackend_=engine::FailedBackend::Infrastructure;return false;}
         d.backend=std::make_unique<ngx::DlssSrBackend>();
         const bool created=d.backend->create(*coreHost_,list,ngxParams_,dd,st)&&d.backend->created();
-        if(!ring_.submitAndSignal(0)||!ring_.waitIdle())return false;
+        if(!ring_->submitAndSignal(0)||!ring_->waitIdle())return false;
         if(!created){
             d.backend.reset();d.copy=true;st=Status::Ok;
             antiAliasNotice_+=std::format(L"抗锯齿实例 {} DLAA 创建失败，画面原样通过。",i+1);
@@ -2091,7 +2099,7 @@ bool EnhanceGraph::initNgxFeatures()
         fd.renderWidth = workW_; fd.renderHeight = workH_;
         fd.backbufferFormat = outputFormat();
         fd.lite = dlssgLiteState_==1;
-        ID3D12GraphicsCommandList* list = ring_.acquire(0, st);
+        ID3D12GraphicsCommandList* list = ring_->acquire(0, st);
         if (list == nullptr) { failedBackend_=engine::FailedBackend::Infrastructure; return false; }
         failedBackend_=engine::FailedBackend::Fg;
         if (!fgBackend_->create(list, ngxParams_, fd, st) || !fgBackend_->created()) {
@@ -2099,9 +2107,9 @@ bool EnhanceGraph::initNgxFeatures()
             return false;
         }
         failedBackend_=engine::FailedBackend::Infrastructure;
-        if(!ring_.submitAndSignal(0)||!ring_.waitIdle())return false;
+        if(!ring_->submitAndSignal(0)||!ring_->waitIdle())return false;
 
-        ID3D12GraphicsCommandList* wlist = ring_.acquire(0, st);
+        ID3D12GraphicsCommandList* wlist = ring_->acquire(0, st);
         if (wlist == nullptr) return false;
         D3D12_RESOURCE_BARRIER b[4]{};
         for (int i = 0; i < 4; ++i) {
@@ -2140,7 +2148,7 @@ bool EnhanceGraph::initNgxFeatures()
         b[2].Transition.StateAfter = D3D12_RESOURCE_STATE_COMMON;
         b[3].Transition.StateAfter = D3D12_RESOURCE_STATE_COMMON;
         wlist->ResourceBarrier(4, b);
-        if (!ring_.submitAndSignal(0) || !ring_.waitIdle()) return false;
+        if (!ring_->submitAndSignal(0) || !ring_->waitIdle()) return false;
         veyra::log::info("graph", std::format("FG warm-up evaluate done ok={} result=0x{:X}",
             warmOk ? 1 : 0, fgBackend_->createResult()));
     }
@@ -2167,7 +2175,7 @@ bool EnhanceGraph::createNrFeature(NrInstance& layer) {
         engine::nrRuntimeName(engine::currentNrRuntime(desc_.nrRuntime)),preset,
         engine::currentNrRuntime(desc_.nrRuntime)==engine::NrRuntime::Ampere&&layer.model.performance,nrW,nrH));
     pb.setI32(p::kPerfQualityValue,1);pb.setU32(p::kCreationNodeMask,1);pb.setU32(p::kVisibilityNodeMask,1);
-    auto* list=ring_.acquire(0,st);
+    auto* list=ring_->acquire(0,st);
     if(!list){failedBackend_=engine::FailedBackend::Infrastructure;return false;}
     failedBackend_=engine::FailedBackend::Nr;
     layer.setParameters(coreHost_->allocateParameters(st));if(!layer.parameters())return false;
@@ -2177,7 +2185,7 @@ bool EnhanceGraph::createNrFeature(NrInstance& layer) {
         log::error("graph",std::format("NR {}x{} create failed 0x{:X} seh={}",nrW,nrH,nrResult_,nrSeh_));return false;
     }
     layer.setHandle(created);failedBackend_=engine::FailedBackend::Infrastructure;
-    return ring_.submitAndSignal(0)&&ring_.waitIdle();
+    return ring_->submitAndSignal(0)&&ring_->waitIdle();
 }
 
 bool EnhanceGraph::createAutoNrPool() {
@@ -2223,7 +2231,7 @@ bool EnhanceGraph::selectAutoNrLevel(unsigned level) {
     // The host must retire every presentation/CPU lease at this boundary.
     if(!realLeases_[0].expired()||!realLeases_[1].expired()||!nrAutoPool_[level])return false;
     const auto start=std::chrono::steady_clock::now();
-    if(!ring_.drainQueue()||!ring_.discardRecording())return false;
+    if(!ring_->drainQueue()||!ring_->discardRecording())return false;
     const auto index=*desc_.nrAutoPoolLayer,prior=nrAutoLevel_;const auto previousDesc=desc_;
     auto& old=*nrInstances_[index];auto& next=*nrAutoPool_[level];
     next.model=old.model;next.residualSettings=old.residualSettings;next.protection=old.protection;next.enabled=old.enabled;
@@ -2405,7 +2413,7 @@ bool EnhanceGraph::createComputePasses()
 }
 
 bool EnhanceGraph::submitGraph(uint32_t slot) {
-    if(!ring_.submitAndSignal(slot))return false;
+    if(!ring_->submitAndSignal(slot))return false;
     for(auto& layer:nrInstances_)if(layer->amd && !layer->amd->retireSubmitted()) { failedBackend_=engine::FailedBackend::Nr; return false; }
     return true;
 }
@@ -3099,7 +3107,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // Presentation returns the shared output to COMMON before this parity
     // can be written again. Direct graph callers also need the GPU dependency.
     if(presentationFences_[parity]){
-        const HRESULT hr=ring_.queue()->Wait(presentationFences_[parity].Get(),presentationValues_[parity]);
+        const HRESULT hr=ring_->queue()->Wait(presentationFences_[parity].Get(),presentationValues_[parity]);
         if(FAILED(hr)){veyra::log::error("graph",std::format("presentation handoff wait hr=0x{:X}",unsigned(hr)));return false;}
     }
     hardwareInputFrames_[parity].reset();
@@ -3115,7 +3123,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
 
     // 1. Source NV12: D3D12VA texture directly (GPU) or CPU upload.
     ID3D12Resource* nv12Texture = nullptr;
-    ID3D12GraphicsCommandList* list = ring_.acquireNext(slot, st);
+    ID3D12GraphicsCommandList* list = ring_->acquireNext(slot, st);
     if (list == nullptr) { veyra::log::error("graph", "ring acquire"); return false; }
     // The ring handed this slot out after its fence: the face status it carried is ready.
     if(faceTracker_)faceTracker_->collect(slot);
@@ -3152,7 +3160,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(gpuRgb){
         auto* texture=hardwareSurface->texture;const auto td=texture->GetDesc();
         if(td.Width!=srcW_||td.Height!=srcH_||(td.Format!=DXGI_FORMAT_B8G8R8A8_UNORM&&td.Format!=DXGI_FORMAT_R16G16B16A16_FLOAT))return false;
-        if(hardwareSurface->waitFence&&FAILED(ring_.queue()->Wait(hardwareSurface->waitFence,hardwareSurface->waitValue)))return false;
+        if(hardwareSurface->waitFence&&FAILED(ring_->queue()->Wait(hardwareSurface->waitFence,hardwareSurface->waitValue)))return false;
         D3D12_SHADER_RESOURCE_VIEW_DESC srv{};srv.Format=td.Format;srv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
         srv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;srv.Texture2D.MipLevels=1;
         stager_.stageSrv(texture,&srv,rgbPass_.heap.Get(),3+parity);
@@ -3230,7 +3238,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             waitValue = hardwareSurface->waitValue;
         }
         if (waitFence != nullptr) {
-            if (FAILED(ring_.queue()->Wait(waitFence, waitValue))) {
+            if (FAILED(ring_->queue()->Wait(waitFence, waitValue))) {
                 veyra::log::error("graph", "nv12 fence wait");
                 return false;
             }
@@ -3525,8 +3533,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(!vfx.copyIn(list,input)){failedBackend_=engine::FailedBackend::Sr;return false;}
         tracker_.transition(list,input,D3D12_RESOURCE_STATE_COMMON);
         if(!submitGraph(slot))return false;
-        if(!vfx.run(ring_.queue())){failedBackend_=engine::FailedBackend::Sr;return false;}
-        list=ring_.acquireNext(slot,st);if(!list)return false;
+        if(!vfx.run(ring_->queue())){failedBackend_=engine::FailedBackend::Sr;return false;}
+        list=ring_->acquireNext(slot,st);if(!list)return false;
         tracker_.transition(list,output,D3D12_RESOURCE_STATE_COPY_DEST);
         if(!vfx.copyOut(list,output)){failedBackend_=engine::FailedBackend::Sr;return false;}
         tracker_.transition(list,output,D3D12_RESOURCE_STATE_COMMON);
@@ -3640,7 +3648,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.transition(list,confTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
             // The next ring submission signals this value; the parity upload
             // fence above retires all uses before these descriptors are reused.
-            if(!gpuDis_->dispatch(list,ring_.queue(),context_.fence(),ring_.lastSignaledValue()+1,parity,
+            if(!gpuDis_->dispatch(list,ring_->queue(),context_.fence(),ring_->lastSignaledValue()+1,parity,
                 nvofInA_.Get(),nvofInB_.Get(),flowTex_.Get(),confTex_.Get(),previousSource_,sourceFrameId))return false;
             tracker_.transition(list,flowTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             ++metrics_.gpuDisExecuteCount;haveFlow=true;
@@ -3651,20 +3659,20 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             gpuTimer_.mark(list,GpuStage::Flow);
             if(!submitGraph(slot))return false;
             cpuTrace.mark("flowPrepare");
-            haveFlow=nvof_->execute(ring_.lastSignaledValue(),st);
+            haveFlow=nvof_->execute(ring_->lastSignaledValue(),st);
             cpuTrace.mark("nvofExecute");
             if(!haveFlow) { ++metrics_.nvofFrameFailures; mvecSource_="zero-motion-fallback (NVOF execute failed)"; }
             else {
                 ++metrics_.nvofExecuteCount;
                 auto waitForFlow=[&](){
                     const auto value=nvof_->nextOutValue()-1;
-                    const HRESULT hr=ring_.queue()->Wait(nvofOutFence_.Get(),value);
+                    const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),value);
                     if(FAILED(hr))veyra::log::error("graph",std::format("NVOF output queue wait value={} hr=0x{:X}",value,unsigned(hr)));
                     return SUCCEEDED(hr);
                 };
                 if(!waitForFlow())return false;
             }
-            list=ring_.acquireNext(slot,st);if(!list)return false;
+            list=ring_->acquireNext(slot,st);if(!list)return false;
             if(!flowRefine_||!haveFlow)gpuTimer_.mark(list,GpuStage::Flow,true);
             }
             if(haveFlow) {
@@ -4107,7 +4115,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 // Same direct queue, producer -> HIP handoff -> consumer. No
                 // CPU wait on this frame; only the normal allocator reuse bound.
                 if(!submitGraph(slot)||!layer->amd->enqueue())return false;
-                list=ring_.acquireNext(slot,st);if(!list)return false;
+                list=ring_->acquireNext(slot,st);if(!list)return false;
                 auto* neuralOutput=hdr?layer->amdHdrNeural():layer->finalRgba();
                 tracker_.transition(list,neuralOutput,D3D12_RESOURCE_STATE_COPY_DEST);
                 if(!layer->amd->recordOutputs(list,neuralOutput))return false;
@@ -4135,7 +4143,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // 4b. Evaluate on a FRESH list: a snippet constraint that the
             // single-layer path also honoured.
             if (!submitGraph(slot)) { veyra::log::error("graph", "submit before nr"); return false; }
-            ID3D12GraphicsCommandList* nlist = ring_.acquireNext(slot, st);
+            ID3D12GraphicsCommandList* nlist = ring_->acquireNext(slot, st);
             if (nlist == nullptr) { veyra::log::error("graph", "acquire nr list"); return false; }
             cpuTrace.mark("nrAcquire");
             list = nlist;
@@ -4443,8 +4451,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     }
     if(!runFg)gpuTimer_.resolve(list);
     if (!submitGraph(slot)) return false;
-    if(!runFg)gpuTimer_.submitted(ring_.lastSignaledValue());
-    out.videoFenceValue = ring_.lastSignaledValue();
+    if(!runFg)gpuTimer_.submitted(ring_->lastSignaledValue());
+    out.videoFenceValue = ring_->lastSignaledValue();
     out.videoFenceObject = context_.fence();
     if(dualPair){
         out.creatorRealLease=std::make_shared<FrameLease>();out.creatorRealLease->texture=genFrame_[dualRealSlot];out.creatorRealLease->slot=dualRealSlot;
@@ -4465,17 +4473,17 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // GPU producer -> PushFlow on the same queue (pack, network, resolve) -> GPU consumer.
             // A reset pair has no valid previous frame: nothing is generated for it.
             if(resetFg){
-                auto* rlist=ring_.acquireNext(slot,st);if(!rlist)return false;
+                auto* rlist=ring_->acquireNext(slot,st);if(!rlist)return false;
                 gpuTimer_.resolve(rlist);
                 if(!submitGraph(slot))return false;
-                gpuTimer_.submitted(ring_.lastSignaledValue());
+                gpuTimer_.submitted(ring_->lastSignaledValue());
                 continue;
             }
             if(predictBatch){
                 // PushFlow 2's Predict: the network runs once for the pair, for the half-way time; every
                 // forecast is then made from its grids, for a time AFTER this real frame.
                 if(sub==1){
-                    auto* plist=ring_.acquireNext(slot,st);if(!plist)return false;
+                    auto* plist=ring_->acquireNext(slot,st);if(!plist)return false;
                     gpuTimer_.mark(plist,GpuStage::FgBatch);gpuTimer_.mark(plist,GpuStage::Fg1);
                     tracker_.transition(plist,videoFrame_[1-parity].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                     tracker_.transition(plist,videoFrame_[parity].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -4485,7 +4493,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     if(!submitGraph(slot))return false;
                     if(!pushFlow_->infer()){failedBackend_=engine::FailedBackend::Fg;return false;}
                 }
-                auto* flist=ring_.acquireNext(slot,st);if(!flist)return false;
+                auto* flist=ring_->acquireNext(slot,st);if(!flist)return false;
                 tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
                 tracker_.transition(flist,videoFrame_[1-parity].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 tracker_.transition(flist,videoFrame_[parity].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -4511,10 +4519,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
                 if(sub==fgCalls){gpuTimer_.mark(flist,GpuStage::Fg1,true);gpuTimer_.mark(flist,GpuStage::FgBatch,true);gpuTimer_.resolve(flist);}
                 if(!submitGraph(slot))return false;
-                if(sub==fgCalls)gpuTimer_.submitted(ring_.lastSignaledValue());
+                if(sub==fgCalls)gpuTimer_.submitted(ring_->lastSignaledValue());
                 if(previewCheckpoint&&!reset)previewCheckpoint();
                 ++out.fgEvaluated;out.hasGenerated=true;out.genSlot=parity;out.fgPredict=true;
-                out.genFenceValue=ring_.lastSignaledValue();out.genFenceObject=context_.fence();out.generatedPtsMs=ptsMs+(ptsMs-prevPtsMs_)*0.5;
+                out.genFenceValue=ring_->lastSignaledValue();out.genFenceObject=context_.fence();out.generatedPtsMs=ptsMs+(ptsMs-prevPtsMs_)*0.5;
                 ++metrics_.fgSubmittedCandidates;
                 BatchFrame f;f.identity=out.batch.identity;f.kind=FrameKind::Generated;f.validity=GenerationValidity::Pending;f.subframe=sub;
                 f.pts100ns=pushflow::predict::pts(out.batch.a100ns,out.batch.b100ns,sub,outputMultiplier);
@@ -4529,7 +4537,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 if(f.pts100ns>out.batch.b100ns&&afterRealCount<afterReal.size())afterReal[afterRealCount++]=std::move(f);
                 continue;
             }
-            auto* plist=ring_.acquireNext(slot,st);if(!plist)return false;
+            auto* plist=ring_->acquireNext(slot,st);if(!plist)return false;
             if(sub==1){gpuTimer_.mark(plist,GpuStage::FgBatch);gpuTimer_.mark(plist,GpuStage::Fg1);}
             // With Crosshair Hold the pair PushFlow sees is the filled pair (fgInput is the real frame otherwise).
             tracker_.transition(plist,fgInput(1-parity),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -4542,7 +4550,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.transition(plist,fgInput(parity),D3D12_RESOURCE_STATE_COMMON);
             if(!submitGraph(slot))return false;
             if(!pushFlow_->infer()){failedBackend_=engine::FailedBackend::Fg;return false;}
-            auto* flist=ring_.acquireNext(slot,st);if(!flist)return false;
+            auto* flist=ring_->acquireNext(slot,st);if(!flist)return false;
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
             // The Fast tier rebuilds the picture from the full-resolution real frames.
             tracker_.transition(flist,fgInput(1-parity),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -4556,10 +4564,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
             if(sub==fgCalls){gpuTimer_.mark(flist,GpuStage::Fg1,true);gpuTimer_.mark(flist,GpuStage::FgBatch,true);gpuTimer_.resolve(flist);}
             if(!submitGraph(slot))return false;
-            if(sub==fgCalls)gpuTimer_.submitted(ring_.lastSignaledValue());
+            if(sub==fgCalls)gpuTimer_.submitted(ring_->lastSignaledValue());
             if(previewCheckpoint&&!reset)previewCheckpoint();
             ++out.fgEvaluated;out.hasGenerated=true;out.genSlot=parity;
-            out.genFenceValue=ring_.lastSignaledValue();out.genFenceObject=context_.fence();out.generatedPtsMs=(prevPtsMs_+ptsMs)*0.5;
+            out.genFenceValue=ring_->lastSignaledValue();out.genFenceObject=context_.fence();out.generatedPtsMs=(prevPtsMs_+ptsMs)*0.5;
             ++metrics_.fgSubmittedCandidates;
             BatchFrame f;f.identity=out.batch.identity;f.kind=FrameKind::Generated;f.validity=GenerationValidity::Pending;f.subframe=sub;
             f.pts100ns=FrameBatch::interpolate(out.batch.a100ns,out.batch.b100ns,sub,outputMultiplier);
@@ -4571,7 +4579,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // GPU producer -> AMF FRC on its own queue -> GPU consumer, ordered by
             // AMF's texture fences (queue waits, no CPU wait). One frame per pair.
             if(!amfFrc_->generate(int64_t(std::llround(ptsMs*10000.0)),resetFg)){failedBackend_=engine::FailedBackend::Fg;return false;}
-            auto* flist=ring_.acquireNext(slot,st);if(!flist)return false;
+            auto* flist=ring_->acquireNext(slot,st);if(!flist)return false;
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
             const bool copied=amfFrc_->copyOutput(flist,genFrame_[generatedSlot].Get());
             if(!copied&&!resetFg){veyra::log::error("amf-frc","AMF returned no interpolated frame for this pair");failedBackend_=engine::FailedBackend::Fg;return false;}
@@ -4582,10 +4590,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             gpuTimer_.mark(flist,GpuStage::Fg1,true);gpuTimer_.mark(flist,GpuStage::FgBatch,true);gpuTimer_.resolve(flist);
             if(!submitGraph(slot))return false;
             amfFrc_->submitted();
-            gpuTimer_.submitted(ring_.lastSignaledValue());
+            gpuTimer_.submitted(ring_->lastSignaledValue());
             if(previewCheckpoint&&!reset)previewCheckpoint();
             ++out.fgEvaluated;out.hasGenerated=!resetFg&&copied&&!amfFrc_->warmingUp();out.genSlot=parity;
-            out.genFenceValue=ring_.lastSignaledValue();out.genFenceObject=context_.fence();out.generatedPtsMs=(prevPtsMs_+ptsMs)*0.5;
+            out.genFenceValue=ring_->lastSignaledValue();out.genFenceObject=context_.fence();out.generatedPtsMs=(prevPtsMs_+ptsMs)*0.5;
             if(out.hasGenerated){
                 ++metrics_.fgSubmittedCandidates;
                 BatchFrame f;f.identity=out.batch.identity;f.kind=FrameKind::Generated;f.validity=GenerationValidity::Pending;f.subframe=sub;
@@ -4599,7 +4607,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // GPU producer -> CUDA interpolation -> GPU consumer. No per-frame
             // CPU fence waits/readback; the bounded command ring owns reuse.
             if(!vfgBackend_->generate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast)){failedBackend_=engine::FailedBackend::Fg;return false;}
-            auto* flist=ring_.acquireNext(slot,st);if(!flist)return false;
+            auto* flist=ring_->acquireNext(slot,st);if(!flist)return false;
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
             if(!vfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),generatedSlot)){failedBackend_=engine::FailedBackend::Fg;return false;}
             if(!resetFg)composeOverlay(flist,generatedSlot,parity,float(sub)/float(outputMultiplier));
@@ -4610,11 +4618,11 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             if(sub<fgCalls)gpuTimer_.mark(flist,GpuStage(unsigned(GpuStage::Fg1)+sub));
             else{gpuTimer_.mark(flist,GpuStage::FgBatch,true);gpuTimer_.resolve(flist);}
             if(!submitGraph(slot))return false;
-            if(sub==fgCalls)gpuTimer_.submitted(ring_.lastSignaledValue());
+            if(sub==fgCalls)gpuTimer_.submitted(ring_->lastSignaledValue());
             // VFG work is already submitted here; an older frame due now goes out.
             if(previewCheckpoint&&!reset)previewCheckpoint();
             ++out.fgEvaluated;out.hasGenerated=!resetFg;out.genSlot=parity;
-            out.genFenceValue=ring_.lastSignaledValue();out.genFenceObject=context_.fence();out.generatedPtsMs=(prevPtsMs_+ptsMs)*0.5;
+            out.genFenceValue=ring_->lastSignaledValue();out.genFenceObject=context_.fence();out.generatedPtsMs=(prevPtsMs_+ptsMs)*0.5;
             if(out.hasGenerated){
                 ++metrics_.fgSubmittedCandidates;
                 BatchFrame f;f.identity=out.batch.identity;f.kind=FrameKind::Generated;f.validity=GenerationValidity::Pending;f.subframe=sub;
@@ -4624,7 +4632,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             }
             continue;
         }
-        auto* flist=ring_.acquireNext(slot,st); if(!flist)return false;
+        auto* flist=ring_->acquireNext(slot,st); if(!flist)return false;
         // 边缘神盾: the refined vectors, same current->previous work-pixel units as baseFlow_.
         auto* motion=desc_.fgMotionProbe?desc_.fgMotionProbe:(haveFlow&&desc_.fgUsesFlow()?(flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nrZeroMotion_.Get());
         // PushFPS Crosshair Hold: the picture DLSS frame generation and FSR are given is the real frame with the
@@ -4681,7 +4689,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // the producer before recording its consumer; queue ordering owns
             // the dependency, with no CPU wait or additional source frame.
             if(!submitGraph(slot))return false;
-            flist=ring_.acquireNext(slot,st);if(!flist)return false;
+            flist=ring_->acquireNext(slot,st);if(!flist)return false;
         }
         cpuTrace.mark("fgEvaluate");
         if(previewCheckpoint&&!reset)previewCheckpoint();
@@ -4704,9 +4712,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(flist,depthTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
         if(sub==fgCalls)gpuTimer_.resolve(flist);
         if(!submitGraph(slot))return false;
-        if(sub==fgCalls)gpuTimer_.submitted(ring_.lastSignaledValue());
+        if(sub==fgCalls)gpuTimer_.submitted(ring_->lastSignaledValue());
         out.hasGenerated=!resetFg;
-        out.genSlot=parity; out.genFenceValue=ring_.lastSignaledValue();
+        out.genSlot=parity; out.genFenceValue=ring_->lastSignaledValue();
         out.genFenceObject=context_.fence();
         out.generatedPtsMs=(prevPtsMs_+ptsMs)*0.5;
         if(out.hasGenerated){
@@ -4723,7 +4731,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // the real frame (presentationReadyFence): it must cover the FG lists that
     // transition videoFrame_[parity] back to COMMON. Recording it before FG
     // (sweep A2, tried 2026-09-22) raised cross-queue barrier errors.
-    uploadFences_[parity]=ring_.lastSignaledValue();
+    uploadFences_[parity]=ring_->lastSignaledValue();
     // The capture callback must not rewrite this frame's buffer before the
     // lists submitted above have read it.
     if(gpuDirectFrame)gpuDirectFrame->gpuRead(context_.fence(),uploadFences_[parity]);
@@ -5010,7 +5018,7 @@ uint64_t EnhanceGraph::lastNvofSignal() const
     return (nvof_ && nvof_->initialized()) ? (nvof_->nextOutValue() - 1) : 0;
 }
 
-bool EnhanceGraph::usesComputeQueue() const {return ring_.queue()&&ring_.queue()->GetDesc().Type==D3D12_COMMAND_LIST_TYPE_COMPUTE;}
+bool EnhanceGraph::usesComputeQueue() const {return ring_->queue()&&ring_->queue()->GetDesc().Type==D3D12_COMMAND_LIST_TYPE_COMPUTE;}
 
 bool EnhanceGraph::nvofSessionInitialized() const
 {
@@ -5043,10 +5051,10 @@ void EnhanceGraph::shutdown()
     lastAppliedSettings_.reset();pausedNrSettings_.reset();
     if (!initialized_ && !coreHost_ && !nrAdapter_ && !nvof_ && !srcRgba_) return;
     for(unsigned i=0;i<2;++i)if(presentationFences_[i]){
-        const HRESULT hr=ring_.queue()->Wait(presentationFences_[i].Get(),presentationValues_[i]);
+        const HRESULT hr=ring_->queue()->Wait(presentationFences_[i].Get(),presentationValues_[i]);
         if(FAILED(hr))veyra::log::error("graph",std::format("presentation teardown wait hr=0x{:X}",unsigned(hr)));
     }
-    (void)ring_.drainQueue();(void)ring_.discardRecording();
+    (void)ring_->drainQueue();(void)ring_->discardRecording();
     presentationFences_={};presentationValues_={};
     for(auto& input:hardwareInputFrames_)input.reset();
     Status st = Status::Ok;

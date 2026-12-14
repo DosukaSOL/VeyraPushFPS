@@ -1332,3 +1332,8 @@ Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (
 
 Adapted the opt-in 60-to-30 long-pair policy and both settings surfaces. Preserve normal 2X playback and export, model timing, PushFlow prediction, and existing budget fallback.
 Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F04 · Veyra integration
+
+Adapted CaptureGraphPreparation, private D3D12 initialization fences, the pre-input ring handoff and the exact settings gate. Keep PushFPS in charge of queue choice, synchronous rollback and presenter opening. Skip background creation when two graphs would compete for NGX, the swapchain format would change or the device budget is low.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
