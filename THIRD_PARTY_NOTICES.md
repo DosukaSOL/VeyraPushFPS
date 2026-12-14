@@ -1323,3 +1323,5 @@ shader was consulted for the alpha contract; no OBS DLL is bundled here.
 Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0. The individual commits list the affected paths. No vendor binaries are included.
 
 - F08 (`89cd2c3bb7e4f534f57ee950c97f7b8f2ab5df53`). Use the optional runtime only when requested and present. Skip compatibility providers for native Ada 2x performance requests and retry the standard runtime once on NGX or frame generation rejection. Preserve stock runtime selection on RTX 30 and higher Ada multipliers. Keep existing export behavior.
+
+- F09 (`5e181e8e2c6c4c957144536fcdf5d4c7f6ae9a66`, `9eec2efbcf6b8a516efbb577c4189bf49ce17578`). Evaluate timestamped PushFPS load counters and DXGI observations at the existing status cadence. Warn on sustained saturation, slow scanout or persistent fullscreen composition. Discard stale samples and suppress repeat notices through recovery. Keep all priority, effect and multiplier choices under user control.

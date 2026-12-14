@@ -4753,6 +4753,24 @@
    "ru": "GPU был сброшен; повторное подключение карты захвата автоматически"
   },
   {
+   "zh": "GPU 持续满载，建议降低增强强度或关闭其他高负载程序",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "GPU 持續滿載，建議降低增強強度或關閉其他高負載程式",
+   "en": "GPU load has stayed high. Try reducing enhancement strength or closing other demanding apps.",
+   "ja": "GPU の高負荷が続いています。画質補正を弱めるか、負荷の高い他のアプリを閉じてください。",
+   "ko": "GPU 부하가 계속 높습니다. 화질 개선 강도를 낮추거나 부하가 큰 다른 앱을 닫아 보세요.",
+   "nl": "De GPU blijft zwaar belast. Verlaag de beeldverbetering of sluit andere zware apps.",
+   "de": "Die GPU ist dauerhaft stark ausgelastet. Schwäche die Bildverbesserung ab oder schließe andere rechenintensive Apps.",
+   "es": "La carga de la GPU sigue alta. Reduce la intensidad de las mejoras o cierra otras aplicaciones exigentes.",
+   "fr": "La charge du GPU reste élevée. Réduisez l’intensité des améliorations ou fermez les autres applications gourmandes.",
+   "it": "La GPU è sotto carico da tempo. Riduci l’intensità dei miglioramenti o chiudi le altre app impegnative.",
+   "pt-BR": "A carga da GPU continua alta. Reduza a intensidade dos aprimoramentos ou feche outros aplicativos pesados.",
+   "tr": "GPU yükü uzun süredir yüksek. Görüntü iyileştirme düzeyini düşürmeyi veya yoğun çalışan diğer uygulamaları kapatmayı deneyin.",
+   "ar": "لا يزال حمل وحدة الرسومات مرتفعًا. جرّب تقليل شدة تحسين الصورة أو إغلاق التطبيقات الأخرى كثيفة الاستخدام للموارد.",
+   "pl": "Obciążenie GPU utrzymuje się na wysokim poziomie. Zmniejsz siłę ulepszeń obrazu lub zamknij inne wymagające aplikacje.",
+   "ru": "Нагрузка на GPU долго остаётся высокой. Уменьшите интенсивность улучшения изображения или закройте другие ресурсоёмкие приложения."
+  },
+  {
    "zh": "GPU 设备已移除或驱动已重置；请稍后重新连接，可切换 NR 运行库后重试",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "GPU 裝置已移除或驅動已重置；請稍後重新連接，可切換 NR 執行庫後重試",
@@ -11701,6 +11719,24 @@
    "ru": "Верхняя половина"
   },
   {
+   "zh": "上屏等待持续偏高，建议降低补帧倍率或限制输出帧率",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "畫面顯示等待時間持續偏長，建議降低補幀倍率或限制輸出幀率",
+   "en": "Frames are taking too long to reach the display. Try lowering the frame generation multiplier or limiting the output frame rate.",
+   "ja": "画面に表示されるまでの待ち時間が長くなっています。フレーム生成倍率を下げるか、出力フレームレートを制限してください。",
+   "ko": "화면 표시 대기 시간이 계속 깁니다. 프레임 생성 배율을 낮추거나 출력 프레임 속도를 제한해 보세요.",
+   "nl": "Frames wachten te lang op weergave. Verlaag de factor voor framegeneratie of begrens de uitvoerfrequentie.",
+   "de": "Bilder warten zu lange auf die Anzeige. Verringere den Faktor für die Framegenerierung oder begrenze die Ausgabebildrate.",
+   "es": "Los fotogramas tardan demasiado en mostrarse. Baja el multiplicador de generación de fotogramas o limita la tasa de salida.",
+   "fr": "Les images mettent trop de temps à s’afficher. Réduisez le multiplicateur de génération d’images ou limitez la cadence de sortie.",
+   "it": "I fotogrammi impiegano troppo tempo per apparire. Riduci il moltiplicatore di generazione dei fotogrammi o limita la frequenza di uscita.",
+   "pt-BR": "Os quadros estão demorando para aparecer na tela. Diminua o multiplicador de geração de quadros ou limite a taxa de saída.",
+   "tr": "Karelerin ekranda görünmesi uzun sürüyor. Kare üretim çarpanını düşürmeyi veya çıkış kare hızını sınırlamayı deneyin.",
+   "ar": "تستغرق الإطارات وقتًا طويلًا للظهور على الشاشة. جرّب خفض معامل توليد الإطارات أو تحديد معدل إطارات الخرج.",
+   "pl": "Klatki zbyt długo czekają na wyświetlenie. Zmniejsz mnożnik generowania klatek lub ogranicz wyjściową liczbę klatek na sekundę.",
+   "ru": "Кадры слишком долго ждут вывода на экран. Уменьшите множитель генерации кадров или ограничьте выходную частоту кадров."
+  },
+  {
    "zh": "上次",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "上次",
@@ -17891,6 +17927,24 @@
    "ar": "VRAM continued growing by %1 GB in fullscreen. عادت (بلاباك) إلى نافذة هذه الدورة، مُبقيةً على وضعيات التعزيز. القضية غير مؤكدة يمكنك أن تُمكّن (OBS) من تطابق اللعبة في (ستينغز)، وإستئناف العمل، و اختبار الشاشة الكاملة مجدداً.",
    "pl": "VRAM stale wzrastał o %1 GB na pełnym ekranie. Odtwarzanie powróciło do okna tej sesji, zachowując ustawienia rozszerzenia. Przyczyna jest niepotwierdzona. Możesz włączyć kompatybilność OBS przechwytywania gier w ustawieniach, ponownym uruchomieniu i ponownie przetestować pełnoekranowy ekran.",
    "ru": "VRAM kept growing by %1 GB in fullscreen. Playback has returned to a window for this session, keeping enhancement settings. The cause is unconfirmed. You can enable OBS game capture compatibility in Settings, restart, and test fullscreen again."
+  },
+  {
+   "zh": "全屏画面持续经过桌面合成，可尝试关闭悬浮窗",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "全螢幕畫面持續經過桌面合成，可嘗試關閉浮動視窗",
+   "en": "Fullscreen frames are still being composited by the desktop. Try closing floating windows.",
+   "ja": "全画面表示でもデスクトップ合成が続いています。フローティングウィンドウを閉じてみてください。",
+   "ko": "전체 화면에서도 바탕 화면 합성이 계속되고 있습니다. 플로팅 창을 닫아 보세요.",
+   "nl": "Beelden op volledig scherm gaan nog steeds via de desktopcompositor. Sluit eventueel zwevende vensters.",
+   "de": "Auch im Vollbild läuft die Ausgabe über den Desktop-Compositor. Versuche, schwebende Fenster zu schließen.",
+   "es": "El escritorio sigue componiendo la imagen a pantalla completa. Prueba a cerrar las ventanas flotantes.",
+   "fr": "La composition du bureau reste active en plein écran. Essayez de fermer les fenêtres flottantes.",
+   "it": "La composizione del desktop rimane attiva a schermo intero. Prova a chiudere le finestre mobili.",
+   "pt-BR": "A composição da área de trabalho continua ativa em tela cheia. Tente fechar as janelas flutuantes.",
+   "tr": "Tam ekranda masaüstü birleştirme hâlâ etkin. Kayan pencereleri kapatmayı deneyin.",
+   "ar": "لا يزال سطح المكتب يدمج الإطارات في وضع ملء الشاشة. جرّب إغلاق النوافذ العائمة.",
+   "pl": "Kompozycja pulpitu jest nadal aktywna w trybie pełnoekranowym. Spróbuj zamknąć pływające okna.",
+   "ru": "В полноэкранном режиме по-прежнему используется композиция рабочего стола. Попробуйте закрыть плавающие окна."
   },
   {
    "zh": "全屏画面（双击画面 / F11）",
