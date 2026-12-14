@@ -1124,6 +1124,7 @@ struct QmlPlayerBridge::Impl {
                 s.srTarget = previous.srTarget; s.videoSrQuality = previous.videoSrQuality;
                 s.dlssSrModel = previous.dlssSrModel;
                 s.srPrescale = previous.srPrescale; s.srOutput = previous.srOutput;
+                s.smartSr = previous.smartSr;
                 s.dualSrEnabled=previous.dualSrEnabled;s.dualSrTarget=previous.dualSrTarget;s.dualSrQuality=previous.dualSrQuality;
             }
             if (!projected->firstOf(engine::EffectType::FrameGeneration)){

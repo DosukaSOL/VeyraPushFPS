@@ -1328,3 +1328,4 @@ Ported from [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo) un
 - Upsample Dolby Vision EL and guard HDR expansion with measured peaks (`87eb513f`, `d9db3fb9`, `20f6d31c`, `30130287`).
 - Guard shared motion and GPU context lifetimes during effect changes (`b1ef63aa`).
 - Add per-frame bilateral luma and chroma denoising to both editors (`72616fa3`, `cc20d5d3`).
+- Detect and reverse one or two scaling passes before RTX Video SR (`85c0f3e0`, `b243d8f5`, `1858b020`, `0ef42163`).

@@ -21,6 +21,7 @@ private:
     static bool parse(const std::string&,std::vector<UserPreset>&,std::wstring&);
     std::string serialize()const;
     std::filesystem::path path_;
+    std::filesystem::path picturePath_=std::filesystem::path(path_).concat(L".picture");
     std::vector<UserPreset> entries_;
     std::wstring default_,error_;
     bool corrupt_=false;
