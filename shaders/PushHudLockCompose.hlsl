@@ -4,6 +4,7 @@
 // pixels from the held real frame. A pixel is locked when it has been still for about a second
 // itself and it, or a neighbour that is just as still, has an edge: the inside of a thin stroke
 // and the pixel beside an edge belong to the overlay too. A pixel that moves is never locked.
+#include "HudLockWeight.hlsli"
 Texture2D<float4> generatedTex : register(t0);
 Texture2D<float4> heldTex : register(t1);
 Texture2D<float4> stateTex : register(t2);
@@ -18,30 +19,14 @@ cbuffer Constants : register(b0) {
     uint width, height, outputMode, flags;
     uint pad1, pad2, pad3, pad4;
 };
-float stillOf(float2 s) { return smoothstep(0.80, 0.95, s.x); }
-float edgeOf(float2 s) {
-    const float edge = outputMode == 1 ? 0.03 : 0.04;
-    return smoothstep(edge, edge * 2.5, s.y);
-}
 [numthreads(16, 16, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
     if (id.x >= width || id.y >= height) return;
     const float4 here = stateTex[id.xy];
     const int2 last = int2(width - 1, height - 1);
-    // Live HUD Lock, exactly as before 4.0 when it is the only rule in use.
-    float w = 0;
-    if ((flags & 1) != 0) {
-        const float still = stillOf(here.xy);
-        float edge = 0;
-        if (still > 0) {
-            [unroll] for (int y = -1; y <= 1; ++y)
-                [unroll] for (int x = -1; x <= 1; ++x) {
-                    const float2 q = stateTex[clamp(int2(id.xy) + int2(x, y), int2(0, 0), last)].xy;
-                    edge = max(edge, edgeOf(q) * stillOf(q));
-                }
-        }
-        w = still * edge;
-    }
+    // Only automatic HUD locking is limited to corners. The user's independent still rule
+    // and manual exclusion boxes keep their original coverage.
+    const float w = (flags & 1) ? hudStaticWeight(stateTex, id.xy, width, height, outputMode) : 0.0;
     // The still rule: the same in both real frames, with company, in a surrounding that mostly moves.
     // The surrounding is asked first: over a still picture (a menu) the test ends there for every pixel.
     bool keep = false;

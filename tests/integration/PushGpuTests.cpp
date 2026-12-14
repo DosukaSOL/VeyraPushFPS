@@ -1176,7 +1176,7 @@ void testHudStill(Gpu& gpu) {
 }
 
 void testHudLock(Gpu& gpu) {
-    constexpr uint32_t W = 256, H = 144;
+    constexpr uint32_t W = 384, H = 192;
     constexpr DXGI_FORMAT F = DXGI_FORMAT_R8G8B8A8_UNORM;
     auto* device = gpu.device.Get();
     Plane real[2]{{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}, {pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}};
@@ -1196,7 +1196,7 @@ void testHudLock(Gpu& gpu) {
         for (uint32_t y = 0; y < H; ++y)
             for (uint32_t x = 0; x < W; ++x) {
                 uint8_t v;
-                if (hud && hudAt(x, y)) v = ((x / 3) % 2) ? 230 : 25;
+                if (hud && (hudAt(x, y) || (x >= 145 && x < 230 && y >= 72 && y < 120))) v = ((x / 3) % 2) ? 230 : 25;
                 else {
                     uint32_t h = uint32_t(int(x) + shift) * 374761393u + uint32_t(int(y) + shift / 3) * 668265263u;
                     h = (h ^ (h >> 13)) * 1274126177u;
@@ -1244,6 +1244,23 @@ void testHudLock(Gpu& gpu) {
     std::printf("INFO hud lock: HUD pixels from the real frame %d/%d, moving pixels kept %d/%d\n", hudHeld, hudTotal, bgKept, bgTotal);
     check(hudHeld >= hudTotal * 95 / 100, "hud lock: the HUD comes from the held real frame");
     check(bgKept == bgTotal, "hud lock: the moving picture keeps the generated pixels");
+    // The equally sharp, equally stationary centre patch is scenery. A paused map must also
+    // lose its corner proof before the player drags it.
+    for (int n = 0; n < 5; ++n) {
+        const unsigned parity = unsigned(i++) & 1u;
+        gpu.begin();
+        auto up = recordFill(gpu, real[parity], last, states.get(real[parity].texture.Get()), D3D12_RESOURCE_STATE_COMMON);
+        states.set(real[parity].texture.Get(), D3D12_RESOURCE_STATE_COMMON);
+        check(lock.update(gpu.list.Get(), states, parity, false) && gpu.submitAndWait(), "hud lock: stopped map update");
+    }
+    check(generatedFrame(unsigned(i - 1) & 1u, out), "hud lock: compose a stopped map");
+    int frozen = 0;
+    for (size_t k = 0; k < out.size(); k += 4) frozen += out[k] != 128;
+    check(frozen == 0, "hud lock: no stale overlay when scenery stops moving");
+    // Re-arm so the disappearance check also covers an active lock.
+    for (int n = 0; n < 16; ++n, ++i) check(realFrame(i, true, false), "hud lock: resume");
+    check(generatedFrame(unsigned(i - 1) & 1u, out) && out[(20 * W + 60) * 4] == last[(20 * W + 60) * 4],
+          "hud lock: the corner re-arms when motion resumes");
     // The HUD goes away (a menu closes): released on that very frame.
     check(realFrame(i, false, false), "hud lock: a frame without the HUD runs");
     check(generatedFrame(unsigned(i) & 1u, out), "hud lock: composed after the HUD went away");

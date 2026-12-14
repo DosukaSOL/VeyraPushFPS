@@ -1317,3 +1317,8 @@ Linux OBS filter work is adopted from andreanjoes PR #96 at
 validates malformed cube LUTs, clears failed LUT selections, samples LUT texel
 centres and preserves premultiplied transparency. OBS's public colour-filter
 shader was consulted for the alpha contract; no OBS DLL is bundled here.
+
+### H01 · Veyra integration
+
+Adapted HudLockWeight.hlsli and HudLockUpdate.hlsl for the PushHudLock shaders. Motion proof occupies w, leaving z for the independent still rule. PushGpuTests covers stationary scenery, resumed movement and reset.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
