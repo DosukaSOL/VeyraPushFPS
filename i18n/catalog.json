@@ -1459,6 +1459,24 @@
    "ru": "%1 принимает только адреса сервера, начинающиеся с rtmps:"
   },
   {
+   "zh": "%1 声道",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "%1 聲道",
+   "en": "%1 channels",
+   "ja": "%1 チャンネル",
+   "ko": "%1채널",
+   "nl": "%1 kanalen",
+   "de": "%1 Kanäle",
+   "es": "%1 canales",
+   "fr": "%1 canaux",
+   "it": "%1 canali",
+   "pt-BR": "%1 canais",
+   "tr": "%1 kanal",
+   "ar": "%1 قنوات",
+   "pl": "Liczba kanałów: %1",
+   "ru": "Каналов: %1"
+  },
+  {
    "zh": "%1 已用于其他操作",
    "src": "src/ui/bridge/Preferences.cpp",
    "zh-TW": "%1 已用於其他操作",
@@ -4573,6 +4591,24 @@
    "ru": "G-SYNC или FreeSync: монитор обновляет изображение по приходу нового кадра, а не с фиксированной частотой, поэтому неровная частота кадров не даёт разрывов и рывков"
   },
   {
+   "zh": "GC573 的 HDMI LPCM 7.1 格式不可用；视频继续运行",
+   "src": "src/source/CaptureCardSource.cpp",
+   "zh-TW": "GC573 的 HDMI LPCM 7.1 格式無法使用，影片會繼續播放。",
+   "en": "GC573 HDMI LPCM 7.1 is unavailable. Video capture continues.",
+   "ja": "GC573 の HDMI LPCM 7.1 は利用できません。映像のキャプチャは続行します。",
+   "ko": "GC573의 HDMI LPCM 7.1을 사용할 수 없습니다. 영상 캡처는 계속됩니다.",
+   "nl": "GC573 HDMI LPCM 7.1 is niet beschikbaar. De video loopt door.",
+   "de": "HDMI-LPCM 7.1 ist auf der GC573 nicht verfügbar. Die Videoaufnahme läuft weiter.",
+   "es": "HDMI LPCM 7.1 no está disponible en la GC573. La captura de vídeo continúa.",
+   "fr": "Le format HDMI LPCM 7.1 de la GC573 est indisponible. La capture vidéo continue.",
+   "it": "HDMI LPCM 7.1 non è disponibile su GC573. Il video continua.",
+   "pt-BR": "O formato HDMI LPCM 7.1 da GC573 não está disponível. A captura de vídeo continua.",
+   "tr": "GC573 HDMI LPCM 7.1 kullanılamıyor. Video yakalama devam ediyor.",
+   "ar": "تنسيق HDMI LPCM 7.1 غير متاح على GC573. يستمر الفيديو.",
+   "pl": "HDMI LPCM 7.1 na GC573 jest niedostępne. Obraz jest nadal przechwytywany.",
+   "ru": "Формат HDMI LPCM 7.1 недоступен на GC573. Захват видео продолжается."
+  },
+  {
    "zh": "GPU / 输入 / 显示资源",
    "src": "include/veyra/engine/BackendRecovery.h",
    "zh-TW": "GPU / 輸入 / 顯示資源",
@@ -6767,6 +6803,24 @@
    "ar": "البث من الكمبيوتر يرسل الفأرة ولوحة المفاتيح إلى الكمبيوتر مباشرة، فلا حاجة إلى هذه الميزة هناك",
    "pl": "Strumieniowanie z PC wysyła mysz i klawiaturę prosto do komputera; tam to niepotrzebne",
    "ru": "Трансляция с ПК передаёт мышь и клавиатуру прямо на компьютер; там это не нужно"
+  },
+  {
+   "zh": "PCM 输入声道",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "PCM 輸入聲道",
+   "en": "PCM input channels",
+   "ja": "PCM 入力チャンネル",
+   "ko": "PCM 입력 채널",
+   "nl": "PCM-invoerkanalen",
+   "de": "PCM-Eingangskanäle",
+   "es": "Canales de entrada PCM",
+   "fr": "Canaux d’entrée PCM",
+   "it": "Canali PCM in ingresso",
+   "pt-BR": "Canais de entrada PCM",
+   "tr": "PCM giriş kanalları",
+   "ar": "قنوات إدخال PCM",
+   "pl": "Kanały wejściowe PCM",
+   "ru": "Входные каналы PCM"
   },
   {
    "zh": "PNG 图片 (*.png);;JPEG 图片 (*.jpg)",
@@ -15875,6 +15929,24 @@
    "ar": "الاستخدام",
    "pl": "Stosowanie",
    "ru": "Использовать"
+  },
+  {
+   "zh": "使用 5.1 或 7.1 PCM 时，请在 Windows 的扬声器配置中选择对应布局。",
+   "src": "qml/AudioSettingsDialog.qml",
+   "zh-TW": "使用 5.1 或 7.1 PCM 時，請在 Windows 的喇叭設定中選擇相對應的配置。",
+   "en": "For 5.1 or 7.1 PCM, select the matching speaker layout in Windows.",
+   "ja": "5.1 または 7.1 PCM を使うには、Windows で対応するスピーカー構成を選択します。",
+   "ko": "5.1 또는 7.1 PCM을 쓰려면 Windows 스피커 구성에서 해당 채널을 선택하세요.",
+   "nl": "Kies voor 5.1 of 7.1 PCM in Windows de juiste luidsprekerindeling.",
+   "de": "Wähle für 5.1- oder 7.1-PCM die passende Lautsprecherkonfiguration in Windows.",
+   "es": "Para PCM 5.1 o 7.1, selecciona la configuración de altavoces correspondiente en Windows.",
+   "fr": "Pour le PCM 5.1 ou 7.1, choisissez la configuration d’enceintes correspondante dans Windows.",
+   "it": "Per PCM 5.1 o 7.1, seleziona la disposizione corretta degli altoparlanti in Windows.",
+   "pt-BR": "Para PCM 5.1 ou 7.1, selecione a configuração de alto-falantes correspondente no Windows.",
+   "tr": "5.1 veya 7.1 PCM için Windows'ta eşleşen hoparlör düzenini seçin.",
+   "ar": "عند استخدام PCM 5.1 أو 7.1، اختر توزيع السماعات المطابق في Windows.",
+   "pl": "Dla PCM 5.1 lub 7.1 wybierz odpowiedni układ głośników w systemie Windows.",
+   "ru": "Для PCM 5.1 или 7.1 выберите соответствующую конфигурацию динамиков в Windows."
   },
   {
    "zh": "使用 Windows 实时字幕识别系统播放的声音，译文显示在 VeyraPushFPS 预览画面内。",
@@ -25868,6 +25940,24 @@
    "ru": "На хосте откройте веб-страницу Sunshine (https://host-IP:47990), перейдите на страницу PIN-кода, введите номер ниже и отправьте:"
   },
   {
+   "zh": "在主机上选择线性 PCM 7.1。重新连接采集后生效。",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "在主機上選擇線性 PCM 7.1。重新連線擷取後生效。",
+   "en": "Select Linear PCM 7.1 on the console. Applies when capture reconnects.",
+   "ja": "ゲーム機でリニア PCM 7.1 を選択します。キャプチャを再接続すると適用されます。",
+   "ko": "콘솔에서 리니어 PCM 7.1을 선택하세요. 캡처를 다시 연결하면 적용됩니다.",
+   "nl": "Kies lineaire PCM 7.1 op de console. Maak opnieuw verbinding om dit toe te passen.",
+   "de": "Wähle auf der Konsole lineares PCM 7.1. Die Einstellung gilt nach dem erneuten Verbinden der Aufnahme.",
+   "es": "Selecciona PCM lineal 7.1 en la consola. Se aplica al reconectar la captura.",
+   "fr": "Sélectionnez PCM linéaire 7.1 sur la console. Le réglage s’applique à la reconnexion de la capture.",
+   "it": "Seleziona PCM lineare 7.1 sulla console. Ricollegati per applicare la modifica.",
+   "pt-BR": "Selecione PCM linear 7.1 no console. A alteração é aplicada ao reconectar a captura.",
+   "tr": "Konsolda Doğrusal PCM 7.1 seçin. Yakalama yeniden bağlandığında geçerli olur.",
+   "ar": "اختر PCM الخطي 7.1 في جهاز الألعاب ثم أعد الاتصال لتطبيق التغيير.",
+   "pl": "Wybierz liniowy PCM 7.1 na konsoli. Połącz ponownie, aby zastosować zmianę.",
+   "ru": "Выберите линейный PCM 7.1 на консоли. Настройка вступит в силу при повторном подключении захвата."
+  },
+  {
    "zh": "在你的游戏画面上自动识别 HUD，或手动拖动方框",
    "src": "qml/PushGamePresetsDialog.qml",
    "zh-TW": "在你的遊戲畫面上自動辨識 HUD，或手動拖曳方框",
@@ -28152,24 +28242,6 @@
    "ar": "الترجمه الفرعيه الخارجيه فشلت %1 · %2",
    "pl": "Zewnętrzne wczytanie napisów nie powiodło się: %1 · %2",
    "ru": "Внешняя загрузка подзаголовка не удалась: %1 · %2"
-  },
-  {
-   "zh": "多声道片源混成双声道再输出（耳机）；关闭时按设备声道布局映射",
-   "src": "qml/AudioSettingsDialog.qml",
-   "zh-TW": "多聲道片源混成雙聲道再輸出（耳機）；關閉時按裝置聲道布局映射",
-   "en": "Mix multichannel sources down to stereo (headphones); when off, channels follow the device layout",
-   "ja": "マルチチャンネルのソースをステレオにまとめて出力（ヘッドホン向け）。オフ時はデバイスのチャンネル配置に従います",
-   "ko": "여러 오디오 채널을 스테레오(헤드폰)로 합칩니다. 끄면 출력 장치의 채널 구성을 따릅니다.",
-   "nl": "Meerkanaalsbronnen mixen tot stereo (hoofdtelefoons); wanneer uitgeschakeld volgen kanalen de apparaatopmaak",
-   "de": "Mischen Sie Mehrkanalquellen bis zu Stereo (Kopfhörer); Wenn Sie ausgeschaltet sind, folgen die Kanäle dem Gerätelayout",
-   "es": "Mezcle las fuentes multicanal hasta el estéreo (los auriculares); cuando se apaga, los canales siguen el diseño del dispositivo",
-   "fr": "Mélanger les sources multicanaux vers le bas à stéréo (headphones); lorsqu'elles sont désactivées, les canaux suivent la disposition de l'appareil",
-   "it": "Mescolare le sorgenti multicanale fino allo stereo (cuffie); quando è spento, i canali seguono il layout del dispositivo",
-   "pt-BR": "Misture fontes multicanais até estéreo (headphones); quando desligados, os canais seguem a disposição do dispositivo",
-   "tr": "Çok kanallık kaynakları stereo (headphones); ne zaman kapalı, kanallar cihazı takip eder",
-   "ar": "ميكس مصادر متعددة القنوات إلى ستريو (الهواتف المحمولة)؛ وعندما تنتهي، تتبع القنوات تصميم الأجهزة",
-   "pl": "Wymieszać źródła wielokanałowe aż do stereo (słuchawki); po wyłączeniu kanały podążają za układem urządzenia",
-   "ru": "Смешайте многоканальные источники вплоть до стерео (наушники); при выключении каналы следуют за компоновкой устройства."
   },
   {
    "zh": "多层 NR 可尝试前层 720p、末层 1080p；三层可尝试 480p / 720p / 1080p。降低前层分辨率会改变画面，视频导出同样按各层所选分辨率处理。",
@@ -40375,6 +40447,24 @@
    "ar": "جميع التحسينات",
    "pl": "Wszystkie ulepszenia wyłączone",
    "ru": "Все улучшения отключены"
+  },
+  {
+   "zh": "所选多声道 PCM 输入不可用；视频继续运行",
+   "src": "src/source/CaptureCardSource.cpp",
+   "zh-TW": "所選多聲道 PCM 輸入無法使用，影像擷取會繼續。",
+   "en": "The selected multichannel PCM input is unavailable. Video capture continues.",
+   "ja": "選択したマルチチャンネル PCM 入力は利用できません。映像のキャプチャは続行します。",
+   "ko": "선택한 다채널 PCM 입력을 사용할 수 없습니다. 영상 캡처는 계속됩니다.",
+   "nl": "De gekozen meerkanaals PCM-ingang is niet beschikbaar. De video loopt door.",
+   "de": "Der gewählte Mehrkanal-PCM-Eingang ist nicht verfügbar. Die Videoaufnahme läuft weiter.",
+   "es": "La entrada PCM multicanal seleccionada no está disponible. La captura de vídeo continúa.",
+   "fr": "L’entrée PCM multicanal sélectionnée est indisponible. La capture vidéo continue.",
+   "it": "L'ingresso PCM multicanale selezionato non è disponibile. Il video continua.",
+   "pt-BR": "A entrada PCM multicanal selecionada não está disponível. A captura de vídeo continua.",
+   "tr": "Seçili çok kanallı PCM girişi kullanılamıyor; video yakalama devam ediyor.",
+   "ar": "إدخال PCM متعدد القنوات المحدد غير متاح. يستمر الفيديو.",
+   "pl": "Wybrane wielokanałowe wejście PCM jest niedostępne. Obraz jest nadal przechwytywany.",
+   "ru": "Выбранный многоканальный вход PCM недоступен. Захват видео продолжается."
   },
   {
    "zh": "所选文件的音轨与内嵌字幕",
@@ -62934,7 +63024,7 @@
   },
   {
    "zh": "立体声",
-   "src": "qml/PcSourceDialog.qml",
+   "src": "qml/AudioSettingsDialog.qml",
    "zh-TW": "立體聲",
    "en": "Stereo",
    "ja": "ステレオ",
@@ -62949,24 +63039,6 @@
    "ar": "ستيريو",
    "pl": "Stereo",
    "ru": "Стерео"
-  },
-  {
-   "zh": "立体声下混",
-   "src": "qml/AudioSettingsDialog.qml",
-   "zh-TW": "立體聲下混",
-   "en": "Stereo downmix",
-   "ja": "ステレオダウンミックス",
-   "ko": "스테레오 다운믹스",
-   "nl": "Stereo-downmix",
-   "de": "Stereo-Downmix",
-   "es": "Mezcla estéreo",
-   "fr": "Mixage stéréo",
-   "it": "Downmix stereo",
-   "pt-BR": "Downmix estéreo",
-   "tr": "Stereo downmix",
-   "ar": "دمج ستيريو",
-   "pl": "Downmix stereo",
-   "ru": "Сведение в стерео"
   },
   {
    "zh": "立即保存，下次启动游戏时生效。游戏里按 Ctrl+Shift+N 打开的菜单也有这些设置，还有更多，并且可以边玩边调。",
@@ -65832,7 +65904,7 @@
   },
   {
    "zh": "自动",
-   "src": "qml/CaptureSourceDialog.qml",
+   "src": "qml/AudioSettingsDialog.qml",
    "zh-TW": "自動",
    "en": "Auto",
    "ja": "自動",
@@ -74599,6 +74671,24 @@
    "ru": "Выход занимает только один вход"
   },
   {
+   "zh": "输出声道",
+   "src": "qml/AudioSettingsDialog.qml",
+   "zh-TW": "輸出聲道",
+   "en": "Output channels",
+   "ja": "出力チャンネル",
+   "ko": "출력 채널",
+   "nl": "Uitvoerkanalen",
+   "de": "Ausgabekanäle",
+   "es": "Canales de salida",
+   "fr": "Canaux de sortie",
+   "it": "Canali di uscita",
+   "pt-BR": "Canais de saída",
+   "tr": "Çıkış kanalları",
+   "ar": "قنوات الإخراج",
+   "pl": "Kanały wyjściowe",
+   "ru": "Каналы вывода"
+  },
+  {
    "zh": "输出封装器不可用",
    "src": "src/engine/ExportStreams.cpp",
    "zh-TW": "輸出封裝器不可用",
@@ -77335,6 +77425,24 @@
    "ru": "Выбрать…"
   },
   {
+   "zh": "选择与主机一致的声道布局。重新连接采集后生效。",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "選擇與主機相同的聲道配置。重新連線擷取後生效。",
+   "en": "Match the console’s speaker layout. Applies when capture reconnects.",
+   "ja": "ゲーム機と同じチャンネル構成を選択します。キャプチャを再接続すると適用されます。",
+   "ko": "콘솔의 스피커 구성과 맞춰 선택하세요. 캡처를 다시 연결하면 적용됩니다.",
+   "nl": "Kies dezelfde kanaalindeling als op de console. Maak opnieuw verbinding om dit toe te passen.",
+   "de": "Wähle dieselbe Lautsprecherkonfiguration wie auf der Konsole. Die Einstellung gilt nach dem erneuten Verbinden der Aufnahme.",
+   "es": "Elige la misma configuración de altavoces que en la consola. Se aplica al reconectar la captura.",
+   "fr": "Choisissez la même configuration d’enceintes que sur la console. Le réglage s’applique à la reconnexion de la capture.",
+   "it": "Scegli la stessa disposizione dei canali della console. Ricollegati per applicare la modifica.",
+   "pt-BR": "Escolha a mesma configuração de alto-falantes do console. A alteração é aplicada ao reconectar a captura.",
+   "tr": "Konsolun hoparlör düzeniyle eşleştirin. Yakalama yeniden bağlandığında uygulanır.",
+   "ar": "اختر توزيع القنوات نفسه المستخدم في جهاز الألعاب ثم أعد الاتصال لتطبيق التغيير.",
+   "pl": "Wybierz ten sam układ kanałów co na konsoli. Połącz ponownie, aby zastosować zmianę.",
+   "ru": "Выберите ту же конфигурацию динамиков, что и на консоли. Настройка вступит в силу при повторном подключении захвата."
+  },
+  {
    "zh": "选择从 Apex Compute 下载的 ANR 压缩包",
    "src": "src/ui/bridge/PushFps.cpp",
    "zh-TW": "選擇從 Apex Compute 下載的 ANR 壓縮檔",
@@ -79043,6 +79151,24 @@
    "ar": "جهاز التسجيل الصوتي أو شكل PCM غير متاح؛ ويستمر تشغيل الفيديو",
    "pl": "Urządzenie audio przechwytywania lub format PCM jest niedostępny; wideo utrzymuje działanie",
    "ru": "Звуковое устройство захвата или формат PCM недоступны; видео продолжает работать"
+  },
+  {
+   "zh": "采集音频输入",
+   "src": "qml/AudioSettingsDialog.qml",
+   "zh-TW": "擷取音訊輸入",
+   "en": "Capture audio input",
+   "ja": "キャプチャ音声入力",
+   "ko": "캡처 오디오 입력",
+   "nl": "Audio-ingang voor opname",
+   "de": "Aufnahme-Audioeingang",
+   "es": "Entrada de audio de captura",
+   "fr": "Entrée audio de capture",
+   "it": "Ingresso audio di acquisizione",
+   "pt-BR": "Entrada de áudio da captura",
+   "tr": "Yakalama ses girişi",
+   "ar": "إدخال صوت الالتقاط",
+   "pl": "Wejście przechwytywania dźwięku",
+   "ru": "Аудиовход захвата"
   },
   {
    "zh": "采集颜色格式发生变化，请重新连接",

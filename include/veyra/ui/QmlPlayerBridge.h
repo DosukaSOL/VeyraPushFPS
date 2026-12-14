@@ -159,6 +159,9 @@ class QmlPlayerBridge : public QObject {
     // only has compressed ones (source/PushCaptureSharper.h). Empty, or one entry {fps, pixel}.
     Q_PROPERTY(QVariantList captureSharperFormat READ captureSharperFormat NOTIFY captureChanged)
     Q_PROPERTY(QVariantList captureAudioInputs READ captureAudioInputs NOTIFY captureChanged)
+    Q_PROPERTY(QString captureAudioInputStatus READ captureAudioInputStatus NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantList captureAudioLayouts READ captureAudioLayouts NOTIFY captureChanged)
+    Q_PROPERTY(int captureAudioChannels READ captureAudioChannels WRITE setCaptureAudioChannels NOTIFY captureChanged)
     Q_PROPERTY(int captureAudioChoice READ captureAudioChoice WRITE setCaptureAudioChoice NOTIFY captureChanged)
     // PushFPS: the card's own sound input where that is beyond doubt (an id as in captureAudioInputs; -1 none).
     Q_PROPERTY(int captureAudioSuggestion READ captureAudioSuggestion NOTIFY captureChanged)
@@ -810,6 +813,10 @@ public:
     int captureAudioChoice() const;
     int captureAudioSuggestion() const;
     void setCaptureAudioChoice(int choice);
+    QString captureAudioInputStatus() const;
+    QVariantList captureAudioLayouts() const;
+    int captureAudioChannels() const;
+    void setCaptureAudioChannels(int channels);
     int captureColorSpace() const;
     void setCaptureColorSpace(int value);
     int captureColorRange() const;

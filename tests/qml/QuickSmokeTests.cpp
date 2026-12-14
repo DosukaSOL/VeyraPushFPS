@@ -383,6 +383,16 @@ QtObject {
     property string sourceKind: ""
     // PushFPS Check my setup (PushDiagnoseDialog.qml): what the capture dialog knows of the card.
     property var captureSharperFormat: []
+    property var audioTracks: []
+    property var audioDevices: []
+    property string audioOutputStatus: ""
+    property string captureAudioInputStatus: ""
+    property int audioOffsetMs: 0
+    property bool audioSkewKnown: false
+    function refreshAudioDevices() {}
+    property var captureAudioInputs: []
+    property var captureAudioLayouts: []
+    property int captureAudioChannels: 0
     property int captureAudioChoice: -2
     property int captureAudioSuggestion: -1
     // PushFPS streaming mode scenes and video playback mode (tst_push_studio.qml, tst_push_watch.qml).

@@ -7,6 +7,7 @@ DialogLayer {
     required property var legacyPicker
     signal guideRequested()
     id: captureDialog
+    readonly property bool pcmOnlyInput: Array.from(veyra.captureAudioInputs || []).some(input => input.id === veyra.captureAudioChoice && input.pcmOnly === true)
     property bool onboardingActive: false
     instantTransition: onboardingActive
     objectName: "capture-dialog"
@@ -371,7 +372,8 @@ DialogLayer {
     DialogGroup {
         VRow {
             label: qsTr("音频输入")
-            hint: qsTr("录制采集卡声音需选择输入；本机监听可独立关闭")
+            hint: captureDialog.pcmOnlyInput ? qsTr("在主机上选择线性 PCM 7.1。重新连接采集后生效。")
+                                            : qsTr("录制采集卡声音需选择输入；本机监听可独立关闭")
             VSelect {
                 objectName: "capture-audio"
                 implicitWidth: 260
@@ -436,6 +438,18 @@ DialogLayer {
             }
         }
         VRow {
+            visible: veyra.captureAudioLayouts.length > 0
+            label: qsTr("PCM 输入声道")
+            hint: qsTr("选择与主机一致的声道布局。重新连接采集后生效。")
+            VSeg {
+                objectName: "capture-audio-pcm-layout"
+                options: veyra.captureAudioLayouts
+                current: String(veyra.captureAudioChannels)
+                onPicked: id => veyra.captureAudioChannels = Number(id)
+            }
+        }
+        VRow {
+            visible: !captureDialog.pcmOnlyInput && veyra.captureAudioChannels === 0
             label: qsTr("Dolby / DTS 位流")
             VSeg {
                 objectName: "capture-audio-ingress"
