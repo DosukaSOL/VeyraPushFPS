@@ -750,6 +750,27 @@ VPage {
                             NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 性能档（宽高减半）") }
                             VSwitch { objectName: "node-amd-half"; checked: veyra.amdFlowHalf; onToggled: checked => veyra.amdFlowHalf = checked }
                         }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 0
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("NVIDIA 光流网格") }
+                            VSeg {
+                                objectName: "node-nvof-grid"
+                                options: [4,2,1].map(n => ({id:String(n),label:n+"×"+n}))
+                                current: String(veyra.nvidiaFlowGrid || 4)
+                                onPicked: id => veyra.nvidiaFlowGrid = Number(id)
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 1
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 前景稳流（实验）") }
+                            VSwitch {
+                                objectName: "node-amd-foreground"
+                                checked: veyra.amdFlowObject
+                                onToggled: checked => veyra.amdFlowObject = checked
+                            }
+                        }
                         DedupModeRow { backend: veyra; namePrefix: "node"; showHelp: false }
                         Text {
                             Layout.fillWidth: true

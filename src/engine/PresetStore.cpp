@@ -62,7 +62,7 @@ std::string PresetStore::serialize()const{
     const bool picture=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){const auto& s=p.settings;
         if(s.residual.fineTune!=NrFineTuneSettings{}||s.model.hdrHighlightProtection)return true;
         for(unsigned i=0;i<s.nrLayerCount;++i)if(s.nrLayers[i].residual.fineTune!=NrFineTuneSettings{}||s.nrLayers[i].model.hdrHighlightProtection)return true;
-        return deblurVideoSr(p.settings.videoSrQuality)||deblurVideoSr(p.settings.dualSrQuality)||p.settings.fsrSrVersion!=FsrSrVersion::Auto||p.settings.fsrSrSharpness!=0||p.settings.vsrStrength!=100||p.settings.smartSr||amdVideoSr(p.settings.videoSrQuality)||amdVideoSr(p.settings.dualSrQuality)||p.settings.videoSrQuality==kVideoSrXess||p.settings.dualSrQuality==kVideoSrXess;});
+        return deblurVideoSr(p.settings.videoSrQuality)||deblurVideoSr(p.settings.dualSrQuality)||p.settings.nvidiaFlowGrid!=kDefaultNvidiaFlowGrid||p.settings.amdFlowObject||p.settings.fsrSrVersion!=FsrSrVersion::Auto||p.settings.fsrSrSharpness!=0||p.settings.vsrStrength!=100||p.settings.smartSr||amdVideoSr(p.settings.videoSrQuality)||amdVideoSr(p.settings.dualSrQuality)||p.settings.videoSrQuality==kVideoSrXess||p.settings.dualSrQuality==kVideoSrXess;});
     const bool exclusion=picture||std::any_of(entries_.begin(),entries_.end(),[](const auto& p){
         return p.settings.exclusion!=ProtectionSettings{}||std::any_of(p.settings.protection.regions.begin(),
             p.settings.protection.regions.end(),[](const auto& region){return region.ellipse;});
@@ -113,7 +113,7 @@ std::string PresetStore::serialize()const{
                 o<<' '<<s.nrLayers[i].model.hdrHighlightProtection;writeNrFineTune(o,s.nrLayers[i].residual.fineTune);
             }
         }
-        if(picture)o<<' '<<uint32_t(s.fsrSrVersion)<<' '<<s.fsrSrSharpness<<' '<<s.vsrStrength<<' '<<s.smartSr;
+        if(picture)o<<' '<<s.nvidiaFlowGrid<<' '<<s.amdFlowObject<<' '<<uint32_t(s.fsrSrVersion)<<' '<<s.fsrSrSharpness<<' '<<s.vsrStrength<<' '<<s.smartSr;
         o<<'\n';
     }return o.str();
 }
@@ -201,7 +201,7 @@ bool PresetStore::parse(const std::string& data,std::vector<UserPreset>& out,std
             if(!(in>>s.model.hdrHighlightProtection)||!readNrFineTune(in,s.residual.fineTune))return false;
             for(unsigned j=0;j<s.nrLayerCount;++j)if(!(in>>s.nrLayers[j].model.hdrHighlightProtection)||!readNrFineTune(in,s.nrLayers[j].residual.fineTune))return false;
         }
-        if(version>=38){uint32_t fsr=0;int smart=0;if(!(in>>fsr>>s.fsrSrSharpness>>s.vsrStrength>>smart)||fsr>=kFsrSrVersionCount||s.fsrSrSharpness>100||s.vsrStrength>100||smart<0||smart>1)return false;s.fsrSrVersion=FsrSrVersion(fsr);s.smartSr=smart!=0;}
+        if(version>=38){uint32_t fsr=0;int smart=0;if(!(in>>s.nvidiaFlowGrid>>s.amdFlowObject>>fsr>>s.fsrSrSharpness>>s.vsrStrength>>smart)||!validNvidiaFlowGrid(s.nvidiaFlowGrid)||fsr>=kFsrSrVersionCount||s.fsrSrSharpness>100||s.vsrStrength>100||smart<0||smart>1)return false;s.fsrSrVersion=FsrSrVersion(fsr);s.smartSr=smart!=0;}
         if(!s.validate().empty())return false;out.push_back(std::move(p));
     }
     in>>std::ws;if(!in.eof())return false;

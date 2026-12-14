@@ -466,6 +466,17 @@ veyra_add_compute_shader(veyra_shader_hdr_coverage HdrCurveCoverage)
 # NvofDensify: SHORT2 S10.5 raw flow -> workingExtent float2 + confidence.
 veyra_add_compute_shader(veyra_shader_nvof_densify NvofDensify)
 veyra_add_compute_shader(veyra_shader_nr_downsample NrDownsample)
+veyra_add_compute_shader(veyra_shader_amd_pyr_luma AmdPyrLuma)
+veyra_add_compute_shader(veyra_shader_amd_pyr_down AmdPyrDown)
+veyra_add_compute_shader(veyra_shader_amd_phase_fft AmdPhaseFft)
+veyra_add_compute_shader(veyra_shader_amd_phase_cross AmdPhaseCross)
+veyra_add_compute_shader(veyra_shader_amd_phase_argmax AmdPhaseArgmax)
+veyra_add_compute_shader(veyra_shader_amd_object_win_search AmdObjectWinSearch)
+veyra_add_compute_shader(veyra_shader_amd_object_flow_final AmdObjectFlowFinal)
+veyra_add_compute_shader(veyra_shader_amd_object_plane_fit AmdObjectPlaneFit)
+veyra_add_compute_shader(veyra_shader_amd_object_plane_expand AmdObjectPlaneExpand)
+veyra_add_compute_shader(veyra_shader_amd_thin_grow AmdThinGrow)
+veyra_add_compute_shader(veyra_shader_amd_motion_blur AmdMotionBlur)
 veyra_add_compute_shader(veyra_shader_nr_residual NrResidualComposite)
 veyra_add_compute_shader(veyra_shader_nr_temporal NrTemporal)
 # Stage-5 output stabiliser (anti-flicker, default off).
@@ -802,7 +813,7 @@ endif()
 # EnhanceGraph (the real GPU chain) needs the NGX + NVOF backends; wire it
 # into veyra_pipeline only when both exist so bare contract builds still work.
 if(TARGET veyra_ngx AND TARGET veyra_nvof AND VEYRA_FFMPEG_ROOT)
-  target_sources(veyra_pipeline PRIVATE src/pipeline/EnhanceGraph.cpp src/pipeline/NrTemporalPass.cpp src/pipeline/NrHoldPass.cpp src/pipeline/NrReusePass.cpp src/core/SceneCadenceAnalyzer.cpp)
+  target_sources(veyra_pipeline PRIVATE src/pipeline/EnhanceGraph.cpp src/pipeline/AmdFlowPyramid.cpp src/pipeline/NrTemporalPass.cpp src/pipeline/NrHoldPass.cpp src/pipeline/NrReusePass.cpp src/core/SceneCadenceAnalyzer.cpp)
   target_include_directories(veyra_pipeline PRIVATE ${FFMPEG_INCLUDE_DIRS})
   target_link_libraries(veyra_pipeline PRIVATE veyra_ngx veyra_nvof ${FFMPEG_LIBRARIES})
   add_dependencies(veyra_pipeline
@@ -919,6 +930,7 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
 
   # veyra_sources: product input sources (Playbook R3/R7). MediaFileSource
   # composes veyra_media; no second decode implementation exists.
+  add_dependencies(veyra_pipeline veyra_shader_amd_pyr_luma veyra_shader_amd_pyr_down veyra_shader_amd_phase_fft veyra_shader_amd_phase_cross veyra_shader_amd_phase_argmax veyra_shader_amd_object_win_search veyra_shader_amd_object_flow_final veyra_shader_amd_object_plane_fit veyra_shader_amd_object_plane_expand veyra_shader_amd_thin_grow veyra_shader_amd_motion_blur)
   add_dependencies(veyra_pipeline veyra_shader_push_overlay veyra_shader_push_overlay_fill veyra_shader_push_overlay_compose veyra_shader_push_hud_lock_update veyra_shader_push_hud_lock_compose veyra_shader_push_hud_still veyra_shader_push_compare_sbs veyra_shader_push_compare_vertical veyra_shader_push_compare_raw veyra_shader_push_compare_overlay veyra_shader_push_layer_blend veyra_shader_push_canvas_convert veyra_shader_push_ambient_down veyra_shader_push_ambient_blur veyra_shader_effect_exclusion veyra_shader_sr_resolve veyra_shader_sr_resolve_2x veyra_shader_nr_downsample veyra_shader_nr_residual veyra_shader_nr_temporal veyra_shader_nr_hold veyra_shader_nr_reuse_compose veyra_shader_nr_reuse_warp veyra_shader_flow_adapt veyra_shader_flow_refine veyra_shader_flow_fill veyra_shader_flow_claim veyra_shader_vfg_shot_change)
   add_library(veyra_sources STATIC
     src/source/NativeCaptureSink.cpp

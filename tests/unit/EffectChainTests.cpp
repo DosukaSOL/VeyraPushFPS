@@ -2100,6 +2100,10 @@ int main() {
             check(d.fsrSrVersion==FsrSrVersion::Fsr31&&d.fsrSrSharpness==.25f,"FSR version and RCAS are independent from VSR");
             xess.fsrSrSharpness=101;check(!xess.validate().empty(),"invalid RCAS rejected");
             xess.fsrSrSharpness=0;
+            xess.nvidiaFlowGrid=2; xess.amdFlowObject=true;describeStages(file,xess,d);
+            check(d.nvidiaFlowGrid==2&&d.amdFlowObject,"flow quality choices reach the graph");
+            xess.nvidiaFlowGrid=3;check(!xess.validate().empty(),"only supported NVIDIA grid requests are accepted");
+            xess.nvidiaFlowGrid=4;
             xess.vsrStrength=101; check(!xess.validate().empty(),"reject VSR strengths over 100 percent");
         }
         s.videoSrQuality=kVideoSrFsr;describeStages(r,s,d);check(d.dualSr&&s.activeVideoSettings().dualSrEnabled&&d.videoSrQuality==kVideoSrFsr&&d.dualSrQuality==1,

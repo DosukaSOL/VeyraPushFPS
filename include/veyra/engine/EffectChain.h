@@ -243,6 +243,8 @@ struct ChainGlobalSettings {
     FlowQuality flow = FlowQuality::Balanced;
     OpticalFlowBackend opticalFlowBackend = OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution = false;
+    uint32_t nvidiaFlowGrid = kDefaultNvidiaFlowGrid;
+    bool amdFlowObject = false;
     pipeline::NrSizePolicy nrPolicy = pipeline::NrSizePolicy::Realtime;
     HdrOutputMode hdrOutputMode=HdrOutputMode::Hdr10;
     MotionSource fgMotion=MotionSource::Automatic,srMotion=MotionSource::OpticalFlow,nrMotion=MotionSource::OpticalFlow;

@@ -3097,6 +3097,24 @@
    "ru": "Оптический поток AMD"
   },
   {
+   "zh": "AMD 前景稳流（实验）",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "AMD 前景穩流（實驗）",
+   "en": "AMD foreground flow stabilization (experimental)",
+   "ja": "AMD 前景フロー安定化（実験）",
+   "ko": "AMD 전경 흐름 안정화 (실험)",
+   "nl": "AMD-voorgrondstabilisatie (experimenteel)",
+   "de": "AMD-Vordergrundstabilisierung (experimentell)",
+   "es": "Estabilización de primer plano AMD (experimental)",
+   "fr": "Stabilisation du premier plan AMD (expérimental)",
+   "it": "Stabilizzazione del primo piano AMD (sperimentale)",
+   "pt-BR": "Estabilização de primeiro plano AMD (experimental)",
+   "tr": "AMD ön plan akışı sabitleme (deneysel)",
+   "ar": "تثبيت تدفق المقدمة AMD (تجريبي)",
+   "pl": "Stabilizacja ruchu pierwszego planu AMD (eksperymentalna)",
+   "ru": "Стабилизация движения переднего плана AMD (экспериментально)"
+  },
+  {
    "zh": "AMD 性能档",
    "src": "qml/ProPage.qml",
    "zh-TW": "AMD 性能檔",
@@ -6731,6 +6749,24 @@
    "ar": "طبقة NVIDIA داخل اللعبة",
    "pl": "Nakładka NVIDIA w grze",
    "ru": "Внутриигровой оверлей NVIDIA"
+  },
+  {
+   "zh": "NVIDIA 光流网格",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "NVIDIA 光流網格",
+   "en": "NVIDIA optical flow grid",
+   "ja": "NVIDIA オプティカルフローのグリッド",
+   "ko": "NVIDIA 광학 흐름 격자",
+   "nl": "NVIDIA-raster voor optische stroom",
+   "de": "NVIDIA-Raster für optischen Fluss",
+   "es": "Cuadrícula de flujo óptico de NVIDIA",
+   "fr": "Grille de flux optique NVIDIA",
+   "it": "Griglia di flusso ottico NVIDIA",
+   "pt-BR": "Grade de fluxo óptico da NVIDIA",
+   "tr": "NVIDIA optik akış ızgarası",
+   "ar": "شبكة التدفق البصري NVIDIA",
+   "pl": "Siatka przepływu optycznego NVIDIA",
+   "ru": "Сетка оптического потока NVIDIA"
   },
   {
    "zh": "NVIDIA 帧生成有三个模型。「高」在物体边缘、头发和细小物体上最稳，每帧也最吃显卡；显卡跟不上时目标帧率会掉，换回「中」即可。",

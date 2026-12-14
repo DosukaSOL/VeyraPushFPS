@@ -55,7 +55,7 @@ struct SwsContext;
 struct NVSDK_NGX_Parameter;
 struct NVSDK_NGX_Handle;
 namespace veyra::guidance { class AmdOpticalFlow; class GpuDisOpticalFlow; }
-namespace veyra::pipeline { class VfgBackend; class VfxSrBackend; }
+namespace veyra::pipeline { class VfgBackend; class VfxSrBackend; class AmdFlowPyramid; }
 
 namespace veyra::gfx {
 class AmfVideoSrBackend;
@@ -189,6 +189,8 @@ struct EnhanceGraphDesc {
     engine::FlowQuality flowQuality=engine::FlowQuality::Balanced;
     engine::OpticalFlowBackend opticalFlowBackend=engine::OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution=false;
+    uint32_t nvidiaFlowGrid=engine::kDefaultNvidiaFlowGrid;
+    bool amdFlowObject=false;
     // XeSS motion refinement with the optical-flow source (UI "边缘神盾"): FlowRefine/
     // FlowFill plus NVOF forward-backward or FidelityFX FlowClaim. Off: validated flow.
     bool fgMotionRefine=true;
@@ -996,6 +998,8 @@ private:
     engine::FailedBackend failedBackend_=engine::FailedBackend::None;
     bool createResources();
     bool initZeroAndDepthTextures();
+    bool needsExternalFlow() const;
+    bool prepareNvofGrid();
     bool initNvof();
     bool initNgxFeatures();
     bool initFsrSr();
@@ -1326,6 +1330,8 @@ private:
     std::unique_ptr<ngx::DlssNrRuntimeAdapter> nrAdapter_;
     std::unique_ptr<ngx::DlssSrBackend> srBackend_;
     std::unique_ptr<guidance::AmdOpticalFlow> amdOf_;
+    std::unique_ptr<AmdFlowPyramid> amdPyr_;
+    uint32_t amdPyrFrames_=0;
     std::unique_ptr<guidance::GpuDisOpticalFlow> gpuDis_;
     std::unique_ptr<ngx::VideoSrBackend> videoSrBackend_;
     std::unique_ptr<ngx::VideoSrBackend> firstVideoSrBackend_;

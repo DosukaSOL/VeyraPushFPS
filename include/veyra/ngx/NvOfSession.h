@@ -26,16 +26,12 @@ namespace veyra::ngx {
 
 class NvOfSession {
 public:
+    static bool builtWithSdk(); // PushFPS also provides an SDK-free build.
     NvOfSession() = default;
     ~NvOfSession();
 
     NvOfSession(const NvOfSession&) = delete;
     NvOfSession& operator=(const NvOfSession&) = delete;
-
-    // False when this program was built without the NVIDIA Optical Flow SDK
-    // (src/ngx/NvOfSessionUnavailable.cpp): initialize() then always fails and
-    // the capability table reports NVIDIA optical flow as unavailable.
-    static bool builtWithSdk();
 
     struct Desc {
         uint32_t width = 0;              // working extent (input frames)
@@ -61,6 +57,11 @@ public:
         uint32_t selectedGrid = 0;         // what init actually used
     };
     const Caps& caps() const { return caps_; }
+
+    // Optionally resolve the hardware grid before allocating output textures.
+    // The next matching initialize() consumes this same prepared session.
+    bool prepare(ID3D12Device* device, uint32_t width, uint32_t height,
+                 uint32_t requestedGrid, Status& status, bool allowDefaultFallback = false);
 
     uint32_t gridWidth() const { return gridW_; }
     uint32_t gridHeight() const { return gridH_; }
@@ -91,12 +92,12 @@ public:
                     const Desc& desc,
                     Status& status);
 
-    // Computes flow with inputFrame = inputB (current) and referenceFrame =
-    // inputA (previous); the SDK's vectors point current -> previous. The
-    // caller must have scheduled a GPU signal of inFence at `inValue` after
-    // both inputs are written; when this call returns, GPU completion of the
-    // flow is observable as outFence == nextOutValue().
-    bool execute(uint64_t inValue, Status& status);
+    // Computes flow with inputFrame = current and referenceFrame = previous
+    // (default swapInputs=false: B=current, A=previous; swapInputs=true: A=current, B=previous);
+    // the SDK's vectors point current -> previous. The caller must have scheduled a GPU signal
+    // of inFence at `inValue` after both inputs are written; when this call returns, GPU
+    // completion of the flow is observable as outFence == nextOutValue().
+    bool execute(uint64_t inValue, Status& status, bool swapInputs = false);
 
     uint64_t nextOutValue() const { return nextOutValue_; }
     uint64_t executeCount() const { return executeCount_; }
@@ -126,6 +127,8 @@ private:
     ID3D12Fence* outFence_ = nullptr;
     uint64_t nextOutValue_ = 1;
     uint64_t executeCount_ = 0;
+    ID3D12Device* preparedDevice_ = nullptr;
+    uint32_t preparedWidth_ = 0, preparedHeight_ = 0;
     bool initialized_ = false;
     Caps caps_;
     uint32_t gridW_ = 0, gridH_ = 0;

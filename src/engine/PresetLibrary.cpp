@@ -28,7 +28,7 @@ void writeRendering(std::ostream& out,const ChainGlobalSettings& g,bool vfg=fals
     // Three-step SR prescale / output: library v16, session v11.
     if(srStage)out<<' '<<uint32_t(g.srPrescale)<<' '<<uint32_t(g.srOutput);
     if(dual)out<<' '<<g.dualSrEnabled<<' '<<uint32_t(g.dualSrTarget)<<' '<<g.dualSrQuality;
-    if(picture)out<<' '<<uint32_t(g.fsrSrVersion)<<' '<<g.fsrSrSharpness<<' '<<g.vsrStrength<<' '<<g.smartSr;}
+    if(picture)out<<' '<<g.nvidiaFlowGrid<<' '<<g.amdFlowObject<<' '<<uint32_t(g.fsrSrVersion)<<' '<<g.fsrSrSharpness<<' '<<g.vsrStrength<<' '<<g.smartSr;}
 bool readRendering(std::istream& in,ChainGlobalSettings& g,bool vfg=false,bool tuning=false,bool dlss=false,bool srStage=false,bool dual=false,bool picture=false){
     int hdr,fg,sr,nr;
     if(!(in>>hdr>>fg>>sr>>nr))return false;
@@ -46,7 +46,7 @@ bool readRendering(std::istream& in,ChainGlobalSettings& g,bool vfg=false,bool t
     if(dlss&&(!(in>>g.dlssSrModel)||g.dlssSrModel>=kDlssSrModelCount))return false;
     if(srStage){uint32_t prescale=0,output=0;if(!(in>>prescale>>output))return false;g.srPrescale=pipeline::SrPrescale(prescale);g.srOutput=pipeline::SrOutput(output);}
     if(dual){int enabled=0;uint32_t target=0;if(!(in>>enabled>>target>>g.dualSrQuality)||enabled<0||enabled>1)return false;g.dualSrEnabled=enabled!=0;g.dualSrTarget=pipeline::SrTarget(target);}
-    if(picture){uint32_t fsr=0;int smart=0;if(!(in>>fsr>>g.fsrSrSharpness>>g.vsrStrength>>smart)||fsr>=kFsrSrVersionCount||g.fsrSrSharpness>100||g.vsrStrength>100||smart<0||smart>1)return false;g.fsrSrVersion=FsrSrVersion(fsr);g.smartSr=smart!=0;}
+    if(picture){uint32_t fsr=0;int smart=0;if(!(in>>g.nvidiaFlowGrid>>g.amdFlowObject>>fsr>>g.fsrSrSharpness>>g.vsrStrength>>smart)||!validNvidiaFlowGrid(g.nvidiaFlowGrid)||fsr>=kFsrSrVersionCount||g.fsrSrSharpness>100||g.vsrStrength>100||smart<0||smart>1)return false;g.fsrSrVersion=FsrSrVersion(fsr);g.smartSr=smart!=0;}
     EnhancementSettings s;g.apply(s);return s.validate().empty();
 }
 void applyRenderingPreset(const PresetEntry& e,EnhancementSettings& s){
@@ -710,7 +710,7 @@ static bool hasPictureOptions(const EffectChain& chain) {
         [](const auto& n) { return n.type==EffectType::VideoDenoise || (n.type==EffectType::NrEnhance && (n.nr.model.hdrHighlightProtection||n.nr.residual.fineTune!=NrFineTuneSettings{})); });
 }
 static bool pictureGlobals(const ChainGlobalSettings& g) {
-    return deblurVideoSr(g.videoSrQuality)||deblurVideoSr(g.dualSrQuality)||g.fsrSrVersion!=FsrSrVersion::Auto||g.fsrSrSharpness!=0||g.vsrStrength!=100||g.smartSr||amdVideoSr(g.videoSrQuality)||amdVideoSr(g.dualSrQuality)||g.videoSrQuality==kVideoSrXess||g.dualSrQuality==kVideoSrXess;
+    return deblurVideoSr(g.videoSrQuality)||deblurVideoSr(g.dualSrQuality)||g.nvidiaFlowGrid!=kDefaultNvidiaFlowGrid||g.amdFlowObject||g.fsrSrVersion!=FsrSrVersion::Auto||g.fsrSrSharpness!=0||g.vsrStrength!=100||g.smartSr||amdVideoSr(g.videoSrQuality)||amdVideoSr(g.dualSrQuality)||g.videoSrQuality==kVideoSrXess||g.dualSrQuality==kVideoSrXess;
 }
 static bool pictureConfiguration(const ChainConfiguration& c) {
     return pictureGlobals(c)||hasPictureOptions(c.chain)||(c.editor&&(hasPictureOptions(c.editor->nodes)||

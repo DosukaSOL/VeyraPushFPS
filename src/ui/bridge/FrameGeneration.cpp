@@ -216,6 +216,21 @@ void QmlPlayerBridge::setFlowQuality(int value) {
     if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受运动估算质量，原设置保留"), true); return; }
     emit settingsChanged();
 }
+int QmlPlayerBridge::nvidiaFlowGrid() const {return int(settings().nvidiaFlowGrid);}
+void QmlPlayerBridge::setNvidiaFlowGrid(int value){
+    if(!engine::validNvidiaFlowGrid(unsigned(value)))return;
+    auto s=settings();
+    if(s.nvidiaFlowGrid==unsigned(value))return;
+    s.nvidiaFlowGrid=unsigned(value);
+    if(impl_->commit(std::move(s)))emit settingsChanged();
+}
+bool QmlPlayerBridge::amdFlowObject() const {return settings().amdFlowObject;}
+void QmlPlayerBridge::setAmdFlowObject(bool value){
+    auto s=settings();
+    if(s.amdFlowObject==value)return;
+    s.amdFlowObject=value;
+    if(impl_->commit(std::move(s)))emit settingsChanged();
+}
 bool QmlPlayerBridge::amdFlowHalf() const { return settings().amdFlowHalfResolution; }
 void QmlPlayerBridge::setAmdFlowHalf(bool value) {
     auto s = settings();

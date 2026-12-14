@@ -2478,6 +2478,25 @@ VPage {
                                     }
                                 }
                                 VRow {
+                                    visible: veyra.opticalFlowChoice === 0
+                                    label: qsTr("NVIDIA 光流网格")
+                                    VSeg {
+                                        objectName: "list-nvof-grid"
+                                        options: [4,2,1].map(n => ({id:String(n),label:n+"×"+n}))
+                                        current: String(veyra.nvidiaFlowGrid || 4)
+                                        onPicked: id => veyra.nvidiaFlowGrid = Number(id)
+                                    }
+                                }
+                                VRow {
+                                    visible: veyra.opticalFlowChoice === 1
+                                    label: qsTr("AMD 前景稳流（实验）")
+                                    VSwitch {
+                                        objectName: "list-amd-foreground"
+                                        checked: veyra.amdFlowObject
+                                        onToggled: checked => veyra.amdFlowObject = checked
+                                    }
+                                }
+                                VRow {
                                     label: qsTr("运动估算质量")
                                     VSeg {
                                         objectName: "list-flow-quality"

@@ -249,6 +249,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.flowQuality=settings.flow;
     desc.contentRate=settings.content;
     desc.opticalFlowBackend=settings.opticalFlowBackend;
+    desc.nvidiaFlowGrid=settings.nvidiaFlowGrid;desc.amdFlowObject=settings.amdFlowObject;
     desc.amdFlowHalfResolution=settings.amdFlowHalfResolution;desc.fgMotionRefine=settings.fgMotionRefine;desc.dlssgLite=settings.dlssgLite;desc.hudLock=settings.hudLock;
     // PushFPS: only while the graph generates frames, so the choice never rebuilds a graph it has no part in.
     desc.hudStill=desc.enableFg&&pipeline::hudstill::wanted();desc.vfgAutoRegulate=settings.vfgAutoRegulate;

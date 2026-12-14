@@ -396,6 +396,13 @@ never committed to source control and is not endorsed by NVIDIA.
 
 ## AMD FidelityFX Optical Flow
 
+The optional foreground refinement in `src/pipeline/AmdFlowPyramid.cpp`, its
+header and the AmdPyr, AmdPhase, AmdObject, AmdThinGrow and AmdMotionBlur
+shaders is adapted from elefterian's [Veyra issue 391](https://github.com/Likely7/Veyra-NRVideo/issues/391)
+object-8 patch `32bd05cbbfbe2454e6bc5a488d5e147394e0d90e` under GPL-3.0-only.
+The PushFPS integration uses fixed previous/current slots and preserves
+the original optical flow path when refinement is off or unavailable.
+
 FidelityFX SDK 1.1.4, upstream commit `c6efa6bf7f2027b3ec94f28578bb5965eabb9e55`, https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK . The optical-flow and DX12 backend libraries are statically linked. Copyright (C) 2024 Advanced Micro Devices, Inc.; MIT license, reproduced in the package's `licenses/AMD_FIDELITYFX_LICENSE.txt`. This is optical flow, not AMD NR or AMD super resolution.
 
 ## Microsoft Visual C++ Runtime
@@ -1334,3 +1341,4 @@ Ported from [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo) un
 - Expose 1:1 RTX Deblur and native model strength when VSR supports it (`5fc96216`, `28348abe`, `a5934c85`, `bef12e38`).
 - Select FidelityFX SR providers and expose optional SDK RCAS (`df8af568`, `e2da5a4c`).
 - Add per-layer NR residual controls with switchable recipes and undo (`dbb1ed8e`).
+- Negotiate NVOF grids and opt into AMD foreground motion refinement (`2f8125de`, `54f1fc41`, `dbb1ed8e`).

@@ -115,6 +115,8 @@ inline constexpr uint32_t kDefaultVideoSrQuality=2;
 // already at the target size.
 enum class FsrSrVersion : uint8_t { Auto = 0, Fsr31 = 1, Fsr4 = 2 };
 inline constexpr uint32_t kFsrSrVersionCount=3;
+inline constexpr uint32_t kDefaultNvidiaFlowGrid=4;
+constexpr bool validNvidiaFlowGrid(uint32_t grid){return grid==1||grid==2||grid==4;}
 enum class VideoSrFamily : uint32_t { Standard = 0, HighBitrate = 1, Streaming = 2, Deblur = 3 };
 inline constexpr uint32_t kVideoSrFamilyCount=4;
 constexpr bool deblurVideoSr(uint32_t q){return q>=12&&q<=15;}
@@ -529,6 +531,8 @@ struct EnhancementSettings {
     FlowQuality flow=FlowQuality::Balanced;
     OpticalFlowBackend opticalFlowBackend=OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution=false;
+    uint32_t nvidiaFlowGrid=kDefaultNvidiaFlowGrid;
+    bool amdFlowObject=false;
     // UI "边缘神盾": refined optical-flow motion for frame generation (edge refinement and
     // the uncovered-background fill): DLSS, FSR and ANR, and XeSS with the optical-flow
     // source (2026-11-13; VFG estimates its own motion). A global control kept in shell
@@ -630,6 +634,8 @@ struct EnhancementSettings {
             (sr&&temporalSr()&&motionUsesFlow(srMotion))||
             (multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend));
         if(!flowUsed){active.flow=defaults.flow;active.opticalFlowBackend=defaults.opticalFlowBackend;active.amdFlowHalfResolution=defaults.amdFlowHalfResolution;}
+        if(!flowUsed||opticalFlowBackend!=OpticalFlowBackend::Nvidia)active.nvidiaFlowGrid=defaults.nvidiaFlowGrid;
+        if(!flowUsed||opticalFlowBackend!=OpticalFlowBackend::AmdFidelityFx||multiplier<=1)active.amdFlowObject=false;
         // Every frame generation that takes its motion from optical flow reads the refined
         // vectors (DLSS, FSR, ANR; XeSS only with the optical-flow source; never VFG).
         if(!(multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend)))
@@ -755,6 +761,7 @@ struct EnhancementSettings {
         if(frameGenerationBackend==FrameGenerationBackend::PushFlow&&multiplier>4)return "PushFlow supports up to 4X";
         if(uint32_t(fsrSrVersion)>=kFsrSrVersionCount)return "invalid FSR SR version";
         if(fsrSrSharpness>100)return "invalid FSR sharpness";
+        if(!validNvidiaFlowGrid(nvidiaFlowGrid))return "invalid NVIDIA flow grid";
         if(vsrStrength>100)return "invalid VSR strength";
         if(!validVideoSrQuality(videoSrQuality))return "invalid video SR quality";
         if(dlssSrModel>=kDlssSrModelCount)return "invalid DLSS SR model";

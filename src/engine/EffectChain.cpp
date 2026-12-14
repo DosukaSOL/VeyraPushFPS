@@ -649,6 +649,7 @@ ChainGlobalSettings ChainGlobalSettings::capture(const EnhancementSettings& s) {
     c.srPrescale = s.srPrescale; c.srOutput = s.srOutput;
     c.smartSr = s.smartSr;
     c.vsrStrength = s.vsrStrength;
+    c.nvidiaFlowGrid=s.nvidiaFlowGrid; c.amdFlowObject=s.amdFlowObject;
     c.fsrSrVersion = s.fsrSrVersion; c.fsrSrSharpness = s.fsrSrSharpness;
     c.dualSrEnabled=s.dualSrEnabled;c.dualSrTarget=s.dualSrTarget;c.dualSrQuality=s.dualSrQuality;
     c.fgBackend = s.frameGenerationBackend; c.flow = s.flow;
@@ -668,6 +669,7 @@ void ChainGlobalSettings::apply(EnhancementSettings& s) const {
     s.srPrescale = srPrescale; s.srOutput = srOutput;
     s.smartSr = smartSr;
     s.vsrStrength = vsrStrength;
+    s.nvidiaFlowGrid=nvidiaFlowGrid; s.amdFlowObject=amdFlowObject;
     s.fsrSrVersion = fsrSrVersion; s.fsrSrSharpness = fsrSrSharpness;
     s.dualSrEnabled=dualSrEnabled;s.dualSrTarget=dualSrTarget;s.dualSrQuality=dualSrQuality;
     s.frameGenerationBackend = fgBackend; s.flow = flow;
@@ -694,7 +696,8 @@ bool ChainConfiguration::operator==(const ChainConfiguration& other) const {
         fsrSrVersion == other.fsrSrVersion && fsrSrSharpness == other.fsrSrSharpness &&
         dualSrEnabled==other.dualSrEnabled&&dualSrTarget==other.dualSrTarget&&dualSrQuality==other.dualSrQuality&&
         fgBackend == other.fgBackend && vfgQuality == other.vfgQuality && flow == other.flow && opticalFlowBackend == other.opticalFlowBackend &&
-        amdFlowHalfResolution == other.amdFlowHalfResolution && nrPolicy == other.nrPolicy &&
+        amdFlowHalfResolution == other.amdFlowHalfResolution &&
+        nvidiaFlowGrid==other.nvidiaFlowGrid && amdFlowObject==other.amdFlowObject && nrPolicy == other.nrPolicy &&
         // The author's own rendering globals had the same blind spot: a change to
         // the HDR output mode or to a motion source compared equal, so
         // persistSession() took its early return and the choice was lost on the
@@ -808,6 +811,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.vfgQuality != next.vfgQuality) return true;
     if (previous.opticalFlowBackend != next.opticalFlowBackend) return true;
     if (previous.amdFlowHalfResolution != next.amdFlowHalfResolution) return true;
+    if(previous.nvidiaFlowGrid!=next.nvidiaFlowGrid||previous.amdFlowObject!=next.amdFlowObject)return true;
     if (previous.fgMotionRefine != next.fgMotionRefine) return true;
     if (previous.dlssgLite != next.dlssgLite) return true;
     if (previous.vfgAutoRegulate != next.vfgAutoRegulate) return true;

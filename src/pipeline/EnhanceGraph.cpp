@@ -42,6 +42,7 @@
 #include "veyra/gfx/FsrSrBackend.h"
 #include "veyra/gfx/XessSrBackend.h"
 #include "veyra/gfx/FsrFgPresenter.h"
+#include "veyra/pipeline/AmdFlowPyramid.h"
 #include "veyra/gfx/AmfVideoSrBackend.h"
 #include "veyra/gfx/AmfFrcBackend.h"
 #include "veyra/pushflow/PushFlowPredict.h"
@@ -1238,7 +1239,7 @@ bool EnhanceGraph::createResources()
     nrZeroMotion_ = makeTexture(context_.device(), workW_, workH_, DXGI_FORMAT_R16G16_FLOAT, false);
     nrZeroDepth_ = makeTexture(context_.device(), workW_, workH_, DXGI_FORMAT_R32_FLOAT, false);
     // Test-only grid override for flow-quality experiments (1/2/4 per the caps list).
-    nvofGrid_=4;if(wchar_t grid[4]{};GetEnvironmentVariableW(L"VEYRA_TEST_NVOF_GRID",grid,4)){const unsigned g=unsigned(_wtoi(grid));if(g==1||g==2||g==4)nvofGrid_=g;}
+    if(!prepareNvofGrid())return false;
     rawW_ = (nvofW_ + nvofGrid_ - 1) / nvofGrid_;
     rawH_ = (nvofH_ + nvofGrid_ - 1) / nvofGrid_;
     nvofRawTex_ = makeTexture(context_.device(), rawW_, rawH_, DXGI_FORMAT_R16G16_SINT, false);
@@ -1418,15 +1419,41 @@ ID3D12Resource* EnhanceGraph::fsrSourceMotion(bool haveFlow) const
     return firstSrFlow_.Get();
 }
 
-bool EnhanceGraph::initNvof()
+bool EnhanceGraph::needsExternalFlow() const
 {
-    if(desc_.stillImage){mvecSource_="single-image (no temporal motion)";return true;}
     // FSR needs external flow even with NR/SR and standalone guidance off.
     // Keep the zero-motion and VFG paths free of an unused optical-flow session.
     const bool inGraphFgFlow=fgEnabled_&&desc_.fgUsesFlow()&&
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr||engine::fsrFrameGeneration(desc_.frameGenerationBackend));
     // DLAA takes its motion from the same flow.
-    if (desc_.noFeatures || !(nvofStandalone_ || (presentSinkFg()&&desc_.fgUsesFlow()) || inGraphFgFlow || (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_)) || dlaaRequested())) {
+    return !desc_.stillImage&&!desc_.noFeatures&&(nvofStandalone_ || (presentSinkFg()&&desc_.fgUsesFlow()) || inGraphFgFlow || (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_)) || dlaaRequested());
+}
+
+bool EnhanceGraph::prepareNvofGrid()
+{
+    nvofGrid_ = engine::kDefaultNvidiaFlowGrid;
+    if (desc_.opticalFlowBackend != engine::OpticalFlowBackend::Nvidia ||
+        !context_.adapter().isNvidia || !needsExternalFlow()) return true;
+    uint32_t requested = desc_.nvidiaFlowGrid;
+    // Keep the existing diagnostic override for the bounded GPU experiments.
+    wchar_t overrideGrid[4]{};
+    if (GetEnvironmentVariableW(L"VEYRA_TEST_NVOF_GRID", overrideGrid, 4) == 1) {
+        const auto value = static_cast<uint32_t>(overrideGrid[0] - L'0');
+        if (engine::validNvidiaFlowGrid(value)) requested = value;
+    }
+    if (!engine::validNvidiaFlowGrid(requested)) return false;
+    if (requested == nvofGrid_) return true;
+    nvof_ = std::make_unique<ngx::NvOfSession>();
+    Status status = Status::Ok;
+    if (!nvof_->prepare(context_.device(), nvofW_, nvofH_, requested, status, true)) return false;
+    nvofGrid_ = nvof_->caps().selectedGrid;
+    return true;
+}
+
+bool EnhanceGraph::initNvof()
+{
+    if(desc_.stillImage){mvecSource_="single-image (no temporal motion)";return true;}
+    if (!needsExternalFlow()) {
         mvecSource_="zero motion (no external flow consumer)";
         veyra::log::info("graph", "optical-flow session skipped: no external motion consumer");
         return true;
@@ -1442,9 +1469,19 @@ bool EnhanceGraph::initNvof()
         if(!amdOf_->initialize(context_.device(),nvofW_,nvofH_))return false;
         nvofRawTex_=amdOf_->vectors();rawW_=amdOf_->width();rawH_=amdOf_->height();selectedGrid_=8;
         mvecSource_="amd-fidelityfx + photometric confidence";
+        if(desc_.amdFlowObject&&desc_.fgUsesFlow()&&(presentSinkFg()||fgEnabled_)&&
+           desc_.frameGenerationBackend!=engine::FrameGenerationBackend::PushFlow){
+            auto object=std::make_unique<AmdFlowPyramid>();
+            if(object->initialize(context_.device(),nvofW_,nvofH_,rawW_,rawH_,nvofInA_.Get(),nvofInB_.Get(),amdOf_->vectors(),true)&&
+               object->enablePlane(workW_,workH_)&&object->objectMask()&&object->motion()){
+                amdPyr_=std::move(object);amdPyrFrames_=0;
+                nvofRawTex_=amdPyr_->output();
+                mvecSource_+=" + foreground plane flow";
+            }else veyra::log::warn("amd-of","foreground mode unavailable for this extent or adapter; keeping FidelityFX flow");
+        }
         return true;
     }
-    nvof_ = std::make_unique<ngx::NvOfSession>();
+    if(!nvof_)nvof_ = std::make_unique<ngx::NvOfSession>();
     if (nvofOutFence_ == nullptr) {
         if (FAILED(context_.device()->CreateFence(0, D3D12_FENCE_FLAG_NONE,
                 IID_PPV_ARGS(&nvofOutFence_)))) {
@@ -1470,6 +1507,7 @@ bool EnhanceGraph::initNvof()
         return false;
     }
     selectedGrid_ = nvof_->caps().selectedGrid;
+    veyra::log::info("graph",std::format("NVIDIA grid requested={} active={} raw={}x{}",desc_.nvidiaFlowGrid,selectedGrid_,rawW_,rawH_));
     return true;
 }
 
@@ -3917,6 +3955,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // Guidance from original source-space color before SR/NR. Queue waits are GPU-side.
     bool haveFlow = false;
     const bool runMotion = nvofStandalone_ || (presentSinkFg()&&desc_.fgUsesFlow()) || (fgEnabled_&&desc_.fgUsesFlow()) || (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_)) || dlaaRequested();
+    if(amdPyr_&&(reset||!prevValid_||!runMotion)){
+        amdPyr_->resetHistory();
+        amdPyrFrames_=0;
+    }
     if (runMotion && (gpuDis_ || amdOf_ || (nvof_ && nvof_->initialized()))) {
         const float dims[8] = {uintBits(nvofW_),uintBits(nvofH_),uintBits(nvofW_),uintBits(nvofH_),0,0,0,0};
         if (prevValid_) {
@@ -3973,6 +4015,16 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             if(!flowRefine_||!haveFlow)gpuTimer_.mark(list,GpuStage::Flow,true);
             }
             if(haveFlow) {
+                if(amdPyr_){
+                    tracker_.transition(list,amdOf_->vectors(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    tracker_.transition(list,nvofInA_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    tracker_.transition(list,nvofInB_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                    tracker_.transition(list,amdPyr_->output(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                    // PushFPS always copies the previous input into A and writes the current one into B.
+                    amdPyr_->dispatch(list,prevValid_&&amdPyrFrames_>0&&!reset,false);
+                    amdPyrFrames_=prevValid_&&!reset?amdPyrFrames_+1:1;
+                    tracker_.transition(list,amdOf_->vectors(),D3D12_RESOURCE_STATE_COMMON);
+                }
                 if(amdOf_)tracker_.transition(list,amdOf_->sceneChanges(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 tracker_.transition(list,nvofRawTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 tracker_.transition(list,nvofCostTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -4708,7 +4760,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(presentSinkFg()){
         // Test-only: fgMotionProbe (never set by the product) also feeds the XeSS
         // present path, held in COMMON, same current->previous pixel convention.
-        auto* input=desc_.fgMotionProbe&&!reset?desc_.fgMotionProbe:desc_.fgUsesFlow()&&haveFlow&&!reset?(flowRefine_?fgBaseFlow_.Get():hasBaseFlow_?baseFlow_.Get():nrZeroMotion_.Get()):nrZeroMotion_.Get();
+        auto* input=desc_.fgMotionProbe&&!reset?desc_.fgMotionProbe:desc_.fgUsesFlow()&&haveFlow&&!reset?(amdPyr_?amdPyr_->motion():flowRefine_?fgBaseFlow_.Get():hasBaseFlow_?baseFlow_.Get():nrZeroMotion_.Get()):nrZeroMotion_.Get();
         tracker_.transition(list,input,D3D12_RESOURCE_STATE_COPY_SOURCE);
         tracker_.transition(list,presentMotion_[parity].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
         list->CopyResource(presentMotion_[parity].Get(),input);
@@ -4991,7 +5043,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         }
         auto* flist=ring_.acquireNext(slot,st); if(!flist)return false;
         // 边缘神盾: the refined vectors, same current->previous work-pixel units as baseFlow_.
-        auto* motion=desc_.fgMotionProbe?desc_.fgMotionProbe:(haveFlow&&desc_.fgUsesFlow()?(flowRefine_?fgBaseFlow_.Get():hasBaseFlow_?baseFlow_.Get():nrZeroMotion_.Get()):nrZeroMotion_.Get());
+        auto* motion=desc_.fgMotionProbe?desc_.fgMotionProbe:(haveFlow&&desc_.fgUsesFlow()?(amdPyr_?amdPyr_->motion():flowRefine_?fgBaseFlow_.Get():hasBaseFlow_?baseFlow_.Get():nrZeroMotion_.Get()):nrZeroMotion_.Get());
         // PushFPS Crosshair Hold: the picture DLSS frame generation and FSR are given is the real frame with the
         // overlay's bars filled in (fgInput is the real frame itself without the pass, and every statement below
         // is then what it always was). The motion and depth they are given are still worked out from the real
@@ -5067,6 +5119,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(flist,colour,D3D12_RESOURCE_STATE_COMMON);
         tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
         tracker_.transition(flist,depthTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        if(sub==fgCalls&&amdPyr_&&motion==amdPyr_->motion())tracker_.transition(flist,motion,D3D12_RESOURCE_STATE_COMMON);
         if(sub==fgCalls)gpuTimer_.resolve(flist);
         if(!submitGraph(slot))return false;
         if(sub==fgCalls)gpuTimer_.submitted(ring_.lastSignaledValue());
@@ -5203,6 +5256,8 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         ?engine::OpticalFlowBackend::AmdFidelityFx:s.opticalFlowBackend;
     const bool usesSharedFlow=dlaaRequested()||nvofStandalone_||(desc_.enableFg&&desc_.fgUsesFlow())||
         (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_));
+    if(usesSharedFlow&&((nvof_&&s.nvidiaFlowGrid!=desc_.nvidiaFlowGrid)||
+       (amdOf_&&s.amdFlowObject!=desc_.amdFlowObject)))return false;
     if(usesSharedFlow&&(requestedFlow!=desc_.opticalFlowBackend||s.amdFlowHalfResolution!=desc_.amdFlowHalfResolution))return false;
     // The FG motion refinement (XeSS present sink, graph DLSS/FSR/ANR) owns textures,
     // passes and NVOF's direction.
@@ -5522,13 +5577,14 @@ void EnhanceGraph::shutdown()
     // dereference resources from a still executing command list. Never reuse
     // that context. Normal shutdown and device removal still free everything.
     if(deferBusyGpuTeardown){
-        (void)gpuDis_.release(); (void)amdOf_.release();
+        (void)gpuDis_.release(); (void)amdOf_.release(); (void)amdPyr_.release();
         (void)fsrSrBackend_.release(); (void)firstFsrSrBackend_.release();
         for(auto& b:amfSr_)(void)b.release();
         (void)xessSrBackend_.release(); (void)firstXessSrBackend_.release();
         (void)fsrFgBackend_.release(); (void)amfFrc_.release();
     }
     gpuDis_.reset();
+    amdPyr_.reset();amdPyrFrames_=0;
     amdOf_.reset();
     for(auto& motion:presentMotion_)motion.Reset();
     if(fsrSrBackend_){fsrSrBackend_->release();fsrSrBackend_.reset();}

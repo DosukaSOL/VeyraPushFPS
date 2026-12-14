@@ -240,6 +240,20 @@ struct ComputePass {
     }
 };
 
+inline bool supportsTypedUavLoad(ID3D12Device* device, DXGI_FORMAT format)
+{
+    if (!device || format == DXGI_FORMAT_UNKNOWN) return false;
+    D3D12_FEATURE_DATA_D3D12_OPTIONS opts{};
+    if (FAILED(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &opts, sizeof(opts))) ||
+        !opts.TypedUAVLoadAdditionalFormats) {
+        return false;
+    }
+    D3D12_FEATURE_DATA_FORMAT_SUPPORT fmt{format};
+    return SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &fmt, sizeof(fmt))) &&
+        (fmt.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_LOAD) &&
+        (fmt.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE);
+}
+
 inline void makeSrv(ID3D12Device* device, ID3D12Resource* resource, DXGI_FORMAT fmt,
                     const D3D12_CPU_DESCRIPTOR_HANDLE& handle)
 {

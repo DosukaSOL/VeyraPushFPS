@@ -504,6 +504,8 @@ class QmlPlayerBridge : public QObject {
     // 补帧 / 光流 (design gap A1-A5): motion estimation quality 0 性能 1 平衡 2 质量,
     // AMD half-resolution flow, content cadence (engine::ContentRate order).
     Q_PROPERTY(int flowQuality READ flowQuality WRITE setFlowQuality NOTIFY settingsChanged)
+    Q_PROPERTY(bool amdFlowObject READ amdFlowObject WRITE setAmdFlowObject NOTIFY settingsChanged)
+    Q_PROPERTY(int nvidiaFlowGrid READ nvidiaFlowGrid WRITE setNvidiaFlowGrid NOTIFY settingsChanged)
     Q_PROPERTY(bool amdFlowHalf READ amdFlowHalf WRITE setAmdFlowHalf NOTIFY settingsChanged)
     // 边缘神盾: refined optical-flow motion for XeSS (EnhancementSettings::fgMotionRefine).
     Q_PROPERTY(bool edgeAegis READ edgeAegis WRITE setEdgeAegis NOTIFY settingsChanged)
@@ -1257,6 +1259,10 @@ public:
     int nrMotionSource() const;
     void setNrMotionSource(int value);
     void setFlowQuality(int value);
+    int nvidiaFlowGrid() const;
+    void setNvidiaFlowGrid(int value);
+    bool amdFlowObject() const;
+    void setAmdFlowObject(bool value);
     bool amdFlowHalf() const;
     void setAmdFlowHalf(bool value);
     bool edgeAegis() const;
