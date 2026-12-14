@@ -51,7 +51,8 @@ struct RecordingSettings {
     PushCanvas canvas;
     uint32_t splitMinutes=0;     // recordings only; 0: one file. A part ends at the first keyframe from this long on
     bool hevc=false;             // H.264 unless chosen; HDR always records HEVC 10-bit
-    uint32_t fpsLimit=0;         // 0: every presented frame
+    uint32_t fpsLimit=0;         // VFR limit or CFR target. Zero follows presentation.
+    bool cfr=false;              // Resample on the recording clock.
     bool audio=true;             // record the sound the player plays
     bool microphone=false;       // record a microphone
     std::wstring microphoneId;   // its endpoint; empty: the default recording device

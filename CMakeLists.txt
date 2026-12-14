@@ -134,6 +134,8 @@ add_library(veyra_base STATIC
   src/base/FileIdentity.cpp
   src/base/RuntimePaths.cpp
   src/base/ThunkHook.cpp
+  src/base/NetworkHistory.cpp
+  src/media/M3uPlaylist.cpp
   # .cube parsing, the runtime LUT store and named colour looks: low level, no
   # D3D12, shared by the ingest pipeline and the settings/import paths.
   src/engine/ColorLut.cpp
@@ -146,6 +148,12 @@ target_compile_definitions(veyra_base PUBLIC
   UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_include_directories(veyra_base PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(veyra_base PUBLIC bcrypt wintrust crypt32 version)
+
+add_executable(veyra_m3u_playlist_tests tests/unit/M3uPlaylistTests.cpp)
+target_compile_features(veyra_m3u_playlist_tests PRIVATE cxx_std_20)
+target_compile_options(veyra_m3u_playlist_tests PRIVATE /utf-8)
+target_link_libraries(veyra_m3u_playlist_tests PRIVATE veyra_base)
+add_test(NAME veyra_m3u_playlist_tests COMMAND veyra_m3u_playlist_tests)
 
 add_executable(veyra_logger_tests tests/unit/LoggerTests.cpp)
 target_compile_features(veyra_logger_tests PRIVATE cxx_std_20)
@@ -1014,6 +1022,9 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_definitions(veyra_capture_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_libraries(veyra_capture_tests PRIVATE veyra_sources)
 
+  add_executable(veyra_hotkey_cycle_tests tests/unit/HotkeyCycleTests.cpp)
+  target_compile_features(veyra_hotkey_cycle_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_hotkey_cycle_tests PRIVATE /utf-8)
   add_executable(veyra_live_timing_tests tests/unit/LivePresentationTimingTests.cpp)
   add_executable(veyra_control_paint_tests tests/integration/ControlPaintTests.cpp)
   target_compile_features(veyra_control_paint_tests PRIVATE cxx_std_20)
@@ -1666,15 +1677,6 @@ endif()
 # separate small library rather than into veyra_engine: the product build must
 # never depend on Qt being installed.
 if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
-  # The 日落 palette's startup music (StartupMusic.h): Media Foundation's media engine.
-  add_library(veyra_startup_music STATIC src/ui/StartupMusic.cpp include/veyra/ui/StartupMusic.h)
-  set_target_properties(veyra_startup_music PROPERTIES AUTOMOC ON)
-  target_compile_features(veyra_startup_music PUBLIC cxx_std_20)
-  target_compile_options(veyra_startup_music PRIVATE /utf-8)
-  target_include_directories(veyra_startup_music PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  target_link_libraries(veyra_startup_music PUBLIC veyra_base Qt6::Core PRIVATE ole32 oleaut32 mfplat mfuuid)
-  add_executable(veyra_startup_music_tests tests/qml/StartupMusicTests.cpp)
-  target_link_libraries(veyra_startup_music_tests PRIVATE veyra_startup_music)
   add_library(veyra_update_checker STATIC src/ui/UpdateChecker.cpp include/veyra/ui/UpdateChecker.h src/ui/UpdateVerify.cpp include/veyra/ui/UpdateVerify.h)
   set_target_properties(veyra_update_checker PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_update_checker PUBLIC cxx_std_20)
@@ -1724,6 +1726,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/bridge/Colour.cpp
     src/ui/bridge/Preferences.cpp
     src/ui/CaptureProbe.cpp
+    src/ui/bridge/Hotkeys.cpp
     src/ui/bridge/Capture.cpp
     src/ui/bridge/VirtualCaptureAudioSetup.cpp
     src/ui/bridge/VirtualCaptureAudioSetup.h
@@ -1731,6 +1734,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/bridge/Export.cpp
     src/ui/bridge/Subtitles.cpp
     src/ui/bridge/Playback.cpp
+    src/ui/bridge/M3uImport.cpp
     src/ui/bridge/Enhancement.cpp
     src/ui/bridge/Chain.cpp
     src/ui/bridge/Recording.cpp
@@ -1807,7 +1811,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_compile_features(veyra_playlist_tests PRIVATE cxx_std_20)
   target_compile_options(veyra_playlist_tests PRIVATE /utf-8)
   target_include_directories(veyra_playlist_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  target_link_libraries(veyra_playlist_tests PRIVATE Qt6::Core)
+  target_link_libraries(veyra_playlist_tests PRIVATE Qt6::Core veyra_base)
   find_package(Qt6 COMPONENTS Test)
   if(TARGET Qt6::Test)
     add_executable(veyra_live_translation_tests tests/integration/LiveTranslationTests.cpp)
@@ -1895,6 +1899,12 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     qt_add_resources(veyra_qml_ui "veyra_optional_vb_cable" PREFIX "/optional-drivers"
       FILES "${VEYRA_VB_CABLE_PACKAGE}" OPTIONS -no-compress)
   endif()
+  target_sources(veyra_qml_ui PRIVATE apps/veyra-qml/ProfileInstance.cpp)
+  add_executable(veyra_profile_instance_tests tests/unit/ProfileInstanceTests.cpp apps/veyra-qml/ProfileInstance.cpp)
+  target_compile_features(veyra_profile_instance_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_profile_instance_tests PRIVATE /utf-8)
+  target_compile_definitions(veyra_profile_instance_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_link_libraries(veyra_profile_instance_tests PRIVATE Qt6::Core user32)
   target_compile_features(veyra_qml_ui PRIVATE cxx_std_20)
   # Every thread without an explicit size (UI, engine, export worker) reserves the
   # image default. The 32-node EffectChain is 45 KB and the bridge, preset and
@@ -1903,7 +1913,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   # Reserve only: pages are committed as they are touched.
   target_link_options(veyra_qml_ui PRIVATE /STACK:8388608)
   # Qt6::CorePrivate only for QUnifiedTimer's slow mode behind --slow-animations.
-  target_link_libraries(veyra_qml_ui PRIVATE veyra_qml_bridge veyra_engine veyra_startup_music Qt6::CorePrivate dbghelp ole32)
+  target_link_libraries(veyra_qml_ui PRIVATE veyra_qml_bridge veyra_engine Qt6::CorePrivate dbghelp ole32)
 
   add_executable(veyra_qml_data_tests tests/unit/QmlDataDirectoryTests.cpp src/ui/QmlDataDirectory.cpp)
   add_executable(veyra_game_passthrough_tests tests/integration/GamePassthroughTests.cpp)

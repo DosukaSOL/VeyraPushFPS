@@ -929,6 +929,13 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
 QObject* QmlPlayerBridge::liveTranslation() const { return liveTranslation_; }
 
 QmlPlayerBridge::~QmlPlayerBridge() {
+    ++impl_->m3uFetchGen;
+    if (impl_->m3uReply) {
+        impl_->m3uReply->disconnect(this);
+        impl_->m3uReply->abort();
+        impl_->m3uReply->deleteLater();
+        impl_->m3uReply = nullptr;
+    }
     // Before anything is torn down: this reads the playback position.
     // The overlay is a child window: it has to go before the video window does.
     impl_->prefs[QStringLiteral("autoWindowsHdr")] = impl_->prefBool("autoWindowsHdr", false);

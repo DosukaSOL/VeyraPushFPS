@@ -18,6 +18,8 @@
 //     stream key and no console account anywhere in it, in what it takes or in what it answers:
 //     the status holds yes/no values, numbers and words from a fixed list.
 //
+//   POST /v1/playlist/clear, /next, /prev
+//   POST /v1/playlist/append or /set     current file, or suffix /1 through /9 for a recent file
 //   GET  /v1/status            what is going on (JSON)
 //   POST /v1/record/start      start a recording (with the settings chosen last; no dialog)
 //   POST /v1/record/stop       stop it
@@ -40,12 +42,14 @@ inline constexpr std::size_t kMaxRequest = 4096;   // the whole request; a reque
 inline constexpr unsigned kDefaultPort = 18766;
 inline constexpr int kMaxScene = 9;
 
-enum class Action { None, Status, RecordStart, RecordStop, ReplaySave, Marker, Screenshot, Scene };
+enum class Action { None, Status, RecordStart, RecordStop, ReplaySave, Marker, Screenshot, Scene,
+                    PlaylistClear, PlaylistNext, PlaylistPrev, PlaylistAppend, PlaylistSet };
 
 struct Decision {
     int status = 400;               // the HTTP status to answer with
     Action action = Action::None;   // what to do, when status is 200
     int scene = 0;                  // Action::Scene: 1..kMaxScene
+    int recent = 0;                 // 0 = active file, 1..9 = recent-file slot
     const char* error = "bad request";
     bool wrongToken = false;        // a token was given and it was not the right one (counts as a strike)
 };
@@ -92,7 +96,12 @@ inline bool ownHost(std::string_view host, unsigned port) {
     return value == port && (name == "127.0.0.1" || sameNoCase(name, "localhost"));
 }
 struct Route { std::string_view method, path; Action action; };
-inline constexpr std::array<Route, 6> kRoutes{{
+inline constexpr std::array<Route, 11> kRoutes{{
+    {"POST", "/v1/playlist/clear", Action::PlaylistClear},
+    {"POST", "/v1/playlist/next", Action::PlaylistNext},
+    {"POST", "/v1/playlist/prev", Action::PlaylistPrev},
+    {"POST", "/v1/playlist/append", Action::PlaylistAppend},
+    {"POST", "/v1/playlist/set", Action::PlaylistSet},
     {"GET", "/v1/status", Action::Status},
     {"POST", "/v1/record/start", Action::RecordStart},
     {"POST", "/v1/record/stop", Action::RecordStop},
@@ -155,6 +164,16 @@ inline Decision decide(std::string_view head, unsigned port, std::string_view to
         if (method != route.method) { d.status = 405; d.error = "method not allowed"; return d; }
         d.status = 200; d.action = route.action; d.error = ""; return d;
     }
+    // Only local identities already listed by the player. Never accept a path or URL.
+    constexpr std::string_view append = "/v1/playlist/append/", set = "/v1/playlist/set/";
+    if ((path.starts_with(append) && path.size() == append.size() + 1) ||
+        (path.starts_with(set) && path.size() == set.size() + 1)) {
+        if (path.back() >= '1' && path.back() <= '9') {
+            if (method != "POST") { d.status = 405; d.error = "method not allowed"; return d; }
+            d.status = 200; d.action = path.starts_with(set) ? Action::PlaylistSet : Action::PlaylistAppend;
+            d.recent = path.back() - '0'; d.error = ""; return d;
+        }
+    }
     constexpr std::string_view scenePrefix = "/v1/scene/";
     if (path.size() == scenePrefix.size() + 1 && path.substr(0, scenePrefix.size()) == scenePrefix) {
         const char digit = path.back();
@@ -208,6 +227,8 @@ struct Facts {
     std::string_view source;        // "", "capture", "ps5", "moonlight", "xbox", "screen", "file", "url", "image", "frameinput"
     bool playing = false, recording = false, replay = false, streaming = false, frameGeneration = false;
     int recordingSeconds = 0, markers = 0;
+    bool ended = false, autoAdvance = true, playlistBusy = false;
+    int playlistIndex = -1, playlistCount = 0;
     double fps = -1, latencyMs = -1;   // below 0: not known (null)
 };
 
@@ -237,6 +258,11 @@ inline std::string statusJson(const Facts& f) {
     out += ",\"markers\":" + count(f.markers);
     out += ",\"replay\":"; out += flag(f.replay);
     out += ",\"streaming\":"; out += flag(f.streaming);
+    out += ",\"ended\":"; out += flag(f.ended);
+    out += ",\"playlistIndex\":"; out += f.playlistIndex < 0 ? "-1" : count(f.playlistIndex);
+    out += ",\"playlistCount\":" + count(f.playlistCount);
+    out += ",\"autoAdvance\":"; out += flag(f.autoAdvance);
+    out += ",\"playlistBusy\":"; out += flag(f.playlistBusy);
     out += "}";
     return out;
 }

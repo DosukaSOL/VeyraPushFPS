@@ -26,6 +26,9 @@
 #include <future>
 #include "veyra/ui/QmlExportQueueModel.h"
 #include "veyra/ui/PlaylistModel.h"
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPointer>
 #include "veyra/ui/UpdateChecker.h"
 #include "veyra/ui/UiLanguage.h"
 #include <QQmlEngine>
@@ -215,7 +218,18 @@ namespace bridge_detail {
 struct DisplayChangeFilter final : QAbstractNativeEventFilter {
     bool* changed = nullptr;
     bool nativeEventFilter(const QByteArray& type, void* message, qintptr*) override {
-        if (changed && type == "windows_generic_MSG" && static_cast<const MSG*>(message)->message == WM_DISPLAYCHANGE) *changed = true;
+        if (type != "windows_generic_MSG") return false;
+        const auto* msg = static_cast<const MSG*>(message);
+        if (msg->message == WM_DISPLAYCHANGE && changed) *changed = true;
+        // The presentation surface is a child of the window in the native move loop.
+        if (msg->message == WM_ENTERSIZEMOVE) SetPropW(msg->hwnd, L"Veyra.InteractiveMove", reinterpret_cast<HANDLE>(1));
+        if (msg->message == WM_EXITSIZEMOVE || msg->message == WM_CANCELMODE) RemovePropW(msg->hwnd, L"Veyra.InteractiveMove");
+        if (msg->message == WM_DPICHANGED)
+            SetPropW(msg->hwnd, L"Veyra.ResizeDeferUntil", reinterpret_cast<HANDLE>(uintptr_t(GetTickCount64() + 150)));
+        if (msg->message == WM_DESTROY) {
+            RemovePropW(msg->hwnd, L"Veyra.InteractiveMove");
+            RemovePropW(msg->hwnd, L"Veyra.ResizeDeferUntil");
+        }
         return false;
     }
 };
@@ -391,6 +405,10 @@ struct QmlPlayerBridge::Impl {
     // Where the user's own files live (the facade resolves the same default).
     std::filesystem::path dataDir;
     PlaylistModel* playlist = nullptr;
+    QNetworkAccessManager* m3uNam = nullptr;
+    QPointer<QNetworkReply> m3uReply;
+    uint64_t m3uFetchGen = 0;
+    bool m3uBusy = false;
     QString playlistPath;
     uint64_t playlistSession = 0, playlistCompletedSession = 0;
     // --- subtitles (ported from the Win32 shell, same semantics) ---
@@ -781,6 +799,11 @@ struct QmlPlayerBridge::Impl {
     std::deque<double> frameTimes;           // frame interval ms, newest last
     // --- design gap: presentation, compare, aspect ---
     engine::PresentationSettings presentation;
+    // Resume after a refused choice while retaining the last successful preset.
+    std::wstring lastAppliedPresetName, hotkeyFailedPreset, hotkeyFailedAnchor;
+    uint32_t hotkeyFailedMultiplier = 0, hotkeyFailedFrom = 0;
+    QString hotkeyFailedBackend;
+    int hotkeyFailedStep = 0;
     int compareMode = 0;
     bool compareBase = false;
     double compareSplit = 0.5;

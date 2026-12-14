@@ -1370,3 +1370,19 @@ Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (
 
 Adapted the opt-in 60-to-30 long-pair policy and both settings surfaces. Preserve normal 2X playback and export, model timing, PushFlow prediction, and existing budget fallback.
 Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+- U01 — Recover full-size presentation after a cancelled caption drag. Track the QML parent move loop and DPI deferral. Query Windows on a size mismatch to recover cancelled fullscreen transitions and verify the result with one-pixel stripes in the geometry test. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2, ee7af6da90ab18fdd40f21eb17a5e90ca3ba5d0a.
+
+- U02 — Remove the unused startup music path while keeping the PushFPS intro. Drop the Media Foundation startup player, both switches and the launch-only mute control. Keep the custom animation, skip behavior and the Steam depot exclusion. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+- U04 — Pan the node canvas with a trackpad, hand tool or Alt and arrows. Preserve port dragging, marquee selection, editing focus and existing playback shortcuts. Store the hand tool in PushFPS preferences. Source revisions: 511e9c01d67184ab04abebabd0e3f2911d691753.
+
+- U06 — Select and encode CFR frames on a shared recording clock. Opt in to CFR before GPU conversion. Use frame indices for each PushFPS file part and replay, retain the VFR default and the stream and comparison paths, and test missed ticks and grid rounding. Source revisions: e3e8246d617b8aa4140c4474d57492ad0b3d07b1, a156aeb4923868aff02049fad0e1b0bb9af7b515.
+
+- U03 — Cycle compatible presets and frame multipliers and toggle super resolution. Use the bridge setters and backend choices, preserve existing PushFPS action bindings and guard text editing and fixed shell chords. Include wrap and multiplier selection tests. Source revisions: cb27a5295bff63dd4397374700cd26c84b82c42c, 05b38061f923e5e159888893ed51fd6d8071e151.
+
+- U05 — Add playlist controls and playback completion to PushFPS local control. Reuse the authenticated loopback API and its path-free request contract. Set or append the active file or a visible recent slot, clear and step the playlist, and expose counts and completion without names. Source revisions: 28e54b332ab3eccefbeb2f9364317579b7db5e55, 582589ac377be8685fd71537c7f14105c6f80b28.
+
+- U07 — Forward media launches to the current PushFPS profile. Adapt the profile mutex and bounded Win32 message handoff to PushFPS. Keep isolated data directories, protocol and worker modes, decline a busy owner with exit 3 and avoid any new control listener or process termination. Source revisions: 28e54b332ab3eccefbeb2f9364317579b7db5e55, 72cc016119cd57d9193d82a74784c6e3e9e20af0, 260f562aedc422be787ee514d207ab47015d4b9f.
+
+- X02 — Import IPTV playlists and browse channels in the PushFPS player. Adapt the local Veyra main M3U parser, channel groups, refresh, stream-header handling and Windows DPAPI storage to PushFPS. Preserve local control slots and partner playback controls. Keep subscription paths out of generated titles and network errors. Source revisions: 7a2919b6d18f4f66aed8e5c1376a0cb1ee10f8ab.

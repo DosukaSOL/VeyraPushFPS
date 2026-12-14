@@ -145,7 +145,7 @@ if (-not $runtimeOk) {
     if (Test-Path $log) { $before = (Get-Item $log).Length }
     $dataDir = Join-Path $logsDir 'profile'
     New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-    '{"introMusic":false,"introAnimation":false,"prewarmEnhancement":false}' | Set-Content -LiteralPath (Join-Path $dataDir 'qml-preferences.v1.json') -Encoding utf8
+    '{"introAnimation":false,"prewarmEnhancement":false}' | Set-Content -LiteralPath (Join-Path $dataDir 'qml-preferences.v1.json') -Encoding utf8
     $previousLog = $env:VEYRA_LOG_FILE
     $env:VEYRA_LOG_FILE = $log
     $proc = Start-Process -FilePath $deployed `

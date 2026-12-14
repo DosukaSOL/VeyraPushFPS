@@ -45,6 +45,7 @@ public:
     struct Config {
         const AVCodecParameters* video = nullptr;   // copied into every part; must stay valid while writing
         uint32_t fps = 60;
+        bool cfr = false;
         int audioRate = 48000;
         std::vector<SoundTrack> sound;
         bool matroska = false;

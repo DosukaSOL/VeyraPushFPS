@@ -355,13 +355,12 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         // PushFPS vertical copy: 0 the whole picture with bars, 1 the picture fills it (sides cut).
         {"pushRecordVerticalFit", {0, 1}},
         {"canvasBackground", {0, 0xFFFFFF}}};
-    static const QStringList flags{"canvasStretch", "recordHevc", "recordAdvanced", "recordAudio", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
+    static const QStringList flags{"canvasStretch", "recordHevc", "recordCfr", "recordAdvanced", "recordAudio", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "fullscreenMemoryProtection", "prewarmEnhancement", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 (the dusk palette's intro, DuskIntro.qml); unset = on.
                                    "introAnimation",
-                                   // 设置 → 外观 → 启动音乐 and the music button (Main.qml); unset = off in PushFPS.
-                                   "introMusic", "exclusionOverlay",
+                                   "exclusionOverlay", "nodeHandPan",
                                    // PushFPS: on-screen latency readout, fullscreen on connect, window on top.
                                    "pushLatencyOverlay", "pushHudStill", "pushCrosshairHold", "pushSubtitleHold", "pushRecordAsk", "pushAutoFullscreen", "pushAlwaysOnTop", "pushSunset",
                                    // PushFPS ambient fill (engine/PushAmbient.h): the bars beside the picture.
@@ -697,7 +696,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     if(key==QLatin1String("captureAudioMonitor"))
         impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // The replay buffer re-arms with what a recording would use.
-    static const QStringList replayKeys{"replayEnabled", "replaySeconds", "recordBitrateMbps", "recordFps", "recordHevc",
+    static const QStringList replayKeys{"replayEnabled", "replaySeconds", "recordBitrateMbps", "recordFps", "recordHevc", "recordCfr",
                                         // PushFPS outputs and canvas
                                         "recordWidth", "recordHeight", "recordFit", "recordBitrateKbps", "pushRecordBitrateScale",
                                         "recordAudio", "recordMic", "recordMicDevice", "recordMicTrack",
@@ -972,6 +971,8 @@ const QVariantMap& shortcutDefaults() {
                                {"gamePanel", "Home"}, {"gameExit", "Ctrl+Alt+Home"},
                                // PushFPS (4.5.3): actions a player wants without leaving full screen. The two with a key
                                // take keys nothing had; frame generation and AI picture enhancement start unbound.
+                               {"presetNext", "Ctrl+Alt+PgDown"}, {"presetPrev", "Ctrl+Alt+PgUp"},
+                               {"fgMultiplierCycle", "Ctrl+Alt+G"}, {"srToggle", "Ctrl+Alt+S"},
                                {"latencyOverlay", "F3"}, {"compareClip", "Shift+F8"}, {"fgToggle", ""}, {"enhanceToggle", ""},
                                // PushFPS (4.5.6): PS5 voice chat's microphone. A function key, because those still reach
                                // PushFPS while the keyboard and mouse are handed to the console (ui/PushKbmCapture.h).
@@ -1024,7 +1025,8 @@ bool QmlPlayerBridge::setShortcut(const QString& action, const QString& sequence
     }
     // Keys the shell already owns cannot be taken over.
     static const QStringList reserved{"Esc", "F11", "Left", "Right", "Up", "Down", "Ctrl+O", "Ctrl+E",
-                                      "B", "Z", "X", "T", "Y", "Shift+Z", "Shift+X", "Alt+Return"};
+                                      "B", "Z", "X", "T", "Y", "Shift+Z", "Shift+X", "Alt+Return", "Alt+Enter", "Ctrl+U",
+                                      "Ctrl+Alt+Shift+S", "Ctrl+Alt+Shift+Z", "Alt+Up", "Alt+Down", "Alt+Left", "Alt+Right"};
     if (reserved.contains(text)) { emit notice(tr("%1 已被固定功能占用").arg(text), true); return false; }
     const auto current = shortcuts();
     for (auto it = current.begin(); it != current.end(); ++it)

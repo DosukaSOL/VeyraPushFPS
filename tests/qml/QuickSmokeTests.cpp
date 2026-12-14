@@ -594,6 +594,14 @@ QtObject {
     function openCaptureDialog() { captureDialogs++ }
     function openMoonlightDialog() {}
     function openNetworkDialog() {}
+    property bool m3uBusy: false
+    property int m3uFileDialogs: 0
+    property var m3uUrlImports: []
+    property var playlist: ({count: 0, currentIndex: -1, groups: [], activeGroup: "", m3uSources: []})
+    function importM3uFileDialog() { ++m3uFileDialogs }
+    function importM3uUrl(url) { m3uUrlImports = m3uUrlImports.concat([url]); return true }
+    function refreshM3uSource(id) { return true }
+    function removeM3uSource(id) { return true }
     function openPs5Dialog() {}
     function ps5OpenAccountChecker() {}
     function ps5FinishSignIn(pasted) {}

@@ -382,21 +382,6 @@ VPage {
                         }
                         // This saved switch controls future launches. The corner button
                         // stops only the current launch and leaves this preference intact.
-                        // The startup music: the file Veyra's runtime package installs (Main.qml musicOn).
-                        VRow {
-                            label: qsTr("启动音乐")
-                            hint: typeof vyMusic !== "undefined" && vyMusic.available
-                                  ? qsTr("每次启动播放一次，动画结束后继续；此开关会保存，角落按钮仅停止本次")
-                                  : qsTr("未找到音乐文件：程序目录下的 media/startup-music.mp3")
-                            VSwitch {
-                                objectName: "set-intro-music"
-                                checked: veyra.preferences.introMusic === true
-                                onToggled: checked => {
-                                    veyra.setPreference("introMusic", checked)
-                                    if (!checked && typeof vyMusic !== "undefined") vyMusic.pause()
-                                }
-                            }
-                        }
                     }
                     VH3 { text: qsTr("窗口与操作"); Layout.topMargin: 6 }
                     VGroup {
@@ -1073,8 +1058,21 @@ VPage {
                             }
                         }
                         VRow {
+                            label: qsTr("录制帧率模式")
+                            hint: qsTr("恒定帧率供剪辑软件使用。缺帧时重复上一画面；下次录制生效。")
+                            VSeg {
+                                objectName: "set-reccfr"
+                                options: [{ id: "vfr", label: "VFR" },
+                                          { id: "cfr", label: "CFR" }]
+                                current: veyra.preferences.recordCfr === true ? "cfr" : "vfr"
+                                onPicked: id => veyra.setPreference("recordCfr", id === "cfr")
+                            }
+                        }
+                        VRow {
                             label: qsTr("录制帧率")
-                            hint: qsTr("跟随显示可录到补帧后的画面；限速则按该帧率抽帧")
+                            hint: veyra.preferences.recordCfr === true
+                                  ? qsTr("恒定帧率按所选帧率录制。跟随会在录制开始时确定帧率，并在当前录制段内保持固定。")
+                                  : qsTr("跟随显示可录到补帧后的画面；限速则按该帧率抽帧")
                             VSeg {
                                 objectName: "set-recfps"
                                 options: [{ id: "0", label: qsTr("跟随") }, { id: "30", label: "30" }, { id: "60", label: "60" }, { id: "120", label: "120" }]
@@ -1908,6 +1906,10 @@ VPage {
                                 { id: "readText", a: qsTr("读取画面上的文字"), note: qsTr("打开后立即读取；窗口开着时再按一次，读现在的画面") },
                                 { id: "latencyOverlay", a: qsTr("显示 / 隐藏延迟读数"), note: qsTr("全屏时也能用，不用退出全屏") },
                                 { id: "compareClip", a: qsTr("开始 / 停止对比片段"), note: qsTr("按 设置 → 录制 里对比片段的布局和长度录制；再按一次停止") },
+                                { id: "presetNext", a: qsTr("下一个预设") },
+                                { id: "presetPrev", a: qsTr("上一个预设") },
+                                { id: "fgMultiplierCycle", a: qsTr("切换补帧倍率") },
+                                { id: "srToggle", a: qsTr("超分开关") },
                                 { id: "fgToggle", a: qsTr("开启 / 关闭补帧") },
                                 { id: "enhanceToggle", a: qsTr("开启 / 关闭 AI 画面增强") },
                                 { id: "micMute", a: qsTr("PS5 语音聊天：麦克风静音 / 打开"), note: qsTr("PS5 远程游玩开着“电脑麦克风”时；鼠标和键盘交给主机时也能用") },

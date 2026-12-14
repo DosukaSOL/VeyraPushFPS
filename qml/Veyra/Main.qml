@@ -1034,6 +1034,11 @@ Window {
         id: playlistWindow
         owner: root
         playlist: veyra.playlist
+        m3uBusy: veyra.m3uBusy
+        onImportM3uFile: veyra.importM3uFileDialog()
+        onImportM3uUrl: url => veyra.importM3uUrl(url)
+        onRefreshM3uSource: id => veyra.refreshM3uSource(id)
+        onRemoveM3uSource: id => veyra.removeM3uSource(id)
         onAddFiles: veyra.addPlaylistFilesDialog()
         onAddFolder: veyra.addPlaylistFolderDialog()
     }
@@ -1154,6 +1159,18 @@ Window {
         autoRepeat: false
         onActivated: root.keyToggleEnhance()
     }
+    // Keep AltGr typing, shortcut capture and the locked fullscreen UI out of the graph setters.
+    readonly property bool enhanceHotkeysAllowed: {
+        if (root.fullLocked || dialogs.dialog !== "" || settingsPage.capturingKey !== ""
+                || veyra.moonlightCaptured || screenCrop.editing) return false
+        for (let item = root.activeFocusItem; item; item = item.parent)
+            if (item instanceof TextInput || item instanceof TextEdit) return false
+        return true
+    }
+    Shortcut { objectName: "hotkey-presetNext"; sequence: veyra.shortcuts.presetNext || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: veyra.cyclePreset(1) }
+    Shortcut { objectName: "hotkey-presetPrev"; sequence: veyra.shortcuts.presetPrev || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: veyra.cyclePreset(-1) }
+    Shortcut { objectName: "hotkey-fgMultiplierCycle"; sequence: veyra.shortcuts.fgMultiplierCycle || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: veyra.cycleFgMultiplier() }
+    Shortcut { objectName: "hotkey-srToggle"; sequence: veyra.shortcuts.srToggle || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: veyra.toggleSrHotkey() }
     Shortcut {
         sequence: veyra.shortcuts.toggleMode
         enabled: dialogs.dialog === ""
@@ -1452,10 +1469,8 @@ Window {
         function onFrameSwapped() {
             const i = introLoader.item
             if (!i || i.running || i.dismissing || i.ms !== 0) return
-            // The music and the intro start together; the intro then follows the music's clock.
-            i.followMusic = root.musicOn && root.musicSounding
             i.start()
-            veyra.logUi("ui-intro", "started music=" + i.followMusic)
+            veyra.logUi("ui-intro", "started")
         }
         function onPageChanged() { if (introLoader.item && root.page !== "home") introLoader.item.dismiss() }
     }
@@ -1482,12 +1497,6 @@ Window {
         if (root.testAspect > 0) root.fitToFilm(root.testAspect)
         if (root.test.dialog !== undefined) dialogs.open(root.test.dialog)
         videoHost.syncRect()
-        // Independent of animation, palette, reduced motion and initial page. Never restart.
-        // PushFPS: not in screenshot and test runs (the corner music button would show in every picture).
-        if (root.musicOn && vyMusic.available && !veyra.hasSource && !veyra.openingSource && Object.keys(root.test).length === 0) {
-            vyMusic.prepare(veyra.volume)
-            vyMusic.play()
-        }
         // --intro-at <ms>: the intro held at one moment, for screenshots.
         if (root.test.introAt !== undefined) {
             homePage.introHold = true
@@ -1505,8 +1514,6 @@ Window {
         }
     }
 
-    // Startup music plays once, continuing after the intro or without it. Media-open
-    // intent or the shared setting/button permanently stops it for this launch.
     // PushFPS 连接后自动全屏 (pushAutoFullscreen): when a capture card or stream starts showing a
     // picture, go fullscreen once. Leaving fullscreen is the player's choice and is not undone.
     readonly property string pushLiveKind: veyra.sourceKind
@@ -1526,56 +1533,7 @@ Window {
     onVisibilityChanged: Qt.callLater(root.applyOnTop)
 
     // The startup animation (VeyraPushFpsIntro.qml) and the startup music, each with its own switch in
-    // 设置 → 外观 (introAnimation unset = on; introMusic unset = off, PushFPS default since 3.0.0). The music is the file Veyra's runtime
-    // package installs (media/startup-music.mp3); PushFPS never ships or copies it.
     readonly property bool brandIntro: veyra.preferences.introAnimation !== false
-    readonly property bool musicOn: typeof vyMusic !== "undefined" && veyra.preferences.introMusic === true
-    readonly property bool musicSounding: typeof vyMusic !== "undefined" && (vyMusic.state === "loading" || vyMusic.state === "playing")
-    function stopStartupMusicForSession() {
-        if (typeof vyMusic === "undefined") return
-        vyMusic.pause()
-        veyra.logUi("ui-music", "stopped for this launch (button)")
-    }
-    readonly property bool sourceOpen: veyra.hasSource
-    onSourceOpenChanged: if (sourceOpen && typeof vyMusic !== "undefined") vyMusic.pause()
-    // Bottom right of the home page, above the intro too, while the music plays.
-    Rectangle {
-        id: musicButton
-        objectName: "music-toggle"
-        z: 1001
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: 16
-        width: 34
-        height: 34
-        radius: 17
-        visible: root.musicSounding && !veyra.hasSource
-        color: musicHover.hovered ? Theme.card3 : Qt.rgba(0, 0, 0, 0.28)
-        border.width: 1
-        border.color: Theme.stroke2
-        VIcon {
-            anchors.centerIn: parent
-            name: "music"
-            size: 16
-            color: vyMusic.muted ? Theme.t3 : Theme.t1
-        }
-        // Muted: the note crossed out.
-        Rectangle {
-            visible: vyMusic.muted
-            anchors.centerIn: parent
-            width: 22
-            height: 2
-            radius: 1
-            rotation: -45
-            color: Theme.t2
-        }
-        HoverHandler { id: musicHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler {
-            onTapped: root.stopStartupMusicForSession()
-        }
-        ToolTip.visible: musicHover.hovered
-        ToolTip.text: qsTr("停止本次启动音乐")
-    }
     // PushFPS (screenshots): --scroll-to <objectName> once the settings page is laid out.
     Timer { id: testScrollTimer; interval: 1500; onTriggered: (root.page === "home" ? homePage : settingsPage).scrollToObject(root.test.scrollTo) }
     // The menu anchors on laid-out buttons, so it opens once the page has settled.

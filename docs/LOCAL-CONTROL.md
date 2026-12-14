@@ -35,6 +35,10 @@ The port is `18766` unless you chose another one in Settings.
 | `POST /v1/marker` | Marks this moment of the recording (see `<recording>-markers.txt`) |
 | `POST /v1/screenshot` | Takes a screenshot |
 | `POST /v1/scene/1` … `/9` | Switches to that scene of Streaming mode |
+| `POST /v1/playlist/clear` | Clears the playlist and cancels pending imports |
+| `POST /v1/playlist/next` or `/prev` | Plays the next or previous item, stopping at the ends |
+| `POST /v1/playlist/append` or `/set` | Queues the playing local file for insertion or replacement |
+| `POST /v1/playlist/append/1` or `/set/1` | Uses the first recent file instead. Slots 1 through 9 follow the visible recent-file order. |
 
 Every request carries the header `Authorization: Bearer <token>` and no body.
 
@@ -50,8 +54,14 @@ Status:
 ```json
 {"ok":true,"app":"PushFPS","api":1,"version":"4.1.0","playing":true,"source":"capture",
  "frameGeneration":true,"fps":119.7,"latencyMs":14.2,"recording":true,"recordingSeconds":83,
- "markers":2,"replay":true,"streaming":false}
+ "markers":2,"replay":true,"streaming":false,"ended":false,"playlistIndex":-1,
+ "playlistCount":0,"autoAdvance":true,"playlistBusy":false}
 ```
+
+The list index starts at zero and is -1 without a current item. A clean end sets `ended`.
+Append and set acknowledge a queued import. Wait for `playlistBusy` to clear and check
+`playlistCount`. An unavailable replacement preserves the list. These requests never
+accept or return file names, paths, URLs or settings.
 
 `fps` and `latencyMs` are `null` while they are not known. `source` is one of `capture`, `ps5`,
 `moonlight`, `xbox`, `screen`, `file`, `url`, `image`, `frameinput`, or empty.

@@ -622,6 +622,7 @@ class QmlPlayerBridge : public QObject {
     // --- dialogs the UI opens ----------------------------------------------
     Q_PROPERTY(QVariantList recentFiles READ recentFiles NOTIFY recentFilesChanged)
     Q_PROPERTY(QObject* playlist READ playlist CONSTANT)
+    Q_PROPERTY(bool m3uBusy READ m3uBusy NOTIFY m3uStateChanged)
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
     // The name of the preset currently in effect, or "自定义" when the
     // settings no longer match any stored preset. Derived, never guessed.
@@ -699,6 +700,12 @@ class QmlPlayerBridge : public QObject {
 
 public:
     QObject* playlist() const;
+    bool m3uBusy() const;
+    Q_INVOKABLE void importM3uFileDialog();
+    Q_INVOKABLE bool importM3uFile(const QString& path, bool autoPlayFirst = false);
+    Q_INVOKABLE bool importM3uUrl(const QString& address, bool autoPlayFirst = false);
+    Q_INVOKABLE bool refreshM3uSource(const QString& sourceId);
+    Q_INVOKABLE bool removeM3uSource(const QString& sourceId);
     Q_INVOKABLE void showPlaylist();
     Q_INVOKABLE void addPlaylistFilesDialog();
     Q_INVOKABLE void addPlaylistFolderDialog();
@@ -1567,6 +1574,9 @@ public:
     // Presets. A preset carries selected parts, so there is one preset concept,
     // not several.
     Q_INVOKABLE bool applyPresetIndex(int index);
+    Q_INVOKABLE bool cyclePreset(int step);
+    Q_INVOKABLE bool cycleFgMultiplier();
+    Q_INVOKABLE bool toggleSrHotkey();
     Q_INVOKABLE bool selectExportPreset(int index);
     Q_INVOKABLE bool savePresetAs(const QString& name, int contentsMask, bool nodeMode);
     Q_INVOKABLE bool deletePreset(int index);
@@ -1752,6 +1762,7 @@ signals:
     void mediaOpenRequested(); // Synchronous intent, before opening or waiting for success.
 
     void playlistRequested();
+    void m3uStateChanged();
     void nodeAnchorsChanged();
     void ps5Changed();
     void ps5ControlChanged();
@@ -1930,6 +1941,10 @@ private:
     void openSourceUri(const std::wstring& uri, const std::wstring& label, bool screenFill = false);
 
     friend struct CaptureQueryBridgeTest;
+    QString fgRateNotice(int multiplier) const;
+    void openDirectPath(const QString& path);
+    bool importM3uFileInternal(const QString& path, bool autoPlayFirst);
+    bool importM3uUrlInternal(const QString& address, bool autoPlayFirst, bool fallbackDirectStream);
     struct Impl;
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;
