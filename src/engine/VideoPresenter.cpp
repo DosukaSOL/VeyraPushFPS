@@ -214,7 +214,12 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     RECT rc{};GetClientRect(window_,&rc);if(rc.right<1||rc.bottom<1)return true;
     const auto now=std::chrono::steady_clock::now();
     bool resized=false;
-    const auto deferUntil=uint64_t(uintptr_t(GetPropW(window_,L"Veyra.ResizeDeferUntil")));
+    // The UI's native-event filter marks the top-level window; the
+    // video surface is its child, so the root's props count as well.
+    const HWND root=GetAncestor(window_,GA_ROOT);
+    const HWND marked=root&&root!=window_?root:nullptr;
+    const auto deferUntil=std::max(uint64_t(uintptr_t(GetPropW(window_,L"Veyra.ResizeDeferUntil"))),
+        marked?uint64_t(uintptr_t(GetPropW(marked,L"Veyra.ResizeDeferUntil"))):0ull);
     if(viewWidth_!=unsigned(rc.right)||viewHeight_!=unsigned(rc.bottom)){
         // 进出全屏 or a resized window during VRR presentation: VRR may start
         // or stop for it, so ask once 3 s after the size settles.
@@ -236,7 +241,25 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     // The UI keeps pumping messages during the native move loop. Retain and
     // stretch current buffers there instead of repeatedly draining the GPU
     // and rebuilding provider resources at monitor/DPI boundaries.
-    const bool windowChanging=GetPropW(window_,L"Veyra.InteractiveMove")||GetPropW(window_,L"Veyra.DpiTransition");
+    bool moving = GetPropW(window_, L"Veyra.InteractiveMove") ||
+                  (marked && GetPropW(marked, L"Veyra.InteractiveMove"));
+    // A cancelled caption drag can leave the old HWND's move marker set
+    // across a borderless fullscreen transition. Do not stretch a small
+    // swapchain indefinitely once Windows confirms the move loop has ended.
+    // No extra Win32 queries in the steady-state presentation path.
+    if (moving && (targetWidth != sink_.width() || targetHeight != sink_.height())) {
+        MONITORINFO mi{sizeof(mi)};
+        GUITHREADINFO ui{sizeof(ui)};
+        POINT origin{};
+        const DWORD thread = GetWindowThreadProcessId(root ? root : window_, nullptr);
+        if (thread && GetGUIThreadInfo(thread, &ui) && !(ui.flags & GUI_INMOVESIZE) &&
+            GetMonitorInfoW(MonitorFromWindow(window_, MONITOR_DEFAULTTONEAREST), &mi) &&
+            ClientToScreen(window_, &origin) &&
+            origin.x == mi.rcMonitor.left && origin.y == mi.rcMonitor.top &&
+            origin.x + rc.right == mi.rcMonitor.right && origin.y + rc.bottom == mi.rcMonitor.bottom)
+            moving = false;
+    }
+    const bool windowChanging = moving || GetPropW(window_, L"Veyra.DpiTransition");
     view=filmPixelAlignedView(window_,rc.right,rc.bottom,graph.workWidth(),graph.workHeight(),view);
     auto hdrBaseline=graph.hdrCurve();
     const auto& metadataBaseline=graph.hdrMetadata();

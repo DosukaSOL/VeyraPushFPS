@@ -1317,3 +1317,9 @@ Linux OBS filter work is adopted from andreanjoes PR #96 at
 validates malformed cube LUTs, clears failed LUT selections, samples LUT texel
 centres and preserves premultiplied transparency. OBS's public colour-filter
 shader was consulted for the alpha contract; no OBS DLL is bundled here.
+
+### Veyra input and interface adaptations
+
+Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0. These are source adaptations only. No SDK, driver or runtime is included. Each commit records its full file list and changes.
+
+- U01 — Recover full-size presentation after a cancelled caption drag. Track the QML parent move loop and DPI deferral. Query Windows on a size mismatch to recover cancelled fullscreen transitions and verify the result with one-pixel stripes in the geometry test. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2, ee7af6da90ab18fdd40f21eb17a5e90ca3ba5d0a.
