@@ -71,6 +71,8 @@ private:
     QVariantMap stream_;
     bool controlAvailable_ = false, controlActive_ = false;
     QString controlDetail_;
+    int transportEngine_ = 1;
+    bool webAvailable_ = false, webHq_ = false;
     int streamSize_ = 0;   // PushFPS 4.5.3: 0 automatic, 1080, 1440 (xbox::PushStreamSize)
     std::atomic<bool> cancel_{false};
     std::jthread worker_;

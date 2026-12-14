@@ -1339,3 +1339,16 @@ Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3
 - S06 (`1c498d49a782c8e9dee448f2e5ed672dce5ff92d`, `0be0a3520734177054454a45f5724ee4f843b35f`, `905eb1baf420e0d79f18a6d8f4ef4a4be2e1553c`). Attach a cancellable, generation-scoped native control session only on request from a running capture. Skip copying access units, decoding and playing Xbox media. Keep PushFPS registration, physicality, input mixing and video size choices, and mask protocol test bytes for MSVC.
 
 - S07 (`912334bc64ee3195fdd72cdaf1fec0f798821427`, `7eb12e9531cea0699ba86d23572e1bf84bb2dc00`, `d7daa6a6194b2654e8385fabc56cbf19ee3c1c77`, `69c922ab5ccab6014795a8d37173ac1d35a5a5cf`, `866ebedbd0663aa7c909aafbf31bc9f67110b837`, `f84639575573b71ad78b806fa8991564086dbb99`, `085056bbdfaf7293f6023ba013680af7a8ff05e9`). Keep token renewal in the cancellable keepalive worker. Add RTP statistics, bounded loss recovery before depacketization and keyframe timeouts. Preserve controller registration. Check wraparound, duplicates, late packets and decode ordering before handing a frame to the decoder.
+
+### Optional Xbox V2 transport
+
+PushFPS keeps the native Xbox transport as the default. The optional WebView2 path
+uses the MIT-licensed XStreaming-player JavaScript tracked in Veyra-NRVideo.
+The source is Geocld/XStreaming-player 0.3.4 at 8e178aef067ec31625311865e5ee51a6924823e2
+with Veyra's player changes. See resources/xbox-player/README.md for provenance,
+including the WebRTC encoded transforms, gamepad bridge, ICE and stall fixes.
+The SDK is external. The browser runtime is provided by the system.
+See licenses/xbox/webview2.txt for the static loader terms and
+licenses/xbox/veyra-xbox-player.js.LICENSE.txt for the player, events and three.
+
+- S08 (`085056bbdfaf7293f6023ba013680af7a8ff05e9`, `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`, `f0c2d62795e9501af1b54d1b45078ee83718ad4c`, `079b7f622e81f2e395743eef20647235c1aaa4e2`). Add the optional WebView2 host, MIT XStreaming-player script, HQ requests and stream selection. Adapt V2 to the PushFPS decoder, 4 ms controller mixer and 1440p request. Use native V1 for HDMI controls and when the WebView2 SDK or runtime is absent. The SDK stays outside Git.

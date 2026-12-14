@@ -1,0 +1,3 @@
+The licenses for XStreaming-player, events and three are included in
+../../licenses/xbox/veyra-xbox-player.js.LICENSE.txt. This is also the file
+included with the application by the PushFPS packaging script.

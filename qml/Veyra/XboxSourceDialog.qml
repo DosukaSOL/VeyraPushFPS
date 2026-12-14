@@ -143,6 +143,29 @@ DialogLayer {
             hint: qsTr("兼容选项：画面出现持续花屏时尝试开启，断开后重新连接生效。可能增加 CPU 占用和延迟；超分和补帧仍使用 GPU。")
             VSwitch { objectName: "xbox-software-decode"; checked: xbDialog.st.softwareDecode === true; onToggled: checked => xbDialog.xb.set("softwareDecode", checked) }
         }
+        VRow {
+            label: qsTr("传输引擎")
+            hint: xbDialog.st.webAvailable
+                ? qsTr("V1 为默认选项。V2 使用 WebView2，重新连接后生效。采集卡手柄控制始终使用 V1。")
+                : qsTr("WebView2 不可用，使用 V1。")
+            VSeg {
+                objectName: "xbox-transport"
+                enabled: !!xbDialog.st.webAvailable
+                options: [{ id: "1", label: "V1" }, { id: "2", label: "V2 · WebView2" }]
+                current: xbDialog.st.transportEngine === 2 ? "2" : "1"
+                onPicked: id => xbDialog.xb.set("transportEngine", Number(id))
+            }
+        }
+        VRow {
+            visible: xbDialog.st.transportEngine === 2
+            label: "V2 · HQ"
+            hint: qsTr("请求更高画质，实际码率由主机和网络决定。")
+            VSwitch {
+                objectName: "xbox-web-hq"
+                checked: !!xbDialog.st.webHq
+                onToggled: checked => xbDialog.xb.set("webHq", checked)
+            }
+        }
         // PushFPS 4.5.3: the picture size asked of the service (xbox/PushStreamSize.h). Automatic sends what
         // PushFPS always sent; 1440p is a request the console and the service may answer with less.
         VRow {
@@ -178,12 +201,13 @@ DialogLayer {
         objectName: "xbox-stream-stats"
         visible: !!xbDialog.st.streaming
         readonly property var stats: xbDialog.st.stream || ({})
-        text: Number(stats.width || 0) + " × " + Number(stats.height || 0)
+        text: (stats.transport === 2 ? (stats.tier === 2 ? "V2 HQ" : "V2") : "V1") + " · "
+            + Number(stats.width || 0) + " × " + Number(stats.height || 0)
             + " · " + Number(stats.decodedFps || 0).toFixed(1) + " FPS"
             + " · " + Number(stats.videoMbps || 0).toFixed(1) + " Mbps"
-            + " · RTT " + Number(stats.rttMs || 0).toFixed(1) + " ms\n"
-            + "RTP " + Number(stats.rtpReceived || 0) + " · NACK " + Number(stats.nacks || 0)
-            + " · " + qsTr("已恢复 %1 个包，丢弃 %2 个不完整帧").arg(Number(stats.recovered || 0)).arg(Number(stats.incomplete || 0))
+            + " · RTT " + Number(stats.rttMs || 0).toFixed(1) + " ms"
+            + (stats.transport === 2 ? "" : "\nRTP " + Number(stats.rtpReceived || 0) + " · NACK " + Number(stats.nacks || 0)
+            + " · " + qsTr("已恢复 %1 个包，丢弃 %2 个不完整帧").arg(Number(stats.recovered || 0)).arg(Number(stats.incomplete || 0)))
     }
     DialogNote { objectName: "xbox-status"; visible: (xbDialog.st.status || "").length > 0; text: (xbDialog.st.busy ? qsTr("处理中 · ") : "") + (xbDialog.st.status || "") }
 }

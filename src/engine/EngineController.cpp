@@ -1,6 +1,10 @@
 #include "veyra/engine/PushResponse.h"
 #include "veyra/pushflow/PushFlowPredict.h"
 #include "veyra/engine/EngineController.h"
+#ifdef VEYRA_ENABLE_XBOX_WEB
+#include "veyra/source/XboxWebSource.h"
+#include "veyra/xbox/WebView2Host.h"
+#endif
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/BufferingGate.h"
 #include "veyra/engine/PlaybackRate.h"
@@ -311,7 +315,7 @@ void EngineController::moonlightReleaseInput(){VEYRA_MOONLIGHT_INPUT(releaseInpu
 #undef VEYRA_MOONLIGHT_INPUT
 #endif
 #ifdef VEYRA_ENABLE_XBOX
-std::shared_ptr<source::XboxSessionSource> EngineController::xboxInputSession(uint64_t generation) const {
+std::shared_ptr<source::IXboxSource> EngineController::xboxInputSession(uint64_t generation) const {
     if (generation) return xboxControl_.source(generation);
     std::lock_guard lock(mutex_);
     return activeXbox_;
@@ -490,7 +494,7 @@ PlayerSnapshot EngineController::snapshot()const{
     std::shared_ptr<source::MoonlightSessionSource> activeMoonlight;
 #endif
 #ifdef VEYRA_ENABLE_XBOX
-    std::shared_ptr<source::XboxSessionSource> activeXbox;
+    std::shared_ptr<source::IXboxSource> activeXbox;
 #endif
     {std::lock_guard lock(mutex_);copy=snapshot_;copy.presentation=presentation_;flowWindow=activeFlow_;
 #ifdef VEYRA_ENABLE_REMOTEPLAY
@@ -604,7 +608,19 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     (void)moonlightRequest;const bool isMoonlight=false;
 #endif
 #ifdef VEYRA_ENABLE_XBOX
-    auto xb=xboxRequest?std::make_shared<source::XboxSessionSource>():nullptr;
+    std::shared_ptr<source::IXboxSource> xb;
+    if (xboxRequest) {
+#ifdef VEYRA_ENABLE_XBOX_WEB
+        if (xboxRequest->transportEngine == 2 && xbox::webRuntimeAvailable())
+            xb = std::make_shared<source::XboxWebSource>();
+#endif
+        if (!xb) {
+            if (xboxRequest->transportEngine == 2)
+                log::warn("xbox", "WebView2 runtime missing; using native V1");
+            xboxRequest->transportEngine = 1;
+            xb = std::make_shared<source::XboxSessionSource>();
+        }
+    }
     xbox::ReconnectBudget xboxReconnectBudget;
     const bool isXbox=bool(xb);
     {std::lock_guard lock(mutex_);activeXbox_=xb;}

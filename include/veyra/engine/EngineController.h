@@ -417,9 +417,9 @@ private:
     std::jthread controlThread_; // started on first use; joined (bounded) in the destructor
 #endif
     std::shared_ptr<source::MoonlightSessionSource> activeMoonlight_;
-    std::shared_ptr<source::XboxSessionSource> activeXbox_;
+    std::shared_ptr<source::IXboxSource> activeXbox_;
     XboxControllerSession xboxControl_;
-    std::shared_ptr<source::XboxSessionSource> xboxInputSession(uint64_t generation) const;
+    std::shared_ptr<source::IXboxSource> xboxInputSession(uint64_t generation) const;
     PreviewView previewView_;
     std::wstring savePath_;
     // Live recorder: every session's presenter records into it; it owns its

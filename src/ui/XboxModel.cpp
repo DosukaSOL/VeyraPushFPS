@@ -13,6 +13,9 @@
 
 #include "veyra/Log.h"
 #include "veyra/xbox/StreamApi.h"
+#ifdef VEYRA_ENABLE_XBOX_WEB
+#include "veyra/xbox/WebView2Host.h"
+#endif
 
 namespace veyra::ui {
 namespace {
@@ -58,6 +61,9 @@ XboxModel::XboxModel(QObject* parent) : QObject(parent) {
 XboxModel::~XboxModel() { cancel_ = true; }
 
 void XboxModel::loadSettings() {
+#ifdef VEYRA_ENABLE_XBOX_WEB
+    webAvailable_ = xbox::webRuntimeAvailable();
+#endif
     QFile file(settingsPath());
     if (!file.open(QIODevice::ReadOnly)) return;
     const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
@@ -65,6 +71,8 @@ void XboxModel::loadSettings() {
     lastName_ = o.value("lastName").toString();
     gamepad_ = o.value("gamepad").toBool(true);
     softwareDecode_ = o.value("softwareDecode").toBool(false);
+    transportEngine_ = webAvailable_ && o.value("transportEngine").toInt(1) == 2 ? 2 : 1;
+    webHq_ = o.value("webHq").toBool(false);
     streamSize_ = int(xbox::pushStreamSizeFrom(o.value("streamSize").toInt()));
 }
 
@@ -73,7 +81,8 @@ void XboxModel::saveSettings() const {
     std::filesystem::create_directories(xbox::dataDirectory(), ec);
     QSaveFile file(settingsPath());
     if (!file.open(QIODevice::WriteOnly)) return;
-    file.write(QJsonDocument(QJsonObject{{"lastConsole", lastId_}, {"lastName", lastName_}, {"gamepad", gamepad_}, {"softwareDecode", softwareDecode_}, {"streamSize", streamSize_}}).toJson());
+    file.write(QJsonDocument(QJsonObject{{"lastConsole", lastId_}, {"lastName", lastName_}, {"gamepad", gamepad_}, {"softwareDecode", softwareDecode_}, {"streamSize", streamSize_},
+        {"transportEngine", transportEngine_}, {"webHq", webHq_}}).toJson());
     file.commit();
 }
 
@@ -81,6 +90,7 @@ QVariantMap XboxModel::state() const {
     return QVariantMap{
         {"signedIn", account_->signedIn()}, {"busy", busy_}, {"status", status_}, {"code", code_},
         {"verificationUri", verificationUri_}, {"signingIn", signingIn_}, {"selected", selected_}, {"gamepad", gamepad_},
+        {"webAvailable", webAvailable_}, {"transportEngine", transportEngine_}, {"webHq", webHq_},
         {"controlAvailable", controlAvailable_}, {"controlActive", controlActive_}, {"controlDetail", controlDetail_},
         {"streaming", streamActive_}, {"stream", stream_}, {"lastLabel", lastName_}, {"softwareDecode", softwareDecode_}, {"streamSize", streamSize_},
     };
@@ -209,6 +219,13 @@ void XboxModel::select(const QString& id) {
 }
 
 bool XboxModel::set(const QString& key, const QVariant& value) {
+    if (key == "transportEngine") {
+        const int engine = value.toInt();
+        if (engine != 1 && (engine != 2 || !webAvailable_)) return false;
+        transportEngine_ = engine;
+        saveSettings(); emit changed(); return true;
+    }
+    if (key == "webHq") { webHq_ = value.toBool(); saveSettings(); emit changed(); return true; }
     if (key == "gamepad") { gamepad_ = value.toBool(); saveSettings(); emit changed(); return true; }
     if (key == "softwareDecode") { softwareDecode_ = value.toBool(); saveSettings(); emit changed(); return true; }
     if (key == "streamSize") {
@@ -227,6 +244,11 @@ bool XboxModel::launchConsole(const QString& id, const QString& name) {
     launch.desc.account = account_;
     launch.desc.serverId = id.toStdString();
     launch.desc.consoleName = name.toStdString();
+    launch.desc.transportEngine = webAvailable_ ? transportEngine_ : 1;
+    if (launch.desc.transportEngine == 2) {
+        launch.desc.profile.tier = webHq_ ? xbox::QualityTier::P1080Hq : xbox::QualityTier::P1080;
+        launch.desc.profile.fullTeredo = true;
+    }
     launch.desc.gamepad = gamepad_;
     launch.desc.softwareDecode = softwareDecode_;
     launch.desc.streamSize = xbox::pushStreamSizeFrom(streamSize_);
@@ -280,6 +302,7 @@ void XboxModel::updateStream(bool active, const source::XboxStats& s) {
         const char* names[] = {"idle", "starting", "connecting", "streaming", "ended", "failed"};
         now = QVariantMap{
             {"state", names[size_t(s.state)]}, {"message", veyra::ui::i18n::text(s.message)}, {"codec", "H.264"},
+            {"transport", s.transportEngine}, {"tier", s.qualityTier},
             {"hardware", s.hardwareDecode}, {"width", int(s.width)}, {"height", int(s.height)},
             {"receivedFps", s.receivedFps}, {"decodedFps", s.decodedFps}, {"videoMbps", s.videoMbps},
             {"decodeMs", s.decodeMs}, {"rttMs", s.rttMs}, {"dropped", double(s.dropped)},

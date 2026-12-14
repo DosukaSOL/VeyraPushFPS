@@ -146,6 +146,15 @@ void apiTests() {
     }
     http->add(host, "/v5/sessions/home/ABC-123/state", 200, R"({"state":"Failed","errorDetails":{"code":"WNSError","message":"WaitingForServerToRegister"}})");
     const auto st = api.state("ABC-123");
+    http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/WEB","state":"Provisioning"})");
+    StreamProfile profile;
+    profile.tier = QualityTier::P1080Hq;
+    check(api.play("F1", "en-US", profile, PushStreamSize::QuadHd) == "WEB", "web profile is provisioned");
+    const auto web = json::parse(http->seen.back().headers.at("X-MS-Device-Info"));
+    check(web["dev"]["displayInfo"]["dimensions"]["widthInPixels"] == 2560 &&
+          web["dev"]["os"]["name"] == "tizen" &&
+          json::parse(http->seen.back().body)["settings"]["osName"] == "tizen",
+          "web HQ preserves the 1440p request and negotiates a consistent tier");
     http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/PAD","state":"Provisioning"})");
     check(api.play("F1", "zh-CN", PushStreamSize::Controller) == "PAD", "controller session is provisioned");
     const auto extent = json::parse(http->seen.back().headers.at("X-MS-Device-Info"))["dev"]["displayInfo"]["dimensions"];
