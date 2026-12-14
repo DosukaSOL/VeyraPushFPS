@@ -4442,6 +4442,21 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // therefore includes actual cross-queue work, not CPU wall time.
         if(runFg){gpuTimer_.mark(list,GpuStage::FgBatch);gpuTimer_.mark(list,GpuStage::Fg1);}
         tracker_.transition(list,fgInput(parity),D3D12_RESOURCE_STATE_COPY_SOURCE);
+        // Stage 5 can revise the older mask after the new real frame arrives. Refresh only
+        // that band on the same queue before shot-change detection and the CUDA hand-off.
+        if (subtitles_ && !resetFg && prevValid_) {
+            const auto z = subtitles_->zone();
+            auto* before = fgInput(1 - parity);
+            const D3D12_BOX box{z.x, z.y, 0, z.x + z.w, z.y + z.h, 1};
+            tracker_.transition(list, before, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            const bool updated = vfgBackend_->refreshInputRegion(list, before, 1 - parity, box);
+            tracker_.transition(list, before, D3D12_RESOURCE_STATE_COMMON);
+            if (!updated) {
+                veyra::log::error("subtitle-hold", "VFG previous input refresh failed");
+                failedBackend_ = engine::FailedBackend::Fg;
+                return false;
+            }
+        }
         // The same list tests A/B for a shot change on the GPU (VfgBackend);
         // a reset pair has no valid A and is bypassed by ShotChange instead.
         if(!vfgBackend_->capture(list,fgInput(parity),parity,!resetFg)){failedBackend_=engine::FailedBackend::Fg;return false;}

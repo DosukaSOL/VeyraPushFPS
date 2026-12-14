@@ -77,10 +77,10 @@ inline Rule ruleFor(uint32_t height) {
 struct Zone { uint32_t x = 0, y = 0, size = 0, w = 0, h = 0; };
 inline Zone subtitleZoneFor(uint32_t width, uint32_t height) {
     Zone z;
-    uint32_t h = uint32_t(std::floor(544.0 * double(height) / 2160.0 + 0.5)) / kBlock * kBlock;
+    uint32_t h = uint32_t(std::floor(576.0 * double(height) / 2160.0 + 0.5)) / kBlock * kBlock;
     uint32_t w = uint32_t(std::floor(double(width) * 0.70 + 0.5)) / kBlock * kBlock;
     if (h < 4 * kBlock || w < 4 * kBlock || h > height || w > width) return z;
-    const uint32_t gap = uint32_t(std::floor(double(height) * 0.04 + 0.5));
+    const uint32_t gap = uint32_t(std::floor(double(height) * 0.015 + 0.5));
     if (h + gap > height) return z;
     z.w = z.size = w; z.h = h;
     z.x = ((width - w) / 2) & ~1u;

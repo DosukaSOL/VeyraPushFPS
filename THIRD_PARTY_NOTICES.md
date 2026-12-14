@@ -1332,3 +1332,8 @@ Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (
 
 Adapted the three PushOverlay shaders and SubtitleHold pass from Veyra as separate subtitle shaders and rules. Keep the original PushFPS reticle algorithm, shared inputs and sampled pixel counters. PushGpuTests exercises both lines and verifies the band boundary.
 Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### X01 · Veyra integration
+
+Adapted the subtitle-only changes to the three SubtitleHold shaders, rules and pass, including the bounded VfgBackend input refresh in EnhanceGraph. The reticle and the optional still detector are unchanged.
+Source: Likely7/Veyra-NRVideo, commit b61e188c13944e12411510672425c8495e2d43db (GPL-3.0).

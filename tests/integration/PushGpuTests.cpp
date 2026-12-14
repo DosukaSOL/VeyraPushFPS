@@ -2549,7 +2549,7 @@ void testSubtitlePair(Gpu& gpu) {
     constexpr uint32_t W = 640, H = 1080;
     const ov::Zone zone = ov::subtitleZoneFor(W, H);
     const int ZW = int(zone.w), ZH = int(zone.h);
-    check(ZW == 448 && ZH >= 256 && zone.x == 96 && zone.y + zone.h <= H, "subtitle hold: the band at the bottom (" + std::to_string(ZW) + "x" + std::to_string(ZH) + ")");
+    check(ZW == 448 && ZH == 288 && zone.y == 776 && zone.x == 96 && zone.y + zone.h <= H, "subtitle hold: the band at the bottom (" + std::to_string(ZW) + "x" + std::to_string(ZH) + ")");
     auto* device = gpu.device.Get();
     Plane real[2]{{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}, {pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}};
     Plane generated{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4};

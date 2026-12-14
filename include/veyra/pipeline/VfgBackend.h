@@ -30,6 +30,8 @@ public:
     // the other parity's input (comparePrevious=false when the pair has no
     // valid A, e.g. after a reset); copyOutput() of the pair's subframes is
     // predicated on its result and shows the current input on a cut.
+    // Reconcile the previous frame's subtitle band before evaluating the next A/B pair.
+    bool refreshInputRegion(ID3D12GraphicsCommandList*,ID3D12Resource*,unsigned parity,const D3D12_BOX& box);
     bool capture(ID3D12GraphicsCommandList*,ID3D12Resource*,unsigned parity,bool comparePrevious=true);
     // Signals an OWNED producer fence and queues a GPU wait before copyOutput.
     // Preview offloads the serial CUDA wait/run/signal to a bounded worker;
