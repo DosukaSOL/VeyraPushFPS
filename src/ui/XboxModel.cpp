@@ -13,6 +13,9 @@
 
 #include "veyra/Log.h"
 #include "veyra/xbox/StreamApi.h"
+#ifdef VEYRA_ENABLE_XBOX_WEB
+#include "veyra/xbox/WebView2Host.h"
+#endif
 
 namespace veyra::ui {
 namespace {
@@ -58,6 +61,9 @@ XboxModel::XboxModel(QObject* parent) : QObject(parent) {
 XboxModel::~XboxModel() { cancel_ = true; }
 
 void XboxModel::loadSettings() {
+#ifdef VEYRA_ENABLE_XBOX_WEB
+    webAvailable_ = xbox::webRuntimeAvailable();
+#endif
     QFile file(settingsPath());
     if (!file.open(QIODevice::ReadOnly)) return;
     const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
@@ -65,6 +71,8 @@ void XboxModel::loadSettings() {
     lastName_ = o.value("lastName").toString();
     gamepad_ = o.value("gamepad").toBool(true);
     softwareDecode_ = o.value("softwareDecode").toBool(false);
+    transportEngine_ = webAvailable_ && o.value("transportEngine").toInt(1) == 2 ? 2 : 1;
+    webHq_ = o.value("webHq").toBool(false);
     streamSize_ = int(xbox::pushStreamSizeFrom(o.value("streamSize").toInt()));
 }
 
@@ -73,7 +81,8 @@ void XboxModel::saveSettings() const {
     std::filesystem::create_directories(xbox::dataDirectory(), ec);
     QSaveFile file(settingsPath());
     if (!file.open(QIODevice::WriteOnly)) return;
-    file.write(QJsonDocument(QJsonObject{{"lastConsole", lastId_}, {"lastName", lastName_}, {"gamepad", gamepad_}, {"softwareDecode", softwareDecode_}, {"streamSize", streamSize_}}).toJson());
+    file.write(QJsonDocument(QJsonObject{{"lastConsole", lastId_}, {"lastName", lastName_}, {"gamepad", gamepad_}, {"softwareDecode", softwareDecode_}, {"streamSize", streamSize_},
+        {"transportEngine", transportEngine_}, {"webHq", webHq_}}).toJson());
     file.commit();
 }
 
@@ -81,6 +90,8 @@ QVariantMap XboxModel::state() const {
     return QVariantMap{
         {"signedIn", account_->signedIn()}, {"busy", busy_}, {"status", status_}, {"code", code_},
         {"verificationUri", verificationUri_}, {"signingIn", signingIn_}, {"selected", selected_}, {"gamepad", gamepad_},
+        {"webAvailable", webAvailable_}, {"transportEngine", transportEngine_}, {"webHq", webHq_},
+        {"controlAvailable", controlAvailable_}, {"controlActive", controlActive_}, {"controlDetail", controlDetail_},
         {"streaming", streamActive_}, {"stream", stream_}, {"lastLabel", lastName_}, {"softwareDecode", softwareDecode_}, {"streamSize", streamSize_},
     };
 }
@@ -172,12 +183,15 @@ void XboxModel::openSignInPage() {
 }
 
 void XboxModel::signOut() {
-    if (busy_) return;
-    account_->signOut();
-    consoles_.clear();
-    selected_.clear();
-    status_ = tr("已退出登录，本机保存的登录信息已删除。");
-    emit changed();
+    if (busy_ || controlActive_) return;
+    startJob(tr("退出登录"), [this](const std::atomic<bool>&) -> std::function<void()> {
+        account_->signOut();
+        return [this] {
+            consoles_.clear();
+            selected_.clear();
+            status_ = tr("已退出登录，本机保存的登录信息已删除。");
+        };
+    });
 }
 
 void XboxModel::refresh() {
@@ -205,6 +219,13 @@ void XboxModel::select(const QString& id) {
 }
 
 bool XboxModel::set(const QString& key, const QVariant& value) {
+    if (key == "transportEngine") {
+        const int engine = value.toInt();
+        if (engine != 1 && (engine != 2 || !webAvailable_)) return false;
+        transportEngine_ = engine;
+        saveSettings(); emit changed(); return true;
+    }
+    if (key == "webHq") { webHq_ = value.toBool(); saveSettings(); emit changed(); return true; }
     if (key == "gamepad") { gamepad_ = value.toBool(); saveSettings(); emit changed(); return true; }
     if (key == "softwareDecode") { softwareDecode_ = value.toBool(); saveSettings(); emit changed(); return true; }
     if (key == "streamSize") {
@@ -223,6 +244,11 @@ bool XboxModel::launchConsole(const QString& id, const QString& name) {
     launch.desc.account = account_;
     launch.desc.serverId = id.toStdString();
     launch.desc.consoleName = name.toStdString();
+    launch.desc.transportEngine = webAvailable_ ? transportEngine_ : 1;
+    if (launch.desc.transportEngine == 2) {
+        launch.desc.profile.tier = webHq_ ? xbox::QualityTier::P1080Hq : xbox::QualityTier::P1080;
+        launch.desc.profile.fullTeredo = true;
+    }
     launch.desc.gamepad = gamepad_;
     launch.desc.softwareDecode = softwareDecode_;
     launch.desc.streamSize = xbox::pushStreamSizeFrom(streamSize_);
@@ -243,11 +269,31 @@ bool XboxModel::connectStream() {
     for (const QVariant& c : std::as_const(consoles_)) if (c.toMap().value("id").toString() == selected_) name = c.toMap().value("name").toString();
     return launchConsole(selected_, name);
 }
+std::optional<source::XboxConnectDesc> XboxModel::controlRequest(const QString& host) const {
+    if (!account_->signedIn() || host.isEmpty()) return std::nullopt;
+    source::XboxConnectDesc request;
+    request.account = account_;
+    request.serverId = host.toStdString();
+    request.controlOnly = true;
+    for (const auto& console : consoles_) {
+        const auto fields = console.toMap();
+        if (fields.value("id").toString() == host) request.consoleName = fields.value("name").toString().toStdString();
+    }
+    return request;
+}
 
 bool XboxModel::resumeLast() {
     if (!loaded_) { loadSettings(); loaded_ = true; }
     if (lastId_.isEmpty()) return false;
     return launchConsole(lastId_, lastName_);
+}
+
+void XboxModel::updateControl(bool available, bool requested, const QString& detail) {
+    if (controlAvailable_ == available && controlActive_ == requested && controlDetail_ == detail) return;
+    controlAvailable_ = available;
+    controlActive_ = requested;
+    controlDetail_ = detail;
+    emit changed();
 }
 
 void XboxModel::updateStream(bool active, const source::XboxStats& s) {
@@ -256,9 +302,14 @@ void XboxModel::updateStream(bool active, const source::XboxStats& s) {
         const char* names[] = {"idle", "starting", "connecting", "streaming", "ended", "failed"};
         now = QVariantMap{
             {"state", names[size_t(s.state)]}, {"message", veyra::ui::i18n::text(s.message)}, {"codec", "H.264"},
+            {"transport", s.transportEngine}, {"tier", s.qualityTier},
             {"hardware", s.hardwareDecode}, {"width", int(s.width)}, {"height", int(s.height)},
             {"receivedFps", s.receivedFps}, {"decodedFps", s.decodedFps}, {"videoMbps", s.videoMbps},
             {"decodeMs", s.decodeMs}, {"rttMs", s.rttMs}, {"dropped", double(s.dropped)},
+            {"rtpReceived", double(s.videoRtp.received)}, {"rtpLost", double(s.videoRtp.expiredMissing)},
+            {"nacks", double(s.nacksSent)}, {"recovered", double(s.packetsRecovered)},
+            {"incomplete", double(s.framesDroppedIncomplete)}, {"queueMs", s.decodeQueueMs},
+            {"ingressEvicted", double(s.ingressEvicted)}, {"mailboxOverwritten", double(s.mailboxOverwritten)},
             {"decodeErrors", double(s.decodeErrors)}, {"keyframes", double(s.keyframeRequests)},
         };
     }

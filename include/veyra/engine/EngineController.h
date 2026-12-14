@@ -23,6 +23,7 @@
 #endif
 #ifdef VEYRA_ENABLE_XBOX
 #include "veyra/source/XboxSessionSource.h"
+#include "veyra/engine/XboxControllerSession.h"
 #endif
 #include "veyra/media/AudioTrack.h"
 #include "veyra/media/NetworkSettings.h"
@@ -326,8 +327,12 @@ public:
 #ifdef VEYRA_ENABLE_XBOX
     void openXbox(HWND, source::XboxConnectDesc, PlayerOptions);
     // Pad and rumble for the running Xbox session; no-ops when none is streaming.
-    void xboxController(const remoteplay::ControllerState&);
-    remoteplay::ControllerFeedback xboxFeedback();
+    bool startXboxControl(source::XboxConnectDesc);
+    void stopXboxControl() { xboxControl_.stop(); }
+    auto xboxControlStatus() const { return xboxControl_.status(); }
+    uint64_t xboxControlTarget() const { return xboxControl_.inputTarget(); }
+    void xboxController(const remoteplay::ControllerState&, uint64_t generation = 0);
+    remoteplay::ControllerFeedback xboxFeedback(uint64_t generation = 0);
 #endif
     void stop();
     void comparison(int mode,bool base,float split=.5f){comparisonMode_=mode;comparisonBase_=base;comparisonSplit_=std::clamp(split,0.0f,1.0f);}
@@ -415,7 +420,9 @@ private:
     std::jthread controlThread_; // started on first use; joined (bounded) in the destructor
 #endif
     std::shared_ptr<source::MoonlightSessionSource> activeMoonlight_;
-    std::shared_ptr<source::XboxSessionSource> activeXbox_;
+    std::shared_ptr<source::IXboxSource> activeXbox_;
+    XboxControllerSession xboxControl_;
+    std::shared_ptr<source::IXboxSource> xboxInputSession(uint64_t generation) const;
     PreviewView previewView_;
     std::wstring savePath_;
     // Live recorder: every session's presenter records into it; it owns its

@@ -8,8 +8,12 @@ DialogLayer {
     objectName: "ps5-dialog"
     key: "ps5"
     glyph: "gamepad"
-    title: qsTr("PS5 串流")
-    sub: qsTr("局域网 Remote Play · 凭据加密保存在本机")
+    title: qsTr("PlayStation 串流")
+    sub: qsTr("PSN 远程连接 / 局域网 · 凭据加密保存在本机")
+    readonly property bool psnMode: veyra.ps5.connection === "psn"
+    readonly property var psnService: veyra.psn || null
+    readonly property var selectedPsnConsole: psnService ? Array.from(psnService.consoles).find(x => x.id === veyra.ps5.psnDuid) : null
+    readonly property bool ps4Selected: psnMode && !!selectedPsnConsole && selectedPsnConsole.ps5 === false
     dialogWidth: 680
     actions: [
         { label: veyra.ps5.active ? qsTr("断开") : qsTr("取消") },
@@ -17,7 +21,7 @@ DialogLayer {
     ]
     onActionTriggered: label => {
         if (label === qsTr("断开")) { veyra.ps5Cancel(); return }
-        if (label === qsTr("取消")) { if (veyra.ps5.busy) veyra.ps5Cancel(); else dialogHost.close(); return }
+        if (label === qsTr("取消")) { if (veyra.ps5.busy || (psnService && (psnService.busy || psnService.awaitingRedirect))) veyra.ps5Cancel(); else dialogHost.close(); return }
         if (veyra.ps5Connect()) { dialogHost.close(); dialogHost.startPs5() }
         else ps5Dialog.showStatus()
     }
@@ -32,11 +36,11 @@ DialogLayer {
     Connections {
         target: dialogHost
         function onDialogChanged() {
-            if (dialogHost.dialog !== "ps5") return
+            if (dialogHost.dialog !== "ps5") { callbackUrl.text = ""; return }
             veyra.ps5Load()
             // PushFPS: with nothing paired and no address yet, look for the PS5 straight away (what Search
             // does), so the address is filled in before the first field is touched.
-            if (veyra.ps5.available === true && veyra.ps5Profiles.length === 0 && (veyra.ps5.host || "").length === 0 && veyra.ps5.busy !== true)
+            if (!ps5Dialog.psnMode && veyra.ps5.available === true && veyra.ps5Profiles.length === 0 && (veyra.ps5.host || "").length === 0 && veyra.ps5.busy !== true)
                 veyra.ps5Scan()
         }
     }
@@ -46,8 +50,87 @@ DialogLayer {
     // PushFPS: what to do next, and what went wrong, stands first. At the bottom it was under the last row of a
     // long dialog: people pressed Connect, read the line there and never saw the fields it was about.
     DialogNote { objectName: "ps5-status"; visible: (veyra.ps5.status || "").length > 0; text: (veyra.ps5.busy ? qsTr("处理中 · ") : "") + (veyra.ps5.status || "") }
-    DialogSection { text: qsTr("主机") }
+    DialogSection { text: qsTr("连接方式") }
     DialogGroup {
+        VRow {
+            label: qsTr("连接方式")
+            VSeg {
+                objectName: "ps5-connection-mode"
+                options: [{id:"psn",label:qsTr("PSN 远程")}, {id:"local",label:qsTr("局域网")}]
+                current: ps5Dialog.psnMode ? "psn" : "local"
+                onPicked: id => veyra.ps5Set("connection", id)
+            }
+        }
+    }
+    DialogSection { visible: ps5Dialog.psnMode; text: qsTr("PSN 账号与主机") }
+    DialogGroup {
+        visible: ps5Dialog.psnMode
+        VRow {
+            label: !!ps5Dialog.psnService && ps5Dialog.psnService.signedIn ? qsTr("已登录 PSN") : qsTr("登录 PSN")
+            hint: qsTr("在浏览器登录主机使用的 PSN 账号。主机须已启用远程游玩；首次连接不要求同一局域网。")
+            hintBelow: true
+            RowLayout {
+                spacing: 6
+                VButton {
+                    objectName: "psn-login"
+                    text: qsTr("登录 PSN"); ghost: true
+                    enabled: !!ps5Dialog.psnService && !ps5Dialog.psnService.busy
+                    onClicked: ps5Dialog.psnService.beginLogin()
+                }
+                VButton {
+                    objectName: "psn-sign-out"
+                    text: qsTr("退出账号"); ghost: true
+                    visible: !!ps5Dialog.psnService && ps5Dialog.psnService.signedIn
+                    enabled: !!ps5Dialog.psnService && !ps5Dialog.psnService.busy
+                    onClicked: { callbackUrl.text = ""; ps5Dialog.psnService.signOut() }
+                }
+                VSpinner { visible: !!ps5Dialog.psnService && ps5Dialog.psnService.busy; Layout.alignment: Qt.AlignVCenter }
+            }
+        }
+        VRow {
+            visible: !!ps5Dialog.psnService && ps5Dialog.psnService.awaitingRedirect
+            label: qsTr("登录结果网址")
+            hint: qsTr("登录完成后，复制浏览器地址栏中的完整跳转网址并粘贴到这里。")
+            hintBelow: true
+            RowLayout {
+                spacing: 6
+                DialogTextField { id: callbackUrl; objectName: "psn-callback-url"; implicitWidth: 280; placeholder: "https://remoteplay.dl.playstation.net/remoteplay/redirect?..." }
+                VButton {
+                    objectName: "psn-submit-login"
+                    text: qsTr("提交登录结果")
+                    enabled: !!ps5Dialog.psnService && !ps5Dialog.psnService.busy && callbackUrl.text.trim().length > 0
+                    onClicked: { const url = callbackUrl.text.trim(); callbackUrl.text = ""; ps5Dialog.psnService.completeLogin(url) }
+                }
+            }
+        }
+        VRow {
+            visible: !!ps5Dialog.psnService && ps5Dialog.psnService.signedIn
+            label: qsTr("远程主机")
+            hint: qsTr("PS4 仅支持此账号的主要主机。选择后点“连接”，无需局域网配对码。")
+            hintBelow: true
+            RowLayout {
+                spacing: 6
+                VSelect {
+                    objectName: "psn-console"
+                    implicitWidth: 240
+                    value: ps5Dialog.selectedPsnConsole ? ps5Dialog.selectedPsnConsole.label : qsTr("请选择主机")
+                    options: ps5Dialog.psnService ? ps5Dialog.psnService.consoles : []
+                    onPicked: id => veyra.ps5Set("psnDuid", id)
+                }
+                VButton {
+                    objectName: "psn-refresh"
+                    text: qsTr("刷新"); ghost: true
+                    enabled: !!ps5Dialog.psnService && !ps5Dialog.psnService.busy
+                    onClicked: ps5Dialog.psnService.refreshConsoles()
+                }
+            }
+        }
+        DialogNote { visible: !!ps5Dialog.psnService && ps5Dialog.psnService.status.length > 0; text: ps5Dialog.psnService ? ps5Dialog.psnService.status : "" }
+    }
+
+    DialogSection { visible: !ps5Dialog.psnMode; text: qsTr("主机") }
+    DialogGroup {
+        visible: !ps5Dialog.psnMode
         VRow {
             visible: veyra.ps5Profiles.length > 0
             label: qsTr("已保存主机")
@@ -77,8 +160,9 @@ DialogLayer {
             }
         }
     }
-    DialogSection { text: qsTr("配对（首次）") }
+    DialogSection { visible: !ps5Dialog.psnMode; text: qsTr("配对（首次）") }
     DialogGroup {
+        visible: !ps5Dialog.psnMode
         VRow {
             label: "PSN Account ID"
             // PushFPS: in plain words, and the button stands out until the box holds something shaped like an ID.
@@ -149,7 +233,9 @@ DialogLayer {
             hint: qsTr("H.265 在相同码率下画面更清晰（推荐）；HDR 需要 PS5 实际输出 HDR 且 Windows HDR 开启")
             VSeg {
                 options: [{ id: "0", label: "H.264" }, { id: "1", label: "H.265" }, { id: "2", label: "H.265 HDR" }]
-                current: String(veyra.ps5.codec || 0)
+                objectName: "ps5-codec"
+                enabled: !ps5Dialog.ps4Selected
+                current: ps5Dialog.ps4Selected ? "0" : String(veyra.ps5.codec || 0)
                 onPicked: id => veyra.ps5Set("codec", Number(id))
             }
         }
@@ -198,7 +284,7 @@ DialogLayer {
         }
         // The mirror of 仅观看: only the pad, the picture from a capture card.
         VRow {
-            visible: veyra.ps5Control.available === true
+            visible: !ps5Dialog.psnMode && veyra.ps5Control.available === true
             label: qsTr("画面用采集卡")
             hint: veyra.ps5Control.enabled === true
                   ? qsTr("已在「采集卡」里打开 PS5 手柄控制：连接采集卡时只用远程游玩传手柄")

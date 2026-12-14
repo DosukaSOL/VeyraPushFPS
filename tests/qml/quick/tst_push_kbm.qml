@@ -42,6 +42,10 @@ Item {
             compare(remapControl("pushfps-padremap-cross").value, "✕", "each control starts on itself")
             verify(findChild(remap, "pushfps-padremap-row-ps") === null, "the PS button is not offered")
             // Choosing a button turns the layout on.
+            remapControl("ps5-extra-touch").picked("16")
+            remapControl("ps5-gyro-mode").picked("1")
+            compare(JSON.parse(veyra.preferences.pushPs5Motion).touchSource, 16)
+            compare(JSON.parse(veyra.preferences.pushPs5Motion).mode, 1)
             remapControl("pushfps-padremap-triangle").picked("r2")
             compare(remapSaved().on, true)
             compare(remapSaved().map.triangle, "r2")

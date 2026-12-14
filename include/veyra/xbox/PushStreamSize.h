@@ -12,7 +12,7 @@
 
 namespace veyra::xbox {
 
-enum class PushStreamSize { Auto = 0, FullHd = 1080, QuadHd = 1440 };
+enum class PushStreamSize { Auto = 0, Controller = 720, FullHd = 1080, QuadHd = 1440 };
 
 // A stored value (0, 1080, 1440); anything else is Automatic.
 inline PushStreamSize pushStreamSizeFrom(int value) {
@@ -22,6 +22,7 @@ inline PushStreamSize pushStreamSizeFrom(int value) {
 struct PushStreamExtent { unsigned width = 1920, height = 1080; };
 // The display size told to the service. Automatic is the 1920 x 1080 PushFPS always sent.
 inline PushStreamExtent pushStreamExtent(PushStreamSize size) {
+    if (size == PushStreamSize::Controller) return {1280, 720}; // Internal only. Never restored as a picture setting.
     return size == PushStreamSize::QuadHd ? PushStreamExtent{2560, 1440} : PushStreamExtent{1920, 1080};
 }
 

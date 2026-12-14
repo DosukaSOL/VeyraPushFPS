@@ -21,7 +21,19 @@ DialogLayer {
     dialogWidth: 600
 
     readonly property var defaults: veyra.pushKbmDefaults()
-    readonly property var cfg: Kbm.config(String(veyra.preferences.pushKbm || ""), kbm.defaults)
+    readonly property var walk: Kbm.config(String(veyra.preferences.pushKbm || ""), kbm.defaults)
+    readonly property var driveOptions: {
+        try { return JSON.parse(String(veyra.preferences.pushKbmDrive || "{}")) || {} }
+        catch (e) { return {} }
+    }
+    readonly property bool profiles: driveOptions.enabled === true
+    property bool editDrive: false
+    readonly property var cfg: {
+        if (!profiles || !editDrive) return walk
+        const base = Object.assign({}, kbm.defaults, {map: veyra.pushKbmPresetMap("drive"), preset: "custom"})
+        const car = Kbm.config(String(veyra.preferences.pushKbmDrive || ""), base)
+        return Object.assign(car, { on: walk.on, pad: walk.pad, release: walk.release })
+    }
     readonly property var kbmState: veyra.pushKbm || ({})
     readonly property string pad: Kbm.padOf(kbm.cfg, String(veyra.preferences.pushConsole || ""), String(kbm.kbmState.target || ""))
     readonly property var allControls: veyra.pushKbmControls()
@@ -29,8 +41,18 @@ DialogLayer {
     readonly property string releaseName: veyra.pushKbmInputName(kbm.cfg.release)
     property string note: ""
 
-    function save(next) { if (next) veyra.setPreference("pushKbm", Kbm.text(next)) }
-    function set(key, value) { kbm.save(Kbm.changed(kbm.cfg, key, value)) }
+    function saveDrive(change) {
+        veyra.setPreference("pushKbmDrive", JSON.stringify(Object.assign({}, driveOptions, change)))
+    }
+    function save(next) {
+        if (!next) return
+        if (profiles && editDrive) saveDrive(next)
+        else veyra.setPreference("pushKbm", Kbm.text(next))
+    }
+    function set(key, value) {
+        if (key === "on" || key === "pad") veyra.setPreference("pushKbm", Kbm.text(Kbm.changed(walk, key, value)))
+        else kbm.save(Kbm.changed(kbm.cfg, key, value))
+    }
     function controlIndex(id) { return kbm.allControls.indexOf(id) }
 
     function controlLabel(id) {
@@ -92,7 +114,7 @@ DialogLayer {
         target: veyra
         function onPushKbmBinding(control, slot, code) {
             kbm.note = ""
-            if (control === kbm.allControls.length) { kbm.save(Kbm.withRelease(kbm.cfg, code)); return }
+            if (control === kbm.allControls.length) { veyra.setPreference("pushKbm", Kbm.text(Kbm.withRelease(kbm.walk, code))); return }
             const id = kbm.allControls[control]
             if (id === undefined) return
             const next = Kbm.withBinding(kbm.cfg, id, slot, code)
@@ -119,6 +141,40 @@ DialogLayer {
             buttonName: "pushfps-kbm-window-fix"
             switchedOn: kbm.cfg.on
             kbmState: kbm.kbmState
+        }
+        VRow {
+            label: qsTr("切换步行／驾驶")
+            hint: qsTr("接管键鼠后按 F6 切换。按住 F7 向右缓推摇杆，画面刚开始转动时松开以保存死区。已绑定的按键优先。")
+            hintBelow: true
+            VSwitch {
+                objectName: "pushfps-kbm-profiles"
+                checked: kbm.profiles
+                onToggled: v => { kbm.editDrive = false; kbm.saveDrive({ enabled: v }) }
+            }
+        }
+        VRow {
+            visible: kbm.profiles
+            label: qsTr("编辑布局")
+            VSeg {
+                objectName: "pushfps-kbm-edit-profile"
+                options: [{ id: "walk", label: qsTr("步行") }, { id: "drive", label: qsTr("驾驶") }]
+                current: kbm.editDrive ? "drive" : "walk"
+                onPicked: id => { veyra.pushKbmStopListening(); kbm.editDrive = id === "drive" }
+            }
+        }
+        VRow {
+            visible: kbm.profiles
+            label: qsTr("初始布局")
+            VSeg {
+                options: [{ id: "walk", label: qsTr("步行") }, { id: "drive", label: qsTr("驾驶") }]
+                current: kbm.driveOptions.start ? "drive" : "walk"
+                onPicked: id => kbm.saveDrive({ start: id === "drive" })
+            }
+        }
+        VRow {
+            visible: kbm.profiles && kbm.pad !== "xbox"
+            label: qsTr("根据 PS5 扳机反馈自动切换")
+            VSwitch { checked: kbm.driveOptions.byTrigger === true; onToggled: v => kbm.saveDrive({ byTrigger: v }) }
         }
         VRow {
             objectName: "pushfps-kbm-preset-row"
@@ -275,6 +331,11 @@ DialogLayer {
     actions: [{ label: qsTr("恢复布局默认") }, { label: qsTr("完成"), primary: true }]
     onActionTriggered: label => {
         if (label === qsTr("恢复布局默认")) {
+            if (kbm.profiles && kbm.editDrive) {
+                kbm.saveDrive({ map: veyra.pushKbmPresetMap("drive"), preset: "custom" })
+                kbm.note = ""
+                return
+            }
             const id = Kbm.presets.indexOf(kbm.cfg.preset) >= 0 ? kbm.cfg.preset : "gta6"
             kbm.save(Kbm.withPreset(kbm.cfg, id, veyra.pushKbmPresetMap(id)))
             kbm.note = ""

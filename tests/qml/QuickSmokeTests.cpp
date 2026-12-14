@@ -513,6 +513,8 @@ QtObject {
     property var lastSource: ({})
     property var moonlight: null
     property var xbox: null
+    property var xboxControlCalls: []
+    function xboxControl(enabled) { xboxControlCalls = xboxControlCalls.concat([enabled]) }
     property var ps5Control: ({enabled: false})
     // PushFPS mouse and keyboard (tst_push_kbm.qml). The maps are remoteplay/PushKbm.h's presets.
     property var pushKbm: ({built: true, on: false, available: false, captured: false, target: "", releaseName: "F12", waiting: "", waitingText: "", listenControl: -1, listenSlot: -1})

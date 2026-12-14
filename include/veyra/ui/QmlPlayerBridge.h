@@ -229,6 +229,7 @@ class QmlPlayerBridge : public QObject {
     // %LOCALAPPDATA%\Veyra\remoteplay, encrypted), discovery, pairing, Account ID lookup,
     // wake, stream profile, decode/sampling, view-only, login PIN, controller
     // forwarding and gyro calibration. `ps5` carries the form state.
+    Q_PROPERTY(QObject* psn READ psnModel NOTIFY psnChanged)
     Q_PROPERTY(QVariantMap ps5 READ ps5 NOTIFY ps5Changed)
     Q_PROPERTY(QVariantList ps5Profiles READ ps5Profiles NOTIFY ps5Changed)
     // PS5 手柄控制 (采集卡对话框): a controller-only Remote Play session beside the
@@ -903,6 +904,7 @@ public:
     Q_INVOKABLE void toggleSubtitles();
     Q_INVOKABLE void autoAlignSubtitle();
 
+    QObject* psnModel() const;
     QVariantMap ps5() const;
     QVariantList ps5Profiles() const;
     QVariantMap ps5Control() const;
@@ -916,6 +918,7 @@ public:
     QObject* xboxModel() const;
     Q_INVOKABLE void openXboxDialog();
     Q_INVOKABLE void xboxDisconnect();
+    Q_INVOKABLE void xboxControl(bool enable);
     Q_INVOKABLE void ps5Load();
     Q_INVOKABLE bool ps5Set(const QString& key, const QVariant& value);
     Q_INVOKABLE void ps5SelectProfile(const QString& id);
@@ -1767,6 +1770,7 @@ signals:
     void playlistRequested();
     void m3uStateChanged();
     void nodeAnchorsChanged();
+    void psnChanged();
     void ps5Changed();
     void ps5ControlChanged();
     void pushKbmChanged();
@@ -1935,6 +1939,7 @@ private:
     void tickPlaylist();
 #ifdef VEYRA_ENABLE_XBOX
     void setupXbox();
+    void setXboxPad(bool pad, bool control, uint64_t session);
 #endif
 #ifdef VEYRA_ENABLE_MOONLIGHT
     void setupMoonlight();

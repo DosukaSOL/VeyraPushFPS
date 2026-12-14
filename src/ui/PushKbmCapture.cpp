@@ -34,9 +34,11 @@ std::int64_t PushKbmCapture::nowUs() {
     return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-void PushKbmCapture::setSettings(const kbm::Settings& settings) {
+void PushKbmCapture::setSettings(const kbm::Settings& settings, const kbm::Settings& drive,
+                                 bool profiles, bool startDriving, bool byTrigger) {
     const bool wasOn = mixer_.settings().on;
-    mixer_.configure(settings);
+    profiles_.configure(settings, drive, profiles, startDriving, byTrigger);
+    mixer_.configure(profiles_.active());
     // A changed map must not leave something held that no key lets go of any more.
     mixer_.clear();
     if (captured_) emit input();
@@ -67,6 +69,8 @@ bool PushKbmCapture::capture(bool on) {
         veyra::log::info("kbm", "captured");
     } else {
         captured_ = false;
+        profiles_.reset();
+        mixer_.configure(profiles_.active());
         RAWINPUTDEVICE device{0x01, 0x02, RIDEV_REMOVE, nullptr};
         RegisterRawInputDevices(&device, 1, sizeof(device));
         ClipCursor(nullptr);
@@ -82,7 +86,20 @@ bool PushKbmCapture::capture(bool on) {
 
 remoteplay::ControllerState PushKbmCapture::apply(const remoteplay::ControllerState& pad, kbm::Console console) {
     if (!captured_) return pad;
-    return mixer_.apply(pad, nowUs(), console);
+    const auto now = nowUs();
+    if (profiles_.update(now)) {
+        mixer_.clear();
+        mixer_.configure(profiles_.active());
+        emit profileChanged(profiles_.driving());
+    }
+    auto state = mixer_.apply(pad, now, console);
+    const int level = profiles_.sample(now);
+    if (level >= 0) {
+        state.inputActive = true;
+        state.rightX = std::int16_t(32767 * level / 100);
+        state.rightY = 0;
+    }
+    return state;
 }
 
 void PushKbmCapture::listen(int control, int slot) {
@@ -222,6 +239,23 @@ bool PushKbmCapture::keyMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
     }
     if (!down && swallowUp_ == code) { swallowUp_ = 0; return true; }
     if (!captured_) return false;
+    if (profiles_.shortcut(code)) {
+        if (repeat) return true;
+        if (code == kbm::ConsoleProfiles::toggleKey) {
+            if (!down) return true;
+            profiles_.toggle();
+            mixer_.clear();
+            mixer_.configure(profiles_.active());
+            emit profileChanged(profiles_.driving());
+        } else if (down) {
+            profiles_.calibrate(nowUs());
+        } else {
+            const int dz = profiles_.finishCalibration(nowUs());
+            if (dz >= 0) emit calibrated(profiles_.driving(), dz);
+        }
+        emit input();
+        return true;
+    }
     // A function key no control has stays PushFPS's (screenshot, record, replay, the readout).
     if (kbm::isFunctionKey(code) && !mixer_.bound(code)) return false;
     if (!repeat) {

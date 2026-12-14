@@ -1401,3 +1401,38 @@ Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (
 
 Adapted the native Medium model motion-resolution selector only. Scope the process and UCRT values to model creation, serialize concurrent loads, restore the previous values, and retry with the original configuration. High is unchanged.
 Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+## Console streaming changes from Veyra-NRVideo
+
+Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0, with the existing chiaki-ng AGPL-3.0 terms for Remote Play. The individual commits list the affected paths. No vendor binaries are included.
+
+- S01 (`93d3b844d9b2933370e1e41bc366fc3aae15edd7`). Adapt Shawn’s standby probe and cancellable wake to the existing source opening generation, PushFPS pairing, microphone and controller flow.
+
+- S02 (`0ed32c8671036c96acda201e81ac51ff8467330e`). Guard the Chiaki display callback and validate message lengths. Classify request failures from numeric status and known stages while retaining PushFPS retry timing, microphone ownership and join-before-release teardown.
+
+### PSN remote streaming adapter (PR #262)
+
+`src/ui/PsnService.cpp` uses the public client identity, OAuth scopes, authorization/token endpoints and device-list JSON contract from chiaki-ng at `0e16950165f06e5c3291537c2eeba6e852be7120` (`gui/include/psnaccountid.h`, `gui/src/psnaccountid.cpp`, `gui/src/psntoken.cpp`, `lib/src/remote/holepunch.c`). Upstream credits the Account ID script to grill2010. Authentication state validation, Qt asynchronous requests, Windows DPAPI storage and UI integration were implemented for Veyra-NRVideo. This port reuses the existing PushPsnSignIn client identity and adapts the socket-ownership patch to PushFPS’s existing receive buffer. The existing Chiaki AGPL-3.0-only/OpenSSL-exception attribution applies to the combined program and derived protocol work. Additional cancellation patches under `scripts/remoteplay/patches/` retain that same license; exact pins and patch provenance are recorded in `dependency-lock.json`. No user credential, NVIDIA SDK or runtime binary is included in the Git changes.
+
+- S03 (`ee09a5f89cabf85cc69a271fbc1a0e50abed2122`, `079b7f622e81f2e395743eef20647235c1aaa4e2`). Add the PR #262 PSN session service with DPAPI storage, token refresh, isolated LAN pairing and cancellable transport. Preserve PushFPS microphone handling, controller polling and the existing Takion receive-buffer patch.
+
+- S04 (`6f371e48b055f463b0a29772fda12c61129cd2d0`). Adapt PRs #527 and #516 to PushPadRemap. Bind a paddle to touchpad click, optionally omit touch positions, and map calibrated gyro data to the right stick on PS5-only polls. Preserve normal remapping, focus loss, pad choice and Xbox input.
+
+- S05 (`3fe5d2ae0069cab55fb449d872dbe0b0ce9de9f0`, `d020bdcc6904585398ff1a291b8862d27f4e15a9`, `4dc25b559522612c3c7eb4e4833ded6cfe7d1ebe`, `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`). Preserve both key slots and existing PushFPS walk profiles. Add opt-in driving controls, manual F6 switching, debounced PS5 trigger detection and hold-to-calibrate F7 with focus-loss cleanup.
+
+- S06 (`1c498d49a782c8e9dee448f2e5ed672dce5ff92d`, `0be0a3520734177054454a45f5724ee4f843b35f`, `905eb1baf420e0d79f18a6d8f4ef4a4be2e1553c`). Attach a cancellable, generation-scoped native control session only on request from a running capture. Skip copying access units, decoding and playing Xbox media. Keep PushFPS registration, physicality, input mixing and video size choices, and mask protocol test bytes for MSVC.
+
+- S07 (`912334bc64ee3195fdd72cdaf1fec0f798821427`, `7eb12e9531cea0699ba86d23572e1bf84bb2dc00`, `d7daa6a6194b2654e8385fabc56cbf19ee3c1c77`, `69c922ab5ccab6014795a8d37173ac1d35a5a5cf`, `866ebedbd0663aa7c909aafbf31bc9f67110b837`, `f84639575573b71ad78b806fa8991564086dbb99`, `085056bbdfaf7293f6023ba013680af7a8ff05e9`). Keep token renewal in the cancellable keepalive worker. Add RTP statistics, bounded loss recovery before depacketization and keyframe timeouts. Preserve controller registration. Check wraparound, duplicates, late packets and decode ordering before handing a frame to the decoder.
+
+### Optional Xbox V2 transport
+
+PushFPS keeps the native Xbox transport as the default. The optional WebView2 path
+uses the MIT-licensed XStreaming-player JavaScript tracked in Veyra-NRVideo.
+The source is Geocld/XStreaming-player 0.3.4 at 8e178aef067ec31625311865e5ee51a6924823e2
+with Veyra's player changes. See resources/xbox-player/README.md for provenance,
+including the WebRTC encoded transforms, gamepad bridge, ICE and stall fixes.
+The SDK is external. The browser runtime is provided by the system.
+See licenses/xbox/webview2.txt for the static loader terms and
+licenses/xbox/veyra-xbox-player.js.LICENSE.txt for the player, events and three.
+
+- S08 (`085056bbdfaf7293f6023ba013680af7a8ff05e9`, `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`, `f0c2d62795e9501af1b54d1b45078ee83718ad4c`, `079b7f622e81f2e395743eef20647235c1aaa4e2`). Add the optional WebView2 host, MIT XStreaming-player script, HQ requests and stream selection. Adapt V2 to the PushFPS decoder, 4 ms controller mixer and 1440p request. Use native V1 for HDMI controls and when the WebView2 SDK or runtime is absent. The SDK stays outside Git.

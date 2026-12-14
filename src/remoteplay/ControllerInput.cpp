@@ -1,6 +1,12 @@
 #include "veyra/engine/PushResponse.h"
 #include "veyra/remoteplay/ControllerInput.h"
 #include <SDL3/SDL_gamepad.h>
+static_assert(int(veyra::remoteplay::GamepadButtonMap::South) == SDL_GAMEPAD_BUTTON_SOUTH);
+static_assert(int(veyra::remoteplay::GamepadButtonMap::East) == SDL_GAMEPAD_BUTTON_EAST);
+static_assert(int(veyra::remoteplay::GamepadButtonMap::Touchpad) == SDL_GAMEPAD_BUTTON_TOUCHPAD);
+static_assert(int(veyra::remoteplay::GamepadButtonMap::Misc1) == SDL_GAMEPAD_BUTTON_MISC1);
+static_assert(int(veyra::remoteplay::GamepadButtonMap::Misc6) == SDL_GAMEPAD_BUTTON_MISC6);
+static_assert(veyra::remoteplay::GamepadButtonMap::Count == SDL_GAMEPAD_BUTTON_COUNT);
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_hints.h>
@@ -49,13 +55,14 @@ void ControllerInput::activate(SDL_Gamepad* pad){
 }
 // The pad stops being read: its rumble/trigger effects and haptic stream end.
 void ControllerInput::deactivate(){
+    gyroAim_.reset();
     releaseEffects();if(hapticStream_){SDL_DestroyAudioStream(hapticStream_);hapticStream_=nullptr;}hapticAttempted_=false;
     if(gamepad_&&SDL_GamepadConnected(gamepad_)){
         if(gyro_)SDL_SetGamepadSensorEnabled(gamepad_,SDL_SENSOR_GYRO,false);
         if(accel_)SDL_SetGamepadSensorEnabled(gamepad_,SDL_SENSOR_ACCEL,false);
     }
 }
-ControllerState ControllerInput::poll(bool focused){
+ControllerState ControllerInput::poll(bool focused, bool ps5){
     ControllerState state;if(!initialized_)return state;
     SDL_PumpEvents();SDL_UpdateGamepads();
     // Only this module initializes SDL; drain its input events rather than
@@ -130,19 +137,12 @@ ControllerState ControllerInput::poll(bool focused){
             }
         }
     }
-    if(!focused||!gamepad_){touchQueue_.clear();touchState_={};touchIds_={-1,-1};haveGyro_=haveAccel_=false;triggerFilter_.reset();releaseEffects();return state;}
+    if(!focused||!gamepad_){gyroAim_.reset();touchQueue_.clear();touchState_={};touchIds_={-1,-1};haveGyro_=haveAccel_=false;triggerFilter_.reset();releaseEffects();return state;}
     state.inputActive=true;
-    struct Button{SDL_GamepadButton input;ControllerState::Button output;};
-    constexpr Button buttons[]={
-        {SDL_GAMEPAD_BUTTON_SOUTH,ControllerState::Cross},{SDL_GAMEPAD_BUTTON_EAST,ControllerState::Circle},
-        {SDL_GAMEPAD_BUTTON_WEST,ControllerState::Square},{SDL_GAMEPAD_BUTTON_NORTH,ControllerState::Triangle},
-        {SDL_GAMEPAD_BUTTON_DPAD_LEFT,ControllerState::Left},{SDL_GAMEPAD_BUTTON_DPAD_RIGHT,ControllerState::Right},
-        {SDL_GAMEPAD_BUTTON_DPAD_UP,ControllerState::Up},{SDL_GAMEPAD_BUTTON_DPAD_DOWN,ControllerState::Down},
-        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,ControllerState::L1},{SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,ControllerState::R1},
-        {SDL_GAMEPAD_BUTTON_LEFT_STICK,ControllerState::L3},{SDL_GAMEPAD_BUTTON_RIGHT_STICK,ControllerState::R3},
-        {SDL_GAMEPAD_BUTTON_START,ControllerState::Options},{SDL_GAMEPAD_BUTTON_BACK,ControllerState::Share},
-        {SDL_GAMEPAD_BUTTON_GUIDE,ControllerState::PS},{SDL_GAMEPAD_BUTTON_TOUCHPAD,ControllerState::Touchpad}};
-    for(auto b:buttons)if(SDL_GetGamepadButton(gamepad_,b.input))state.buttons|=b.output;
+    uint32_t pressed=0;
+    for(int source=0;source<GamepadButtonMap::Count;++source)
+        if(SDL_GetGamepadButton(gamepad_,static_cast<SDL_GamepadButton>(source))) pressed|=1u<<source;
+    state.buttons|=(ps5 ? ps5Buttons_ : GamepadButtonMap::identity()).apply(pressed);
     state.leftX=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_LEFTX);state.leftY=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_LEFTY);
     state.rightX=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_RIGHTX);state.rightY=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_RIGHTY);
     // PushFlow 2's Response, first step (engine/PushResponse.h): the right stick as it is about to be sent,
@@ -162,6 +162,11 @@ ControllerState ControllerInput::poll(bool focused){
         state.touches=touchState_;
     }
     if(gyro_&&accel_&&haveGyro_&&haveAccel_){state.motionValid=true;state.motionTimestampUs=sensorStamp_;state.accel=sensorAccel_;for(int i=0;i<3;++i)state.gyro[i]=sensorGyro_[i]-gyroBias_[i];}
+    if(ps5){
+        if(touchClickOnly_)state.touches={};
+        if(!calibrating_&&state.motionValid)gyroAim_.apply(state,now/10);
+        else gyroAim_.reset();
+    }else gyroAim_.reset();
     return state;
 }
 void ControllerInput::releaseEffects(){

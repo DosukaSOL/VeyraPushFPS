@@ -100,6 +100,17 @@ void QmlPlayerBridge::setupKbm() {
     connect(i.kbm.get(), &ui::PushKbmCapture::releaseRequested, this, [this] {
         emit notice(tr("已交还鼠标和键盘 · 点击画面或按 %1 再交给主机").arg(impl_->kbmReleaseName), false);
     });
+    connect(i.kbm.get(), &ui::PushKbmCapture::profileChanged, this, [this](bool drive) {
+        refreshKbmState();
+        emit notice(drive ? tr("驾驶") : tr("步行"), false);
+    });
+    connect(i.kbm.get(), &ui::PushKbmCapture::calibrated, this, [this](bool drive, int dz) {
+        const auto key = drive ? QStringLiteral("pushKbmDrive") : QStringLiteral("pushKbm");
+        auto profile = QJsonDocument::fromJson(impl_->prefs.value(key).toString().toUtf8()).object();
+        profile["dz"] = dz;
+        if (setPreference(key, QString::fromUtf8(QJsonDocument(profile).toJson(QJsonDocument::Compact))))
+            emit notice(tr("摇杆死区") + QStringLiteral(" · %1%").arg(dz), false);
+    });
     connect(i.kbm.get(), &ui::PushKbmCapture::notReady, this, [this] { kbmSayWaiting(false); });
     connect(i.kbm.get(), &ui::PushKbmCapture::input, this, [this] { kbmSend(false); });
     connect(i.kbm.get(), &ui::PushKbmCapture::moved, this, [this] { kbmSend(true); });
@@ -116,10 +127,23 @@ void QmlPlayerBridge::pushApplyKbm() {
     auto& i = *impl_;
     // PushFPS 4.6: the controller's buttons on other buttons (pref pushPadRemap, remoteplay/PushPadRemap.h): read here
     // with the keyboard's settings, since both act on the same controller poll (kbmMix).
+    const auto motion = QJsonDocument::fromJson(i.prefs.value(QStringLiteral("pushPs5Motion")).toString().toUtf8()).object();
+    remoteplay::GyroToStick::Config gyro;
+    gyro.mode = motion.value("mode").toInt();
+    const auto gain = std::clamp(motion.value("gain").toInt(100), 25, 300) / 100.0;
+    gyro.sensitivityX *= gain;
+    gyro.sensitivityY *= gain;
+    gyro.invertY = motion.value("invertY").toBool();
+    gyro.gameDeadzone = std::clamp(motion.value("deadzone").toInt(12), 0, 35) / 100.0;
+    i.controller.setPs5Input(gyro, motion.value("touchSource").toInt(-1), motion.value("clickOnly").toBool());
     i.padRemap = padRemapFromJson(i.prefs.value(QStringLiteral("pushPadRemap")).toString());
     if (!i.kbm) return;
     const kbm::Settings s = settingsFromJson(i.prefs.value(QStringLiteral("pushKbm")).toString());
-    i.kbm->setSettings(s);
+    const auto driveText = i.prefs.value(QStringLiteral("pushKbmDrive")).toString();
+    const auto options = QJsonDocument::fromJson(driveText.toUtf8()).object();
+    auto drive = settingsFromJson(driveText);
+    if (!options.value("map").isObject()) drive.map = kbm::drivingMap();
+    i.kbm->setSettings(s, drive, options.value("enabled").toBool(), options.value("start").toBool(), options.value("byTrigger").toBool());
     i.kbmReleaseName = ui::PushKbmCapture::inputName(i.kbm->settings().release);
     veyra::log::info("kbm", std::format("settings on={} sens={} vertical={} deadzone={} curve={} invert={}",
                                         s.on, s.sensitivity, s.verticalPercent, s.deadzonePercent, s.curvePercent, s.invertY));
@@ -149,7 +173,8 @@ void QmlPlayerBridge::tickKbm() {
     else if (!s.remotePlay && i.ps5ControlTimer && i.ps5ControlTimer->isActive() &&
              i.ps5ControlState.value(QStringLiteral("state")).toString() == QLatin1String("connected")) target = T::Ps5Control;
 #ifdef VEYRA_ENABLE_XBOX
-    else if (s.xboxActive && i.xboxTimer && i.xboxTimer->isActive()) target = T::Xbox;
+    else if ((s.xboxActive || (i.xboxPadControl && i.engine.xboxControlTarget())) &&
+             i.xboxTimer && i.xboxTimer->isActive()) target = T::Xbox;
 #endif
     if (target != i.kbmTarget) {
         // Whatever the old session was given is let go of before another one is served.
@@ -203,7 +228,7 @@ QString QmlPlayerBridge::kbmWaitingText() const {
     case W::ViewOnly: return tr("这个 PS5 串流是“仅观看”，电脑的输入已关闭：关掉“仅观看”后重新连接");
     case W::XboxNoPad: return tr("这个 Xbox 串流没有打开手柄：在 Xbox 窗口打开“手柄”后重新连接");
     case W::CaptureOff: return tr("采集卡只把画面和声音传进来，按键要经 PS5 远程游玩发给主机：打开“用远程游玩控制 PS5”");
-    case W::CaptureXbox: return tr("鼠标和键盘无法经采集卡发给 Xbox：用「Xbox 串流」连接这台 Xbox，就能用鼠标和键盘");
+    case W::CaptureXbox: return tr("Xbox 串流") + QStringLiteral(" → ") + tr("Xbox 手柄控制");
     case W::CapturePair: return tr("先配对 PS5：在「PS5 串流」里配对一次，采集卡就能经远程游玩控制 PS5");
     case W::CaptureStarting: return tr("正在连接 PS5 手柄控制，连上后就能用鼠标和键盘");
     case W::CapturePin: return tr("PS5 要求输入登录 PIN：在采集卡面板「PS5 手柄控制」里填写");
@@ -255,7 +280,7 @@ void QmlPlayerBridge::kbmSend(bool movement) {
     case T::Ps5Control: i.engine.remotePlayController(i.kbm->apply(pad, kbm::Console::Ps5)); break;
     case T::Xbox:
 #ifdef VEYRA_ENABLE_XBOX
-        i.engine.xboxController(i.kbm->apply(pad, kbm::Console::Xbox));
+        i.engine.xboxController(i.kbm->apply(pad, kbm::Console::Xbox), i.xboxPadGeneration);
 #endif
         break;
     case T::None: break;
@@ -278,6 +303,7 @@ void QmlPlayerBridge::refreshKbmState() {
     next[QStringLiteral("target")] = i.kbmTarget == T::Ps5 ? QStringLiteral("ps5")
                                    : i.kbmTarget == T::Ps5Control ? QStringLiteral("ps5control")
                                    : i.kbmTarget == T::Xbox ? QStringLiteral("xbox") : QString();
+    next[QStringLiteral("driving")] = have && i.kbm->driving();
     next[QStringLiteral("releaseName")] = i.kbmReleaseName;
     const bool waiting = have && i.kbm->settings().on && !i.kbm->available();
     next[QStringLiteral("waiting")] = waiting ? [&] { const auto id = kbm::kWaitingIds[std::size_t(i.kbmWaiting)]; return QString::fromLatin1(id.data(), qsizetype(id.size())); }() : QString();
@@ -342,6 +368,7 @@ QString QmlPlayerBridge::pushKbmInputName(int code) const {
 }
 
 QVariantMap QmlPlayerBridge::pushKbmPresetMap(const QString& id) const {
+    if (id == QLatin1String("drive")) return mapVariant(kbm::drivingMap());
     const int preset = kbm::presetIndex(id.toStdString());
     if (preset < 0) return {};
     return mapVariant(kbm::presetMap(kbm::Preset(preset)));
