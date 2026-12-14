@@ -1,6 +1,7 @@
 #include "../../src/engine/CaptureGraphPreparation.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include <chrono>
+#include "../../src/pipeline/VfgMediumFlow.h"
 #include <cstdio>
 #include <thread>
 extern "C" {
@@ -14,6 +15,23 @@ int main(){
     constexpr auto gb=1024ull*1024*1024;
     if(Prepare::enoughMemory(gb,gb,0)||Prepare::enoughMemory(3*gb,gb,2*gb)||
        !Prepare::enoughMemory(4*gb,gb,gb))return 1;
+    constexpr auto key="FGX_LARGE_FLOW_RESOLUTION";
+    pipeline::medium_flow::set("720");
+    const auto value=[&]{
+        char buf[64]{};
+        GetEnvironmentVariableA(key,buf,sizeof buf);
+        return std::string(buf);
+    };
+    int calls=0;
+    const bool loaded=pipeline::withVfgMediumFlow(1080,[&](unsigned size){
+        ++calls;
+        return size==540 ? value()=="720" : value()!="1080";
+    });
+    if(!loaded||calls!=2||value()!="720")return 16;
+    if(!pipeline::withVfgMediumFlow(864,[&](unsigned size){return size==864&&value()=="864";})||value()!="720")return 17;
+    pipeline::medium_flow::set("");
+    if(engine::validVfgMediumFlowResolution(640)||engine::vfgUsesMedium(2)||!engine::vfgUsesMedium(5))return 18;
+    puts("PASS VFG Medium scope, restoration, retry and tier policy");
     gfx::D3D12DeviceContext ctx;
     gfx::CommandSlotRing render;
     Status st=Status::Ok;

@@ -1698,6 +1698,17 @@ VPage {
                     }
                 }
                 VRow {
+                    label: qsTr("VFG 渲染分辨率")
+                    visible: veyra.fgBackendName === "vfg" && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                    hint: qsTr("中档和含中档的混合模式使用此内部运动分辨率。默认 540p，较高设置可能增加耗时。加载失败会重试原档。")
+                    VSelect {
+                        objectName: "node-vfg-flow-resolution"
+                        options: [{id:"540",label:"540p"},{id:"720",label:"720p"},{id:"864",label:"864p"},{id:"1080",label:"1080p"}]
+                        value: String(veyra.vfgFlowResolution || 540) + "p"
+                        onPicked: id => veyra.vfgFlowResolution = Number(id)
+                    }
+                }
+                VRow {
                     objectName: "node-fg-smooth"
                     visible: veyra.fgBackendName === "vfg"
                     enabled: veyra.fgMultiplier === 2

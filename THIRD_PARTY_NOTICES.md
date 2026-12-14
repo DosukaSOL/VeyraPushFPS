@@ -1342,3 +1342,8 @@ Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (
 
 Ported the High + Medium 3X budget decision and bounded recovery probes to PushFPS. The secondary model uses the existing memory check. Auto-regulation stays opt-in and the status reports the tier used.
 Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F07 · Veyra integration
+
+Adapted the native Medium model motion-resolution selector only. Scope the process and UCRT values to model creation, serialize concurrent loads, restore the previous values, and retry with the original configuration. High is unchanged.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).

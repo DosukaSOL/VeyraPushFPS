@@ -188,6 +188,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     describeNrLayers(settings,desc);
     desc.frameGenerationBackend=settings.frameGenerationBackend;
     desc.vfgQuality=settings.vfgQuality;
+    desc.vfgFlowResolution=vfgUsesMedium(settings.vfgQuality)?settings.vfgFlowResolution:540;
     // PushFPS: only while PushFlow generates frames, so the choice never rebuilds a graph it has no part in.
     desc.pushFlowMotion=desc.enableFg&&settings.frameGenerationBackend==FrameGenerationBackend::PushFlow?pushflow::motion::motionHeight():0;
     desc.pushFlowEncoderCache=desc.enableFg&&settings.frameGenerationBackend==FrameGenerationBackend::PushFlow&&pushflow2::wanted(pushflow2::Experiment::Fusion);

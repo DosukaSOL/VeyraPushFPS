@@ -156,6 +156,7 @@ struct EnhanceGraphDesc {
     uint32_t fgMultiplier=2;
     engine::FrameGenerationBackend frameGenerationBackend=engine::FrameGenerationBackend::Dlss;
     uint32_t vfgQuality=1;
+    uint32_t vfgFlowResolution=540;
     // PushFlow only: the motion size chosen apart from the tier (0 = the tier's own; pushflow/PushFlowMotion.h).
     // The engine rebuilds the graph when it changes.
     int pushFlowMotion=0;

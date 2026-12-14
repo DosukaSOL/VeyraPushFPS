@@ -76,6 +76,8 @@ inline constexpr uint32_t kVfgMultiplierChoices[]={1,2,3,4,5,6,7,8};
 // Every subframe is a full VFG inference (the SDK shares nothing between
 // them), so a pair costs one first-model run plus N-2 second-model runs.
 inline constexpr uint32_t kVfgQualityCount=6;
+constexpr bool validVfgMediumFlowResolution(uint32_t r){return r==540||r==720||r==864||r==1080;}
+constexpr bool vfgUsesMedium(uint32_t quality){return quality==1||quality==3||quality==5;}
 constexpr bool vfgMixedQuality(uint32_t quality){return quality>=3&&quality<kVfgQualityCount;}
 constexpr uint32_t vfgPrimaryMode(uint32_t quality){return quality<3?quality:quality==5?1u:2u;}
 constexpr uint32_t vfgSecondaryMode(uint32_t quality){return quality==3?1u:quality==4||quality==5?0u:vfgPrimaryMode(quality);}
@@ -460,6 +462,7 @@ struct EnhancementSettings {
     FrameGenerationBackend frameGenerationBackend=FrameGenerationBackend::Dlss;
     // NvVFX Mode: Low=0, Medium=1 (default), High=2; mixed tiers 3-5, see vfgPrimaryMode().
     uint32_t vfgQuality=1;
+    uint32_t vfgFlowResolution=540;
     // Export target bitrate in Mbps; 0 keeps the encoder's constant-quality
     // default (NVENC CONSTQP / MFT quality mode). Only the export job consumes
     // it: preview never re-encodes.
@@ -601,6 +604,8 @@ struct EnhancementSettings {
             active.fgMotionRefine=defaults.fgMotionRefine;
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Dlss))active.dlssgLite=defaults.dlssgLite;
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Vfg))active.vfgAutoRegulate=defaults.vfgAutoRegulate;
+        if(multiplier<=1||frameGenerationBackend!=FrameGenerationBackend::Vfg||!vfgUsesMedium(vfgQuality))
+            active.vfgFlowResolution=defaults.vfgFlowResolution;
         if(multiplier!=2||frameGenerationBackend!=FrameGenerationBackend::Vfg||content!=ContentRate::Capture60To30)
             active.fgSmooth=false;
         if(!(multiplier>2))active.fgAdaptive=defaults.fgAdaptive;
@@ -707,6 +712,7 @@ struct EnhancementSettings {
         }
         if(nr&&nrLayerCount&&!activeNrLayerCount())return "enabled NR stack has no active layer";
         if(frameGenerationBackend<FrameGenerationBackend::Dlss||frameGenerationBackend>FrameGenerationBackend::PushFlow)return "invalid frame generation backend";
+        if(!validVfgMediumFlowResolution(vfgFlowResolution))return "invalid VFG flow resolution";
         if(vfgQuality>=kVfgQualityCount)return "invalid VFG quality";
         // The XeSS provider reports its own generated-frame ceiling at session
         // start; the engine clamps/rejects above it, so validation only guards
