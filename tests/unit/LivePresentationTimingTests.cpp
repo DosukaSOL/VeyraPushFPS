@@ -24,11 +24,27 @@
 #include <chrono>
 #include <limits>
 #include <cstdio>
+#include "veyra/engine/VfgSmooth.h"
 int main(){
     using veyra::engine::livePairHoldMs;
     int failed=0;
     auto check=[&](bool ok,const char* label){printf("%s %s\n",ok?"PASS":"FAIL",label);if(!ok)++failed;};
     using veyra::engine::CaptureHalfRate;
+    {
+        using namespace veyra::engine;
+        check(!smoothLongPair(333333,333333,true),"smooth steady pair stays 2X");
+        check(smoothLongPair(500000,333333,true),"smooth single lost 60Hz tick gets 3X");
+        check(!smoothLongPair(500000,333333,false),"smooth reset or gap never promotes");
+        check(!smoothLongPair(666667,333333,true),"smooth refuses multi-tick gaps");
+        check(!smoothLongPair(416665,333332,true),"smooth lower boundary excluded");
+        check(smoothLongPair(583331,333332,true),"smooth upper boundary included");
+        check(smoothFits(50,15,32,2,7,10,3,1),"smooth fits both deadlines");
+        check(!smoothFits(50,2,32,2,7,10,3,1),"smooth rejects first late phase");
+        check(!smoothFits(50,15,15,2,7,10,3,1),"smooth rejects second late phase");
+        check(!smoothFits(50,35,49,18,4,5,4,1),"smooth avoids saturated GPU queue");
+        check(!smoothFits(50,40,50,0,10,23,3,1),"smooth rejects unsustainable pair cost");
+        check(!smoothFits(50,40,50,0,10,0,3,1),"smooth cold start stays on ordinary 2X");
+    }
     {
         using namespace veyra;
         const engine::ProtectionRect region{.1f,.2f,.45f,.65f,false};

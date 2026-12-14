@@ -4847,7 +4847,8 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
     // XeSS has a fixed 2X proxy swapchain contract. Settings callers must
     // rebuild instead of accepting a change that cannot take effect in place.
     if((desc_.enableNr&&s.nrRuntime!=desc_.nrRuntime)||
-       (desc_.enableFg&&(std::max(2u,s.multiplier)!=desc_.fgMultiplier||s.frameGenerationBackend!=desc_.frameGenerationBackend||
+       (desc_.enableFg&&(std::max(2u,s.multiplier)!=(desc_.fgSmooth?2u:desc_.fgMultiplier)||
+        (desc_.fgSmooth&&(!s.fgSmooth||s.content!=engine::ContentRate::Capture60To30))||s.frameGenerationBackend!=desc_.frameGenerationBackend||
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(s.vfgQuality!=desc_.vfgQuality||s.vfgAutoRegulate!=desc_.vfgAutoRegulate))||
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::PushFlow&&s.vfgQuality!=desc_.vfgQuality)))||
        (desc_.enableSr&&(s.videoSrQuality!=desc_.videoSrQuality||
@@ -4963,7 +4964,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         // leave both the parameters and the history untouched.
         ++layer.inputRevision;
     }
-    desc_.fgMultiplier=std::max(2u,s.multiplier);
+    desc_.fgMultiplier=desc_.fgSmooth?3u:std::max(2u,s.multiplier);
     const bool temporalMotion=s.usesNrTemporal();
     desc_.enableNvofStandalone=s.nr&&!desc_.stillImage&&(desc_.nrUsesFlow()||temporalMotion);nvofStandalone_=desc_.enableNvofStandalone;
     setNrEnabled(s.nr);setFgEnabled(s.multiplier>1&&!engine::presentSinkFrameGeneration(s.frameGenerationBackend));

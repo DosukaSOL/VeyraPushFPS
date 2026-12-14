@@ -408,6 +408,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 }
             }
         }
+        const bool smooth = s.content == engine::ContentRate::Capture60To30 &&
+                            p.value(QStringLiteral("fgSmooth")).toBool();
+        if (smooth != s.fgSmooth) { s.fgSmooth = smooth; changed = true; }
         auto restoreHold = [&](const char* key, float& target) {
             if (!p.contains(QLatin1String(key))) return;
             bool ok = false;

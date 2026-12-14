@@ -171,6 +171,7 @@ struct EnhanceGraphDesc {
     bool pushFlowDual=false;
     bool vfgAsyncSubmission=false; // preview-only; export retains synchronous SDK verdicts
     bool vfgAutoRegulate=false;
+    bool fgSmooth=false; // provision a spare VFG subframe for live 2X
     bool vfgFastFallback=false; // live 2X with vfgAutoRegulate: also load the next faster VFG model
     uint64_t settingsRevision=1;
     engine::FlowQuality flowQuality=engine::FlowQuality::Balanced;
