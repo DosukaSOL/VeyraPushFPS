@@ -1317,3 +1317,9 @@ Linux OBS filter work is adopted from andreanjoes PR #96 at
 validates malformed cube LUTs, clears failed LUT selections, samples LUT texel
 centres and preserves premultiplied transparency. OBS's public colour-filter
 shader was consulted for the alpha contract; no OBS DLL is bundled here.
+
+## Picture enhancements from Veyra
+
+Ported from [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo) under GPL-3.0. The per-change commit records list the adapted files. No runtime or model is included.
+
+- Filter presentation and graph reductions with Lanczos-2 AA (`f5c56a58`).
