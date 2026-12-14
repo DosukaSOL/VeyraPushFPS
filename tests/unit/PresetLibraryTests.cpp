@@ -51,6 +51,16 @@ std::string readBytes(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(file), {});
 }
+// PushFPS 4.5.1 quarantines a broken session before allowing a new save.
+// Check the exact bytes, then remove this fixture so writes in one second are independent.
+bool quarantinedSession(const std::filesystem::path& path, const std::string& bytes) {
+    const auto prefix = path.filename().wstring() + L".unreadable-";
+    for (const auto& entry : std::filesystem::directory_iterator(path.parent_path())) {
+        if (entry.path().filename().wstring().starts_with(prefix) && readBytes(entry.path()) == bytes)
+            return std::filesystem::remove(entry.path());
+    }
+    return false;
+}
 // A legacy node header used the identical linear payload as list mode.
 // Change only the two mode fields, leaving all original serialized parameters.
 std::string legacyNodeLine(std::string line) {
@@ -149,8 +159,9 @@ __declspec(noinline) void testNodeEditorSession() {
         auto retained = std::make_unique<ChainSession>(*session);
         { std::ofstream file(sidecar, std::ios::binary | std::ios::trunc); file << damagedBytes; }
         ChainSessionStore reader(path);
-        check(!reader.load(*retained) && *retained == *session && !reader.save(*session) &&
-              readBytes(sidecar) == damagedBytes && readBytes(path) == original, __FUNCTION__);
+        check(!reader.load(*retained) && *retained == *session && quarantinedSession(sidecar, damagedBytes) &&
+              reader.save(*session) && readBytes(sidecar) == validBytes && readBytes(path) == original,
+              "editor session: preserve rejected draft and save a fresh sidecar");
         { std::ofstream file(sidecar, std::ios::binary | std::ios::trunc); file << validBytes; }
     }
     { std::ofstream file(sidecar, std::ios::binary | std::ios::trunc); file << validBytes; }
@@ -850,8 +861,9 @@ __declspec(noinline) void testEditorGlobalSettings() {
     const auto retained = std::make_unique<ChainSession>(*invalid);
     { std::ofstream file(draftPath, std::ios::binary | std::ios::trunc); file << bytes << "garbage"; }
     ChainSessionStore corrupt(path);
-    check(!corrupt.load(*invalid) && *invalid == *retained && !corrupt.save(*session),
-          "globals: corrupt v3 decode does not partly mutate output");
+    check(!corrupt.load(*invalid) && *invalid == *retained && quarantinedSession(draftPath, bytes + "garbage") &&
+          corrupt.save(*retained) && readBytes(draftPath) == bytes,
+          "globals: corrupt v3 retains output and the backup, then saves a clean draft");
     std::filesystem::remove(draftPath); std::filesystem::remove(editorPath);
     std::filesystem::remove(presetDraft); std::filesystem::remove(presetEditor);
 }
@@ -1502,7 +1514,60 @@ __declspec(noinline) void testAutomaticMultiplierCompatibility() {
     entry.chain=session->configurations[1].chain;entry.nodeConfiguration=session->configurations[1];
     check(library.put(entry),"auto FG: preset with editor v17 serializes");
 }
+__declspec(noinline) void testVideoDenoiseStorage() {
+    const auto path=scratch(L"video-denoise-library.v1");
+    PresetLibrary library(path);
+    library.setIncludeBuiltins(false);
+    PresetEntry base;base.name=L"Legacy denoise-free preset";base.chain=toChain({});
+    base.contents=presetContentMask(PresetContent::Chain);
+    check(library.load()&&library.put(base),"video denoise: write a preset readable by old versions");
+    const auto oldBytes=readBytes(path);
+    EnhancementSettings settings;
+    settings.videoDenoiseEnabled=true;
+    settings.videoDenoise={.36f,.81f};
+    const auto chain=toChain(settings);
+    auto filtered=base;
+    filtered.name=L"Video Denoise";
+    filtered.chain=chain;
+    const auto newer=std::filesystem::path(path).concat(L".picture");
+    check(library.put(filtered)&&readBytes(newer).starts_with("VEYRA_PRESET_LIBRARY 23\n")&&
+          readBytes(path)==oldBytes,"video denoise: v23 sidecar preserves the prior library");
+    PresetLibrary reopened(path);
+    reopened.setIncludeBuiltins(false);
+    check(reopened.load()&&reopened.entries().size()==2&&reopened.entries().back()==filtered,
+          "video denoise: strengths survive reopening the library");
+    const auto preset=scratch(L"video-denoise.vpreset");
+    PresetLibrary imported(scratch(L"import-denoise.v1"));
+    imported.setIncludeBuiltins(false);
+    std::wstring importedName;
+    check(reopened.exportEntry(1,preset)&&imported.load()&&imported.importFile(preset,importedName)&&
+          imported.entries().size()==1&&imported.entries().front()==filtered,
+          "video denoise: individual preset export/import round trip");
+
+    const auto sessionPath=scratch(L"video-denoise-session.v1");
+    auto session=std::make_unique<ChainSession>(ChainSession::initial({}));
+    ChainSessionStore writer(sessionPath);
+    check(writer.save(*session),"video denoise: seed a legacy session");
+    const auto saved=readBytes(sessionPath);
+    check(session->select(ChainMode::Node),"video denoise: initialize node mode");
+    auto doc=std::make_shared<NodeEditorDocument>();
+    doc->nodes=session->configurations[1].chain;
+    auto& node=doc->nodes.nodes[doc->nodes.nodeCount++];
+    node.type=EffectType::VideoDenoise;node.enabled=true;node.videoDenoise=settings.videoDenoise;
+    check(doc->layout.initialize(doc->nodes).accepted,"video denoise: initialize editor layout");
+    check(doc->layout.disconnect(doc->nodes,doc->layout.ids[doc->nodes.nodeCount-1]).accepted,
+          "video denoise: leave a configured node disconnected");
+    session->configurations[1].editor=doc;
+    const auto next=std::filesystem::path(sessionPath).concat(L".picture");
+    check(writer.save(*session)&&readBytes(sessionPath)==saved&&readBytes(next).starts_with("VEYRA_CHAIN_SESSION 18\n"),
+          "video denoise: editor-only payload upgrades without touching the old session");
+    ChainSessionStore reader(sessionPath);
+    auto loaded=std::make_unique<ChainSession>();
+    check(reader.load(*loaded)&&*loaded==*session,"video denoise: editor graph and detached settings restore");
+}
+
 int main(int argc,char** argv) {
+    testVideoDenoiseStorage();
     if(argc==2&&std::string_view(argv[1])=="--dedup-migration"){
         testDedupModeMigration();testFlowStorage();testFlowApplication();return failures?1:0;
     }

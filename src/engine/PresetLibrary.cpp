@@ -581,6 +581,7 @@ ChainValidation PresetLibrary::applyToEditor(const PresetEntry& entry, NodeEdito
         // Sort only the helper INPUT, so detached tail nodes do not reject it.
         const auto rank = [](const ChainNode& n) {
             switch (n.type) {
+            case EffectType::VideoDenoise: return -1;
             case EffectType::Color: return 0;
             case EffectType::AntiAliasing: return 1;
             case EffectType::SuperResolution: return 2;
@@ -703,7 +704,7 @@ std::string PresetLibrary::serialize() const {
 // still open the original presets and session without losing any controls.
 static bool hasPictureOptions(const EffectChain& chain) {
     return std::any_of(chain.nodes.begin(), chain.nodes.begin()+chain.nodeCount,
-        [](const auto& n) { return n.type==EffectType::NrEnhance && n.nr.model.hdrHighlightProtection; });
+        [](const auto& n) { return n.type==EffectType::VideoDenoise || (n.type==EffectType::NrEnhance && n.nr.model.hdrHighlightProtection); });
 }
 static bool pictureConfiguration(const ChainConfiguration& c) {
     return hasPictureOptions(c.chain)||(c.editor&&hasPictureOptions(c.editor->nodes));
@@ -841,6 +842,8 @@ std::string PresetLibrary::encodeEntries(const std::vector<PresetEntry>& entries
             if(version>=8){writeNrCorrection(o,n.nr.residual.correction,version>=9);o<<' ';}
             if(version>=13)o<<n.nr.model.performance<<' ';
             if(version>=23)o<<n.nr.model.hdrHighlightProtection<<' ';
+            if (version>=23 && n.type==EffectType::VideoDenoise)
+                o<<n.videoDenoise.luma<<' '<<n.videoDenoise.chroma<<' ';
             if (version>=2 && n.type == EffectType::Color) {
                 writeColorSettings(o, n.color, utf8(n.color.lutNameString()));
                 o << ' ';
@@ -943,6 +946,7 @@ bool PresetLibrary::parse(const std::string& data, std::vector<PresetEntry>& out
             if (!(in >> hdrEnabled >> node.videoHdr.contrast >> node.videoHdr.saturation >> node.videoHdr.middleGray >> node.videoHdr.peakNits)) { error = L"预设库 HDR 字段损坏"; return false; }
             if (type < 0 || type >= int(EffectType::Count) || (version < 14 && type >= int(EffectType::AntiAliasing)) ||
                 (version < 21 && type >= int(EffectType::NrStabilizer)) ||
+                (version < 23 && type == int(EffectType::VideoDenoise)) ||
                 enabled < 0 || enabled > 1 || !validNrRuntime(static_cast<NrRuntime>(runtime)) ||
                 temporal < 0 || temporal > 1 || lowLatency < 0 || lowLatency > 1 || protEnabled < 0 || protEnabled > 1 || hdrEnabled < 0 || hdrEnabled > 1) {
                 error = L"预设库节点取值超出范围"; return false;
@@ -965,6 +969,10 @@ bool PresetLibrary::parse(const std::string& data, std::vector<PresetEntry>& out
             if(version>=23){int protect=0;
                 if(!(in>>protect)||protect<0||protect>1){error=L"预设库 NR 模型字段损坏";return false;}
                 node.nr.model.hdrHighlightProtection=protect!=0;}
+            if(node.type==EffectType::VideoDenoise&&
+               (!(in>>node.videoDenoise.luma>>node.videoDenoise.chroma)||!node.videoDenoise.valid())){
+                error=L"预设库视频降噪参数损坏";return false;
+            }
             if (version >= 2 && node.type == EffectType::Color) {
                 std::string lut;
                 if (!readColorSettings(in, node.color, lut, 19) ||

@@ -1327,3 +1327,4 @@ Ported from [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo) un
 - Support dual SDR and HDR screenshots with live-frame readback (`afed5ec5`, `96e9ae74`, `d488ec2e`).
 - Upsample Dolby Vision EL and guard HDR expansion with measured peaks (`87eb513f`, `d9db3fb9`, `20f6d31c`, `30130287`).
 - Guard shared motion and GPU context lifetimes during effect changes (`b1ef63aa`).
+- Add per-frame bilateral luma and chroma denoising to both editors (`72616fa3`, `cc20d5d3`).
