@@ -13,6 +13,7 @@ PATCHES = (
     "0003-chiaki-feedback-history.patch",
     "0004-chiaki-pad-proc-no.patch",
     "0005-chiaki-socket-receive-buffer.patch",
+    "0013-chiaki-display-sink-null-guard.patch",
 )
 
 

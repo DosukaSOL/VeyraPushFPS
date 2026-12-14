@@ -15,6 +15,8 @@
 #include <chiaki/log.h>
 #include <algorithm>
 #include <atomic>
+#include <charconv>
+#include <optional>
 #include <cstring>
 #include <limits>
 #include <mutex>
@@ -31,6 +33,14 @@ void wipe(void* ptr,std::size_t n) noexcept {
 }
 BackendResult result(ChiakiErrorCode code,const char* operation) {
     return {code==CHIAKI_ERR_SUCCESS,static_cast<int>(code),operation};
+}
+std::optional<int> parseExactHttpStatus(std::string_view text,std::string_view prefix) noexcept {
+    if(!text.starts_with(prefix))return {};
+    text.remove_prefix(prefix.size());
+    int code=0;
+    const auto [end,ec]=std::from_chars(text.data(),text.data()+text.size(),code);
+    if(ec!=std::errc{}||end!=text.data()+text.size()||code<100||code>599)return {};
+    return code;
 }
 }
 PairingCredentials::PairingCredentials(PairingCredentials&& other) noexcept { *this=std::move(other); }
@@ -72,6 +82,11 @@ struct ChiakiBackend::Impl {
     bool audioDiscontinuity=true;
     ChiakiOrientationTracker orientation{};ChiakiAccelNewZero accelZero{};
     uint64_t lastMotion=0;
+    std::atomic<uint32_t> applicationReason=0;
+    std::atomic<int> requestStage=static_cast<int>(SessionRequestStage::None);
+    std::atomic<int> httpStatusCode=0;
+    std::atomic<bool> displayBlocked=false;
+    std::atomic<uint64_t> displayBlockedEvents=0;
     std::mutex feedbackMutex;ControllerFeedback feedback;
     // PushFPS voice chat (setMicrophone): the encoder exists only once the microphone was asked for.
     // micMutex orders the microphone thread's encoding against mute and stop; the rest is the owner's.
@@ -87,7 +102,47 @@ struct ChiakiBackend::Impl {
             if(std::sscanf(message,"StreamConnection received connection quality: target_bitrate=%d,",&target)==1&&target>=0){self.serverTargetBitrate=target;++self.qualityReports;}
         }
         // Raw upstream log strings/hexdumps may contain keys. Do not forward them.
-        if(level==CHIAKI_LOG_ERROR)++self.errors;
+        if(message&&level==CHIAKI_LOG_INFO){
+            const std::string_view text=message;
+            if(text=="Sending session request"||text=="Session request successful"){
+                self.requestStage.store(static_cast<int>(SessionRequestStage::None));
+                self.httpStatusCode.store(0);
+                self.applicationReason.store(0);
+            }
+        }
+        if(level==CHIAKI_LOG_ERROR){
+            ++self.errors;
+            if(message){
+                const std::string_view text=message;
+                unsigned reason=0;
+                if(std::sscanf(message,"Reported Application Reason: %x",&reason)==1){
+                    self.applicationReason=reason;
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::HttpStatusRejected));
+                }else if(text=="Session request connect failed eventually."||
+                    text=="Session request connect failed: Timeout"||
+                    text=="Session request connect failed: Host is down"||
+                    text=="Session request connect failed: No route to host"||
+                    text=="Session request connect failed: Network error"){
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::ConnectTimeout));
+                }else if(text=="Failed to send session request"){
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::SendFailed));
+                }else if(text=="Failed to receive session request response"||
+                    text=="Didn't receive http session message response"){
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::RecvFailed));
+                }else if(text=="Failed to parse session request response"){
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::HttpParseFailed));
+                }else if(text=="Nonce invalid"){
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::NonceInvalid));
+                }else{
+                    auto httpCode=parseExactHttpStatus(text,"Ctrl http response was not successful. HTTP code was ");
+                    if(!httpCode)httpCode=parseExactHttpStatus(text,"Regist received HTTP code ");
+                    if(httpCode){
+                        self.httpStatusCode.store(*httpCode);
+                        self.requestStage.store(static_cast<int>(SessionRequestStage::HttpStatusRejected));
+                    }
+                }
+            }
+        }
         if(level==CHIAKI_LOG_WARNING)++self.warnings;
         // Classify in memory; no upstream strings or hexdumps leave this callback.
         if(message&&(level==CHIAKI_LOG_ERROR||level==CHIAKI_LOG_WARNING)){
@@ -123,6 +178,13 @@ struct ChiakiBackend::Impl {
             if(pcm.size()+size/2>600)pcm.clear();
             const auto at=pcm.size();pcm.resize(at+size/2);std::memcpy(pcm.data()+at,data,size);
         }catch(...){++self.errors;}
+    }
+    static void displayCallback(void* user,bool cantDisplay) noexcept {
+        if(!user)return;
+        auto& self=*static_cast<Impl*>(user);
+        if(!self.active.load())return;
+        self.displayBlocked.store(cantDisplay);
+        if(cantDisplay)++self.displayBlockedEvents;
     }
     static bool videoCallback(std::uint8_t* data,std::size_t size,
         const ChiakiVeyraVideoSampleInfo* info,void* user) noexcept {
@@ -196,7 +258,7 @@ BackendResult ChiakiBackend::start(const NativeConnectRequest& request,SessionIn
     // Verbose formatting has per-packet overhead: enable only for explicit diagnostics.
     // Callback above whitelists numeric quality fields and never forwards raw text.
     const bool qualityTrace=std::getenv("VEYRA_TEST_PS5_QUALITY_TRACE")!=nullptr;
-    chiaki_log_init(&s.log,CHIAKI_LOG_WARNING|CHIAKI_LOG_ERROR|(qualityTrace?CHIAKI_LOG_VERBOSE:0),Impl::logCallback,&s);
+    chiaki_log_init(&s.log,CHIAKI_LOG_WARNING|CHIAKI_LOG_ERROR|CHIAKI_LOG_INFO|(qualityTrace?CHIAKI_LOG_VERBOSE:0),Impl::logCallback,&s);
     ChiakiConnectInfo info{};info.ps5=true;info.host=s.host.c_str();
     std::memcpy(info.regist_key,request.credentials.registrationKey.data(),request.credentials.registrationKey.size());
     std::memcpy(info.morning,request.credentials.sessionKey.data(),request.credentials.sessionKey.size());
@@ -220,6 +282,10 @@ BackendResult ChiakiBackend::start(const NativeConnectRequest& request,SessionIn
     }
     ChiakiAudioSink hapticSink{};hapticSink.user=&s;hapticSink.frame_cb=Impl::hapticsCallback;
     chiaki_session_set_haptics_sink(&s.session,&hapticSink);
+    ChiakiCtrlDisplaySink displaySink{};
+    displaySink.user=&s;
+    displaySink.cantdisplay_cb=Impl::displayCallback;
+    chiaki_session_ctrl_set_display_sink(&s.session,&displaySink);
     chiaki_session_set_event_cb(&s.session,Impl::eventCallback,&s);
     chiaki_session_set_veyra_video_sample_cb(&s.session,Impl::videoCallback,&s);
     s.active=true;
@@ -327,6 +393,26 @@ NativeSnapshot ChiakiBackend::snapshot()const{
     if(!p_)return {};
     auto& s=*p_;
     NativeSnapshot out{s.started.load(),s.connected.load(),s.warnings.load(),s.errors.load(),s.videoCallbacks.load(),s.audioCallbacks.load(),s.quitReason.load(),s.apiError.load()};
+    out.applicationReason=s.applicationReason;
+    out.requestStage=static_cast<SessionRequestStage>(s.requestStage.load());
+    out.httpStatusCode=s.httpStatusCode.load();
+    out.displayBlocked=s.displayBlocked.load();
+    out.displayBlockedEvents=s.displayBlockedEvents.load();
+    using Advice=NativeSnapshot::SessionAdvice;
+    switch(out.applicationReason){
+    case CHIAKI_RP_APPLICATION_REASON_INVALID_PSN_ID:out.sessionAdvice=Advice::Account;break;
+    case CHIAKI_RP_APPLICATION_REASON_REGIST_FAILED:out.sessionAdvice=Advice::Registration;break;
+    case CHIAKI_RP_APPLICATION_REASON_IN_USE:out.sessionAdvice=Advice::InUse;break;
+    case CHIAKI_RP_APPLICATION_REASON_RP_VERSION:out.sessionAdvice=Advice::Version;break;
+    default:
+        if(out.lastQuitReason==CHIAKI_QUIT_REASON_SESSION_REQUEST_UNKNOWN){
+            const bool networkStage=out.requestStage==SessionRequestStage::ConnectTimeout||
+                out.requestStage==SessionRequestStage::SendFailed||
+                out.requestStage==SessionRequestStage::RecvFailed;
+            out.sessionAdvice=(out.applicationReason==0&&networkStage)?Advice::NetworkTimeout:Advice::Rejected;
+        }
+        break;
+    }
     out.callbackRejected=s.callbackRejected;out.transportErrors=s.transportErrors;out.assemblyErrors=s.assemblyErrors;
     out.serverTargetBitrate=s.serverTargetBitrate;out.qualityReports=s.qualityReports;
     // Upstream packet window may reset itself; do not label this cumulative UDP.

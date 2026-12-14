@@ -1323,3 +1323,5 @@ shader was consulted for the alpha contract; no OBS DLL is bundled here.
 Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0, with the existing chiaki-ng AGPL-3.0 terms for Remote Play. The individual commits list the affected paths. No vendor binaries are included.
 
 - S01 (`93d3b844d9b2933370e1e41bc366fc3aae15edd7`). Adapt Shawn’s standby probe and cancellable wake to the existing source opening generation, PushFPS pairing, microphone and controller flow.
+
+- S02 (`0ed32c8671036c96acda201e81ac51ff8467330e`). Guard the Chiaki display callback and validate message lengths. Classify request failures from numeric status and known stages while retaining PushFPS retry timing, microphone ownership and join-before-release teardown.
