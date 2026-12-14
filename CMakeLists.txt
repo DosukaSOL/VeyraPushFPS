@@ -20,6 +20,13 @@ if(NOT VEYRA_DISPLAY_VERSION)
 endif()
 
 # 2.2.0's virtual camera: the DirectShow module and its installer helper (built for 64 and 32 bit apps).
+# The Linux CI job builds only the portable OBS filter. Register its parser tests
+# from the root so ctest --test-dir out/obs actually discovers them.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  include(CTest)
+  add_subdirectory(linux/obs)
+  return()
+endif()
 add_subdirectory(src/virtualcam)
 
 # Header dependencies with MSVC and Ninja. Ninja learns which headers a source file uses from the
