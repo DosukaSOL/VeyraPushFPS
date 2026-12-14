@@ -983,6 +983,9 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_definitions(veyra_capture_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_libraries(veyra_capture_tests PRIVATE veyra_sources)
 
+  add_executable(veyra_hotkey_cycle_tests tests/unit/HotkeyCycleTests.cpp)
+  target_compile_features(veyra_hotkey_cycle_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_hotkey_cycle_tests PRIVATE /utf-8)
   add_executable(veyra_live_timing_tests tests/unit/LivePresentationTimingTests.cpp)
   add_executable(veyra_control_paint_tests tests/integration/ControlPaintTests.cpp)
   target_compile_features(veyra_control_paint_tests PRIVATE cxx_std_20)
@@ -1683,6 +1686,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/bridge/FrameGeneration.cpp
     src/ui/bridge/Colour.cpp
     src/ui/bridge/Preferences.cpp
+    src/ui/bridge/Hotkeys.cpp
     src/ui/bridge/Capture.cpp
     src/ui/bridge/VirtualCaptureAudioSetup.cpp
     src/ui/bridge/VirtualCaptureAudioSetup.h

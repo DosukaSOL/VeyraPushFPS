@@ -1329,3 +1329,5 @@ Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3
 - U04 — Pan the node canvas with a trackpad, hand tool or Alt and arrows. Preserve port dragging, marquee selection, editing focus and existing playback shortcuts. Store the hand tool in PushFPS preferences. Source revisions: 511e9c01d67184ab04abebabd0e3f2911d691753.
 
 - U06 — Select and encode CFR frames on a shared recording clock. Opt in to CFR before GPU conversion. Use frame indices for each PushFPS file part and replay, retain the VFR default and the stream and comparison paths, and test missed ticks and grid rounding. Source revisions: e3e8246d617b8aa4140c4474d57492ad0b3d07b1, a156aeb4923868aff02049fad0e1b0bb9af7b515.
+
+- U03 — Cycle compatible presets and frame multipliers and toggle super resolution. Use the bridge setters and backend choices, preserve existing PushFPS action bindings and guard text editing and fixed shell chords. Include wrap and multiplier selection tests. Source revisions: cb27a5295bff63dd4397374700cd26c84b82c42c, 05b38061f923e5e159888893ed51fd6d8071e151.

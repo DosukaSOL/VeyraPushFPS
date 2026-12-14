@@ -1154,6 +1154,18 @@ Window {
         autoRepeat: false
         onActivated: root.keyToggleEnhance()
     }
+    // Keep AltGr typing, shortcut capture and the locked fullscreen UI out of the graph setters.
+    readonly property bool enhanceHotkeysAllowed: {
+        if (root.fullLocked || dialogs.dialog !== "" || settingsPage.capturingKey !== ""
+                || veyra.moonlightCaptured || screenCrop.editing) return false
+        for (let item = root.activeFocusItem; item; item = item.parent)
+            if (item instanceof TextInput || item instanceof TextEdit) return false
+        return true
+    }
+    Shortcut { objectName: "hotkey-presetNext"; sequence: veyra.shortcuts.presetNext || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: veyra.cyclePreset(1) }
+    Shortcut { objectName: "hotkey-presetPrev"; sequence: veyra.shortcuts.presetPrev || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: veyra.cyclePreset(-1) }
+    Shortcut { objectName: "hotkey-fgMultiplierCycle"; sequence: veyra.shortcuts.fgMultiplierCycle || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: veyra.cycleFgMultiplier() }
+    Shortcut { objectName: "hotkey-srToggle"; sequence: veyra.shortcuts.srToggle || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: veyra.toggleSrHotkey() }
     Shortcut {
         sequence: veyra.shortcuts.toggleMode
         enabled: dialogs.dialog === ""

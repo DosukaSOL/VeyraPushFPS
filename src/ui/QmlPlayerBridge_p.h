@@ -774,6 +774,11 @@ struct QmlPlayerBridge::Impl {
     std::deque<double> frameTimes;           // frame interval ms, newest last
     // --- design gap: presentation, compare, aspect ---
     engine::PresentationSettings presentation;
+    // Resume after a refused choice while retaining the last successful preset.
+    std::wstring lastAppliedPresetName, hotkeyFailedPreset, hotkeyFailedAnchor;
+    uint32_t hotkeyFailedMultiplier = 0, hotkeyFailedFrom = 0;
+    QString hotkeyFailedBackend;
+    int hotkeyFailedStep = 0;
     int compareMode = 0;
     bool compareBase = false;
     double compareSplit = 0.5;

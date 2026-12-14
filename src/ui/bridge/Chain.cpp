@@ -843,6 +843,7 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
     if (index < 0 || size_t(index) >= impl_->facade.presets().entries().size()) return false;
     const auto mode = impl_->chain.mode;
     const auto& entry = impl_->facade.presets().entries()[size_t(index)];
+    const auto presetName = entry.name;
     if (entry.kind != mode) { emit notice(tr("请先切换到预设对应的编辑模式"), true); return false; }
     const auto previous = impl_->facade.pendingSettings();
     const auto oldGlobals = impl_->draftGlobals;
@@ -909,6 +910,7 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
         impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
         if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "preset content cadence not saved");
     }
+    impl_->lastAppliedPresetName = presetName;
     emit settingsChanged();
     emitChainChanged();
     return true;

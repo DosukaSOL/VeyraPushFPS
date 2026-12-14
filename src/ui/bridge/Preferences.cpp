@@ -971,6 +971,8 @@ const QVariantMap& shortcutDefaults() {
                                {"gamePanel", "Home"}, {"gameExit", "Ctrl+Alt+Home"},
                                // PushFPS (4.5.3): actions a player wants without leaving full screen. The two with a key
                                // take keys nothing had; frame generation and AI picture enhancement start unbound.
+                               {"presetNext", "Ctrl+Alt+PgDown"}, {"presetPrev", "Ctrl+Alt+PgUp"},
+                               {"fgMultiplierCycle", "Ctrl+Alt+G"}, {"srToggle", "Ctrl+Alt+S"},
                                {"latencyOverlay", "F3"}, {"compareClip", "Shift+F8"}, {"fgToggle", ""}, {"enhanceToggle", ""},
                                // PushFPS (4.5.6): PS5 voice chat's microphone. A function key, because those still reach
                                // PushFPS while the keyboard and mouse are handed to the console (ui/PushKbmCapture.h).
@@ -1023,7 +1025,8 @@ bool QmlPlayerBridge::setShortcut(const QString& action, const QString& sequence
     }
     // Keys the shell already owns cannot be taken over.
     static const QStringList reserved{"Esc", "F11", "Left", "Right", "Up", "Down", "Ctrl+O", "Ctrl+E",
-                                      "B", "Z", "X", "T", "Y", "Shift+Z", "Shift+X", "Alt+Return"};
+                                      "B", "Z", "X", "T", "Y", "Shift+Z", "Shift+X", "Alt+Return", "Alt+Enter", "Ctrl+U",
+                                      "Ctrl+Alt+Shift+S", "Ctrl+Alt+Shift+Z", "Alt+Up", "Alt+Down", "Alt+Left", "Alt+Right"};
     if (reserved.contains(text)) { emit notice(tr("%1 已被固定功能占用").arg(text), true); return false; }
     const auto current = shortcuts();
     for (auto it = current.begin(); it != current.end(); ++it)
