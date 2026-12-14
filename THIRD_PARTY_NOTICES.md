@@ -1323,3 +1323,5 @@ shader was consulted for the alpha contract; no OBS DLL is bundled here.
 Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0. These are source adaptations only. No SDK, driver or runtime is included. Each commit records its full file list and changes.
 
 - C01 — Keep frame history across continuous capture clock corrections. Re-lock the PushFPS half-rate sampler and pacing repair on a clock change, keeping real stalls and backwards jumps as hard resets. Added correction, jitter and reverse-PTS cases. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+- C05 — Support native Y210 and P210 10-bit capture. Carry full-height 4:2:2 chroma through DirectShow, PushFPS picture comparisons, uploads, cache keys and HDR shaders. Added layout and FP16 colour cases. Source revisions: 0103cec1001f5147be50170b6b2ecd3fd37d3fb6.
