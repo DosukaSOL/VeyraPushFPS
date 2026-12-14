@@ -1,6 +1,7 @@
 #include "veyra/engine/PushResponse.h"
 #include "veyra/pushflow/PushFlowPredict.h"
 #include "veyra/engine/EngineController.h"
+#include "veyra/pipeline/HdrToneMap.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/BufferingGate.h"
 #include "veyra/engine/PlaybackRate.h"
@@ -53,6 +54,7 @@
 #include "veyra/diagnostics/CpuStallTrace.h"
 #include "veyra/sink/WasapiAudioSink.h"
 #include "veyra/sink/ImageExportSink.h"
+#include "veyra/engine/LiveScreenshot.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/gfx/PresentationHooks.h"
@@ -390,7 +392,12 @@ void EngineController::refreshGraph(){
     std::lock_guard lock(mutex_);
     desired_.revision=++nextRevision_;snapshot_.desired=desired_;snapshot_.applying=snapshot_.applied!=desired_;
 }
-void EngineController::saveFrame(const std::wstring& path){std::lock_guard lock(mutex_);savePath_=path;snapshot_.savedFramePath.clear();}
+void EngineController::saveFrame(const std::wstring& path,sink::HdrScreenshotMode hdrMode){
+    std::lock_guard lock(mutex_);
+    savePath_=path; saveHdrMode_=hdrMode;
+    snapshot_.savedFramePath.clear(); snapshot_.savedFrameSecondaryPath.clear();
+    snapshot_.savedFrameConvertedToSdr=false;
+}
 bool EngineController::requestRecording(const RecordingSettings& options,std::wstring& error){return recorder_->start(options,error);}
 void EngineController::stopRecording(){recorder_->stop();}
 RecordingStatus EngineController::recordingSnapshot()const{return recorder_->status();}
@@ -529,6 +536,28 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     // A GPU hang is reported before Windows resets the GPU (field logs: 13 s later). DRED can
     // only name the stopped command list after the removal, so teardown checks once more.
     bool gpuFailureAwaitingRemoval=false;
+    const uint64_t runSessionId=[&]{std::lock_guard lock(mutex_);return snapshot_.sessionId;}();
+    LiveScreenshot liveScreenshot;
+    PresentCaptureFanout capturesWithScreenshot(captures_, liveScreenshot);
+    const auto publishScreenshot = [&](const LiveScreenshot::Result& result) {
+        std::lock_guard lock(mutex_);
+        if (snapshot_.sessionId != runSessionId) return;
+        if (result.saved) {
+            snapshot_.savedFramePath = result.path;
+            snapshot_.savedFrameSecondaryPath = result.secondaryPath;
+            snapshot_.savedFrameConvertedToSdr = result.convertedToSdr;
+        }
+        if (snapshot_.failed) return;
+        // PushFPS OCR requests a private frame, never a user-visible screenshot.
+        if (std::filesystem::path(result.path).filename().wstring().rfind(L"pushfps-read-",0)==0) return;
+        if (result.saved) {
+            if (!result.secondaryPath.empty()) snapshot_.status = L"SDR 与 HDR 截图已保存：" + result.path;
+            else if (result.convertedToSdr) snapshot_.status = L"HDR 截图已转为 SDR 并已保存：" + result.path;
+            else snapshot_.status = (result.hdr ? L"HDR截图已保存：" : L"图片已保存：") + result.path;
+        } else {
+            snapshot_.status = result.hdr ? L"HDR截图保存失败，请查看日志" : L"保存失败（目标文件可能已存在），播放已保留";
+        }
+    };
     sink::AudioPipeline audioPipe;sink::AudioRenderer audio;VideoPresenter presenter;
     presenter.setCapture(&captures_);presenter.setDisplayStates(&displayStates_);
     auto& coreCache=gpu->core;auto& recentGraphCache=gpu->recent;auto& graph=gpu->graph;
@@ -1350,7 +1379,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             int64_t nextFgDeadlineLog=0;
             std::vector<std::shared_ptr<CompletionWatch>> pendingCompletions;
             std::shared_ptr<FrameFlowWindow> frameFlow;
-            const uint64_t runSessionId=[&]{std::lock_guard lock(mutex_);return snapshot_.sessionId;}();
             pipeline::ResetReason pendingResetCause=pipeline::ResetReason::Open;
             auto traceFrame=[&](diagnostics::TraceKind kind,pipeline::FrameIdentity identity,uint64_t batch,
                 uint64_t fence,int64_t pts,uint32_t detail,uint32_t count,double ms){
@@ -1996,19 +2024,39 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const auto state=xb->audioState();
                     std::lock_guard lock(mutex_);snapshot_.audioAvailable=state.available;snapshot_.captureAudio=state;}
 #endif
-                // Save the latest processed real frame before a settings transaction
-                // invalidates it (live rendering can be one batch behind processing).
-                std::wstring save;EnhancementSettings requested;std::optional<ChainRuntimeOrder> requestedOrder;
-                {std::lock_guard lock(mutex_);requested=desired_;requestedOrder=desiredNodeOrder_;if(hasOutput)save.swap(savePath_);}
-                if(!save.empty()){try{sink::RgbaImage result;const auto e=std::filesystem::path(save).extension().wstring();
-                    const auto saved=[this](const std::wstring& path,const std::wstring& message){
-                        {std::lock_guard lock(mutex_);snapshot_.savedFramePath=path;}
+                if (isCapture && liveScreenshot.active()) {
+                    if (auto result = liveScreenshot.poll()) publishScreenshot(*result);
+                    presenter.setCapture(liveScreenshot.needsFrame() ? &capturesWithScreenshot : &captures_);
+                }
+                // A live shot copies the next real presented frame using the
+                // same command list and frame lease as recording and replay.
+                std::wstring save;sink::HdrScreenshotMode saveHdrMode=sink::HdrScreenshotMode::AutoSdr;EnhancementSettings requested;std::optional<ChainRuntimeOrder> requestedOrder;
+                {std::lock_guard lock(mutex_);requested=desired_;requestedOrder=desiredNodeOrder_;
+                 if(hasOutput&&!liveScreenshot.active()){save.swap(savePath_);saveHdrMode=saveHdrMode_;}}
+                if (!save.empty() && isCapture) {
+                    liveScreenshot.request(std::move(save),saveHdrMode,graph->sourceColor().isHdrPath() ? pipeline::hdrToneMapPeak(graph->sourceColor()).nits : 1000.0f);
+                    presenter.setCapture(&capturesWithScreenshot);
+                } else if(!save.empty()){try{sink::RgbaImage result;const auto e=std::filesystem::path(save).extension().wstring();
+                    const auto saved=[this](const std::wstring& path,const std::wstring& secondaryPath,bool convertedToSdr,const std::wstring& message){
+                        {std::lock_guard lock(mutex_);snapshot_.savedFramePath=path;snapshot_.savedFrameSecondaryPath=secondaryPath;snapshot_.savedFrameConvertedToSdr=convertedToSdr;}
                         // PushFPS: a frame taken to read the text on it (ui/PushOcr.h, "pushfps-read-frame") is not a
                         // screenshot anyone asked for: it is read and deleted, and nothing is said about a file.
                         if(std::filesystem::path(path).filename().wstring().rfind(L"pushfps-read-",0)!=0)status(message);
                     };
                     drainLivePresentation();
-                    if(graph->hdrOutput()){auto hdrPath=std::filesystem::path(save);hdrPath.replace_extension(L".jxr");if(sink::saveHdrScreenshot(hdrPath.wstring(),ctx,ring,graph->videoFrameResource(out.videoSlot)))saved(hdrPath.wstring(),L"HDR截图已保存："+hdrPath.wstring());else status(L"HDR截图保存失败，请查看日志",false);}else if(!sink::readRgba8(ctx,ring,graph->videoFrameResource(out.videoSlot),result)||!sink::saveImage(save,result,e==L".jpg"||e==L".jpeg",isImage?sink::ImageAlpha::Preserve:sink::ImageAlpha::Opaque))status(L"保存失败（目标文件可能已存在），播放已保留",false);else{saved(save,L"图片已保存："+save);veyra::log::info("image-save",std::format("saved extent={}x{} revision={}",gd.workWidth,gd.workHeight,options.settings.revision));}}
+                    if(graph->hdrOutput()){
+                        const float hdrPeakNits = graph->sourceColor().isHdrPath()
+                            ? pipeline::hdrToneMapPeak(graph->sourceColor()).nits
+                            : 1000.0f;
+                        const auto hdrRes = sink::saveHdrFrame(save, ctx, ring, graph->videoFrameResource(out.videoSlot), saveHdrMode, hdrPeakNits);
+                        if(hdrRes.saved){
+                            const std::wstring msg = !hdrRes.secondaryPath.empty()
+                                ? (L"SDR 与 HDR 截图已保存：" + hdrRes.primaryPath)
+                                : (hdrRes.convertedToSdr ? (L"HDR 截图已转为 SDR 并已保存：" + hdrRes.primaryPath)
+                                                         : (L"HDR截图已保存：" + hdrRes.primaryPath));
+                            saved(hdrRes.primaryPath, hdrRes.secondaryPath, hdrRes.convertedToSdr, msg);
+                        } else status(L"HDR截图保存失败，请查看日志",false);
+                    }else if(!sink::readRgba8(ctx,ring,graph->videoFrameResource(out.videoSlot),result)||!sink::saveImage(save,result,e==L".jpg"||e==L".jpeg",isImage?sink::ImageAlpha::Preserve:sink::ImageAlpha::Opaque))status(L"保存失败（目标文件可能已存在），播放已保留",false);else{saved(save,{},false,L"图片已保存："+save);veyra::log::info("image-save",std::format("saved extent={}x{} revision={}",gd.workWidth,gd.workHeight,options.settings.revision));}}
                     catch(const std::exception& e){veyra::log::warn("image-save",std::format("save exception; retaining session: {}",e.what()));status(L"保存异常，播放已保留；可再次保存",false);}}
                 if(isImage)requested.multiplier=1;
                 if(requested.revision==options.settings.revision&&requested!=options.settings){
@@ -3755,7 +3803,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     // Each step is logged: a session that stopped responding after a remote
     // play failure left "graph shutdown complete" as its last line.
     audioPipe.stopThread();audio.shutdown();veyra::log::info("engine","teardown: audio stopped");
-    ring.drainQueue();presenter.close();graph->shutdown();recentGraphCache.evict("session-close");
+    ring.drainQueue();presenter.close();
+    if(auto result=liveScreenshot.finish())publishScreenshot(*result);
+    graph->shutdown();recentGraphCache.evict("session-close");
     (void)coreCache.close();
     veyra::log::info("engine","teardown: closing sources");
     captureSource.close();screenSource.close();source.close();av_frame_free(&cachedFrame);av_frame_free(&imageFrame);

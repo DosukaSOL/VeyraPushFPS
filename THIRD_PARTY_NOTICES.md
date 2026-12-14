@@ -1324,3 +1324,4 @@ Ported from [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo) un
 
 - Filter presentation and graph reductions with Lanczos-2 AA (`f5c56a58`).
 - Offer opt-in 8-bit IPTV HLG detection through the decoded first frame (`12dbba2e`).
+- Support dual SDR and HDR screenshots with live-frame readback (`afed5ec5`, `96e9ae74`, `d488ec2e`).

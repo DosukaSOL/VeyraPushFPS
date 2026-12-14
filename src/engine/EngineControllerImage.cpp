@@ -59,7 +59,8 @@ void EngineController::runLargeImage(HWND window,const sink::RgbaImage& original
             try {
             auto ext=std::filesystem::path(save).extension().wstring();for(auto& c:ext)c=towlower(c);
             if(!sink::saveImage(save,enhanced,ext==L".jpg"||ext==L".jpeg"))status(L"图片保存失败（目标可能已存在）",false);
-            else {status(L"图片已保存，完整结果仍可继续预览");veyra::log::info("image-save",std::format("tiled full-resolution saved extent={}x{} revision={}",enhanced.width,enhanced.height,applied.revision));}
+            else {{std::lock_guard lock(mutex_);snapshot_.savedFramePath=save;snapshot_.savedFrameSecondaryPath.clear();snapshot_.savedFrameConvertedToSdr=false;}
+                status(L"图片已保存，完整结果仍可继续预览");veyra::log::info("image-save",std::format("tiled full-resolution saved extent={}x{} revision={}",enhanced.width,enhanced.height,applied.revision));}
             }catch(const std::exception& e){veyra::log::warn("image-save",std::format("save exception; retaining full result/session: {}",e.what()));status(L"保存异常，增强结果已保留；可再次保存",false);}
         }
         if(requested.revision==applied.revision&&requested!=applied){
