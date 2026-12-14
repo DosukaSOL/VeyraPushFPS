@@ -45,6 +45,7 @@ public:
     void setPlayback(const QString& path, const QString& state);
     // Returns false at the ends: never silently wraps or restarts the same file.
     bool advanceAfterEnd();
+    bool queueKnownFile(const QString& path, bool replace);
     Q_INVOKABLE void addPaths(const QStringList& paths);
     Q_INVOKABLE void addUrls(const QList<QUrl>& urls);
     Q_INVOKABLE QString pathAt(int row) const;
@@ -68,13 +69,14 @@ signals:
     void error(const QString& text);
 private:
     struct Entry { QString path, name, key; qint64 size = 0, modified = 0; };
-    struct Job { QStringList paths; uint64_t generation = 0; };
+    struct Job { QStringList paths; uint64_t generation = 0; bool singleFile = false, replace = false; };
     struct Result { std::vector<Entry> entries; int skipped = 0; bool limited = false; };
     static QString keyOf(const QString& path);
     static void order(std::vector<Entry>& entries, int mode);
     Result scan(const Job& job, std::stop_token stop) const;
     void workerLoop(std::stop_token stop);
-    void accept(Result result, uint64_t generation);
+    bool queuePaths(const QStringList& paths, bool singleFile, bool replace);
+    void accept(Result result, uint64_t generation, bool replace);
     void setStatus(QString text);
     void load();
     bool playFrom(int row, int direction);

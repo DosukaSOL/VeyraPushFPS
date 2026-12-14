@@ -138,7 +138,7 @@ private:
                     log::warn("push-control", limiter_.locked(now) ? "wrong token: locked for half a minute" : "wrong token");
                 }
                 if (decision.status != 200) { answer(socket, decision.status, control::errorJson(decision.error)); return; }
-                const QByteArray body = handler_ ? handler_(decision.action, decision.scene) : QByteArray();
+                const QByteArray body = handler_ ? handler_(decision.action, decision.recent ? decision.recent : decision.scene) : QByteArray();
                 answer(socket, 200, body.isEmpty() ? control::resultJson(false) : body.toStdString());
             });
         }
@@ -163,6 +163,11 @@ const char* actionName(control::Action action) {
     case control::Action::ReplaySave: return "replay-save";
     case control::Action::Marker: return "marker";
     case control::Action::Screenshot: return "screenshot";
+    case control::Action::PlaylistClear: return "playlist-clear";
+    case control::Action::PlaylistNext: return "playlist-next";
+    case control::Action::PlaylistPrev: return "playlist-prev";
+    case control::Action::PlaylistAppend: return "playlist-append";
+    case control::Action::PlaylistSet: return "playlist-set";
     case control::Action::Scene: return "scene";
     default: return "none";
     }
@@ -287,6 +292,13 @@ QByteArray QmlPlayerBridge::pushControlHandle(int actionNumber, int scene) {
         facts.version = version;
         facts.source = source;
         facts.playing = hasSource() && s.running;
+        facts.ended = s.transport == engine::TransportState::Ended && !s.failed;
+        if (const auto* list = impl_->playlist) {
+            facts.playlistIndex = list->currentIndex();
+            facts.playlistCount = list->count();
+            facts.autoAdvance = list->autoAdvance();
+            facts.playlistBusy = list->busy();
+        }
         facts.frameGeneration = s.fgActive;
         const auto submit = stats.value("submitFps"), latency = stats.value("latencyMs");
         facts.fps = facts.playing && submit.isValid() && !submit.isNull() ? submit.toDouble() : -1;
@@ -297,6 +309,28 @@ QByteArray QmlPlayerBridge::pushControlHandle(int actionNumber, int scene) {
         facts.replay = replayEnabled();
         facts.streaming = pushStreamStatus().value("active").toBool();
         return QByteArray::fromStdString(control::statusJson(facts));
+    }
+    case control::Action::PlaylistClear:
+        if (!impl_->playlist) return result(false);
+        impl_->playlist->clear();
+        return result(true);
+    case control::Action::PlaylistNext:
+        return result(impl_->playlist && impl_->playlist->next());
+    case control::Action::PlaylistPrev:
+        return result(impl_->playlist && impl_->playlist->previous());
+    case control::Action::PlaylistAppend:
+    case control::Action::PlaylistSet: {
+        if (!impl_->playlist) return result(false);
+        QString path;
+        const int slot = scene;
+        if (slot) {
+            const auto recent = recentFiles();
+            if (slot < 1 || slot > recent.size()) return result(false);
+            path = recent.at(slot - 1).toMap().value("path").toString();
+        } else if (sourceKind() == QStringLiteral("file") && !impl_->openingSource) {
+            path = utf8Of(impl_->sourceLabel);
+        }
+        return result(impl_->playlist->queueKnownFile(path, action == control::Action::PlaylistSet));
     }
     case control::Action::RecordStart:
         if (recording()) return result(true);

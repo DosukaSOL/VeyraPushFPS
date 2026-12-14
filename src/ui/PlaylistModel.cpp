@@ -117,21 +117,29 @@ void PlaylistModel::addUrls(const QList<QUrl>& urls) {
     addPaths(paths);
 }
 void PlaylistModel::addPaths(const QStringList& paths) {
-    if (paths.isEmpty()) return;
-    if (pending_ >= maxJobs || count() >= maxEntries) {
-        emit error(tr("列表或导入任务已达上限，请稍后重试或移除部分条目")); return;
+    queuePaths(paths, false, false);
+}
+bool PlaylistModel::queueKnownFile(const QString& path, bool replace) {
+    if (path.isEmpty() || !supported(path) || (replace && busy()) || (!replace && containsPath(path))) return false;
+    return queuePaths({path}, true, replace);
+}
+bool PlaylistModel::queuePaths(const QStringList& paths, bool singleFile, bool replace) {
+    if (paths.isEmpty()) return false;
+    if (pending_ >= maxJobs || (!replace && count() >= maxEntries)) {
+        emit error(tr("列表或导入任务已达上限，请稍后重试或移除部分条目")); return false;
     }
     // No directory/file existence checks here: a network folder can be slow.
-    Job job; job.generation = generation_.load();
+    Job job; job.generation = generation_.load(); job.singleFile = singleFile; job.replace = replace;
     for (const auto& path : paths) {
         if (!path.trimmed().isEmpty() && job.paths.size() < maxEntries) job.paths << normalizedPath(path);
     }
-    if (job.paths.isEmpty()) return;
+    if (job.paths.isEmpty()) return false;
     const bool wasBusy = busy(); ++pending_;
     { std::lock_guard lock(mutex_); jobs_.push_back(std::move(job)); }
     if (!wasBusy) emit busyChanged();
     setStatus(tr("正在扫描文件夹…"));
     wake_.notify_one();
+    return true;
 }
 void PlaylistModel::order(std::vector<Entry>& entries, int mode) {
     QCollator collator; collator.setNumericMode(true); collator.setCaseSensitivity(Qt::CaseInsensitive);
@@ -161,7 +169,7 @@ PlaylistModel::Result PlaylistModel::scan(const Job& job, std::stop_token stop) 
     for (const auto& path : job.paths) {
         if (cancelled()) return {};
         const QFileInfo info(path);
-        if (info.isDir() && !reparse(info)) directories << path;
+        if (!job.singleFile && info.isDir() && !reparse(info)) directories << path;
         else file(info);
         if (int(result.entries.size()) >= maxEntries) { result.limited = true; break; }
     }
@@ -192,14 +200,18 @@ void PlaylistModel::workerLoop(std::stop_token stop) {
         }
         auto result = scan(job, stop);
         if (stop.stop_requested()) return;
-        QMetaObject::invokeMethod(this, [this, result = std::move(result), generation = job.generation]() mutable {
-            accept(std::move(result), generation);
+        QMetaObject::invokeMethod(this, [this, result = std::move(result), generation = job.generation, replace = job.replace]() mutable {
+            accept(std::move(result), generation, replace);
         }, Qt::QueuedConnection);
     }
 }
-void PlaylistModel::accept(Result result, uint64_t generation) {
+void PlaylistModel::accept(Result result, uint64_t generation, bool replace) {
     if (generation != generation_.load()) return;
     --pending_;
+    // An offline or unreadable recent file never clears an existing playlist.
+    if (replace && !result.entries.empty()) {
+        beginResetModel(); entries_.clear(); keys_.clear(); endResetModel();
+    }
     std::vector<Entry> added;
     for (auto& entry : result.entries) {
         if (keys_.contains(entry.key)) continue;

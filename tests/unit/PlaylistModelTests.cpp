@@ -120,6 +120,14 @@ int main(int argc, char** argv) {
     check(wait([&] { return !model.busy(); }) && model.count() == 1 && name(model, 0) == "extra.mp4", "clear cancels stale queued scan results");
     model.clear(); model.addPaths({folder}); model.addPaths({root + "/other"});
     check(wait([&] { return !model.busy(); }) && model.count() == 322, "queued folder jobs both append");
+    check(model.queueKnownFile(root + "/gone.mp4", true) && wait([&] { return !model.busy(); }) && model.count() == 322,
+          "an unavailable replacement leaves the list alone");
+    check(model.queueKnownFile(root + "/other/extra.mp4", true) && wait([&] { return !model.busy(); }) &&
+          model.count() == 1 && name(model, 0) == "extra.mp4", "replace with a known file after validation");
+    check(!model.queueKnownFile(model.pathAt(0), false), "duplicate append is refused");
+    model.clear();
+    check(!model.next() && !model.previous() && model.queueKnownFile(root + "/other/extra.mp4", false)
+          && wait([&] { return !model.busy(); }) && model.count() == 1, "empty traversal and append");
     { PlaylistModel closing; closing.addPaths({folder}); } // joins without use-after-free callbacks
     QCoreApplication::processEvents();
     check(!model.move(-1, 1) && !model.remove(9000) && !model.play(-1), "invalid selections safely rejected");
