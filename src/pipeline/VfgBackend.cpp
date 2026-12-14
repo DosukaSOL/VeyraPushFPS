@@ -743,7 +743,8 @@ bool VfgBackend::copyOutput(ID3D12GraphicsCommandList* list,ID3D12Resource* text
     (void)list;(void)texture;(void)slot;return false;
 #endif
 }
-ID3D12Resource* VfgBackend::shotChangeResultsForTest()const{
+ID3D12Resource* VfgBackend::shotChangeResultsForTest()const{return shotChangeResults();}
+ID3D12Resource* VfgBackend::shotChangeResults()const{
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
     return impl_->gpuShotChange?impl_->cutResults.Get():nullptr;
 #else

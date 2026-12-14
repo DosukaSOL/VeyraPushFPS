@@ -791,6 +791,8 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if(previous.exclusion.enabled!=next.exclusion.enabled)return true;
     if(previous.videoDenoiseEnabled!=next.videoDenoiseEnabled)return true;
     // PushFPS Live HUD Lock owns its mask and compose passes (pipeline/PushHudLock.h).
+    if(previous.multiplier>1&&next.multiplier>1&&
+       (previous.fgBorderGuard!=next.fgBorderGuard||previous.fgAntiFlicker!=next.fgAntiFlicker))return true;
     if(previous.multiplier>1&&next.multiplier>1&&previous.hudLock!=next.hudLock)return true;
     // The output stabiliser's pass exists only when it is on (EnhanceGraph::createNrHoldPass).
     if ((previous.nrHoldStrength > 0.0f) != (next.nrHoldStrength > 0.0f)) return true;

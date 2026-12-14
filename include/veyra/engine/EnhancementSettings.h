@@ -555,6 +555,8 @@ struct EnhancementSettings {
     bool pacingRepair=false;
     // PushFPS "实时 HUD 锁定": a per-pixel HUD mask found every frame, kept out of
     // frame generation (pipeline/PushHudLock.h).
+    bool fgBorderGuard=false;
+    bool fgAntiFlicker=false;
     bool hudLock=false;
     ContentRate content=ContentRate::Transport;
     AudioSyncMode audioSync=AudioSyncMode::Automatic;
@@ -645,6 +647,9 @@ struct EnhancementSettings {
         if(!(multiplier>2))active.fgAdaptive=defaults.fgAdaptive;
         if(!(multiplier>1))active.pacingRepair=defaults.pacingRepair;
         // XeSS generates inside its own presenter; HUD Lock works on graph frame generation.
+        if(multiplier<=1||frameGenerationBackend==FrameGenerationBackend::XeSS){
+            active.fgBorderGuard=false;active.fgAntiFlicker=false;
+        }
         if(!(multiplier>1&&frameGenerationBackend!=FrameGenerationBackend::XeSS))active.hudLock=defaults.hudLock;
         return active;
     }

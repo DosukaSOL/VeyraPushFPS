@@ -55,7 +55,7 @@ struct SwsContext;
 struct NVSDK_NGX_Parameter;
 struct NVSDK_NGX_Handle;
 namespace veyra::guidance { class AmdOpticalFlow; class GpuDisOpticalFlow; }
-namespace veyra::pipeline { class VfgBackend; class VfxSrBackend; class AmdFlowPyramid; }
+namespace veyra::pipeline { class VfgBackend; class VfxSrBackend; class BorderGuard; class FgAntiFlicker; class AmdFlowPyramid; }
 
 namespace veyra::gfx {
 class AmfVideoSrBackend;
@@ -196,6 +196,7 @@ struct EnhanceGraphDesc {
     bool fgMotionRefine=true;
     // DLSS-G performance mode (ngx/DlssgLite.h): DLSS frame generation only.
     bool dlssgLite=false;
+    bool fgBorderGuard=false,fgAntiFlicker=false;
     bool hudLock=false; // PushFPS Live HUD Lock (PushHudLock.h), graph frame generation only
     bool hudStill=false; // PushFPS still rule (PushHudStill.h): what stands still in front of a moving picture keeps its real pixels
     bool subtitleHold=false;  // PushFPS Subtitle Hold: the same pass in the subtitle band (overlay::subtitleZoneFor)
@@ -1350,9 +1351,12 @@ private:
     bool pushFlowPredictPaused_=false;
     std::unique_ptr<gfx::FsrSrBackend> fsrSrBackend_;
     std::unique_ptr<NisPass> nisPass_;  // PushFPS: NVIDIA Image Scaling SR
+    std::unique_ptr<BorderGuard> borderGuard_;
+    std::unique_ptr<FgAntiFlicker> fgAntiFlicker_;
     std::unique_ptr<PushHudLock> hudLock_;  // PushFPS: Live HUD Lock
     std::unique_ptr<PushOverlayPass> overlay_;  // PushFPS: Crosshair Hold
     std::unique_ptr<PushOverlayPass> subtitles_; // PushFPS: Subtitle Hold (fills overlay_'s input when both run)
+    void initGeneratedFrameFilters();
     bool initHudLock();
     void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity);
     // PushFPS Crosshair Hold: the frame a method is given for real frame `parity` (the real frame itself without the pass).

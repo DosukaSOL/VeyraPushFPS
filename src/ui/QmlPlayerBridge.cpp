@@ -389,6 +389,14 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("pacingRepair")).toBool();
             if (s.pacingRepair != on) { s.pacingRepair = on; changed = true; }
         }
+        if(p.contains(QStringLiteral("fgBorderGuard"))){
+            const bool on=p.value(QStringLiteral("fgBorderGuard")).toBool();
+            if(s.fgBorderGuard!=on){s.fgBorderGuard=on;changed=true;}
+        }
+        if(p.contains(QStringLiteral("fgAntiFlicker"))){
+            const bool on=p.value(QStringLiteral("fgAntiFlicker")).toBool();
+            if(s.fgAntiFlicker!=on){s.fgAntiFlicker=on;changed=true;}
+        }
         if (p.contains(QStringLiteral("hudLock"))) {
             const bool on = p.value(QStringLiteral("hudLock")).toBool();
             if (s.hudLock != on) { s.hudLock = on; changed = true; }

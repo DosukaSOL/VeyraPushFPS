@@ -75,8 +75,41 @@ public:
         const auto it = states_.find(r);
         return it != states_.end() ? it->second : D3D12_RESOURCE_STATE_COMMON;
     }
+    void queueTransition(ID3D12GraphicsCommandList* list, ID3D12Resource* r,
+                         D3D12_RESOURCE_STATES to) {
+        const D3D12_RESOURCE_STATES from = get(r);
+        if (from == to) return;
+        if (pendingCount_ == kMaxBatch) flushBarriers(list);
+        auto& b = pending_[pendingCount_++];
+        b = {};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b.Transition.pResource = r;
+        b.Transition.StateBefore = from;
+        b.Transition.StateAfter = to;
+        b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        set(r, to);
+    }
+    void queueUavBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+        if (pendingCount_ == kMaxBatch) flushBarriers(list);
+        auto& b = pending_[pendingCount_++];
+        b = {};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        b.UAV.pResource = r;
+    }
+    // Prepares a resource for a UAV dispatch: transitions to UAV if needed,
+    // or emits a UAV barrier if it is already in UAV from an earlier pass.
+    void queueUavAccess(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+        if (get(r) == D3D12_RESOURCE_STATE_UNORDERED_ACCESS) queueUavBarrier(list, r);
+        else queueTransition(list, r, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    }
+    void flushBarriers(ID3D12GraphicsCommandList* list) {
+        if (pendingCount_ == 0) return;
+        list->ResourceBarrier(pendingCount_, pending_);
+        pendingCount_ = 0;
+    }
     void transition(ID3D12GraphicsCommandList* list, ID3D12Resource* r,
                     D3D12_RESOURCE_STATES to) {
+        if (pendingCount_ > 0) flushBarriers(list);
         const D3D12_RESOURCE_STATES from = get(r);
         if (from == to) return;
         D3D12_RESOURCE_BARRIER b{};
@@ -89,6 +122,7 @@ public:
         set(r, to);
     }
     void uavBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+        if (pendingCount_ > 0) flushBarriers(list);
         D3D12_RESOURCE_BARRIER b{};
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
         b.UAV.pResource = r;
@@ -96,6 +130,9 @@ public:
     }
 
 private:
+    static constexpr UINT kMaxBatch = 32;
+    D3D12_RESOURCE_BARRIER pending_[kMaxBatch]{};
+    UINT pendingCount_ = 0;
     std::unordered_map<ID3D12Resource*, D3D12_RESOURCE_STATES> states_;
 };
 
@@ -224,19 +261,29 @@ struct ComputePass {
     void bind(ID3D12GraphicsCommandList* list, const float* constants,
               uint64_t srvGpu, uint64_t uavGpu, uint64_t extraSrvGpu = 0) const
     {
+        bindPipelineAndTables(list, srvGpu, uavGpu, extraSrvGpu);
+        setConstants(list, constants);
+    }
+
+    // Border bands share the same pipeline and descriptors. Only their
+    // dispatch constants change between the four non-overlapping strips.
+    void bindPipelineAndTables(ID3D12GraphicsCommandList* list,
+                               uint64_t srvGpu, uint64_t uavGpu, uint64_t extraSrvGpu = 0) const
+    {
         ID3D12DescriptorHeap* heaps[] = { heap.Get() };
         list->SetDescriptorHeaps(1, heaps);
         list->SetComputeRootSignature(rootSig.Get());
         list->SetPipelineState(pso.Get());
-        list->SetComputeRoot32BitConstants(0, constantCount, constants, 0);
-        const D3D12_GPU_DESCRIPTOR_HANDLE srv{ srvGpu };
-        const D3D12_GPU_DESCRIPTOR_HANDLE uav{ uavGpu };
-        list->SetComputeRootDescriptorTable(1, srv);
-        list->SetComputeRootDescriptorTable(2, uav);
-        if(hasExtraSrv){
-            const D3D12_GPU_DESCRIPTOR_HANDLE extra{ extraSrvGpu };
-            list->SetComputeRootDescriptorTable(3, extra);
+        list->SetComputeRootDescriptorTable(1, D3D12_GPU_DESCRIPTOR_HANDLE{ srvGpu });
+        list->SetComputeRootDescriptorTable(2, D3D12_GPU_DESCRIPTOR_HANDLE{ uavGpu });
+        if (hasExtraSrv) {
+            list->SetComputeRootDescriptorTable(3, D3D12_GPU_DESCRIPTOR_HANDLE{ extraSrvGpu });
         }
+    }
+
+    void setConstants(ID3D12GraphicsCommandList* list, const float* constants) const
+    {
+        list->SetComputeRoot32BitConstants(0, constantCount, constants, 0);
     }
 };
 

@@ -2104,6 +2104,18 @@ int main() {
             check(d.nvidiaFlowGrid==2&&d.amdFlowObject,"flow quality choices reach the graph");
             xess.nvidiaFlowGrid=3;check(!xess.validate().empty(),"only supported NVIDIA grid requests are accepted");
             xess.nvidiaFlowGrid=4;
+            {
+                EnhancementSettings clean;clean.multiplier=2;clean.frameGenerationBackend=FrameGenerationBackend::Dlss;
+                auto a=clean;a.fgBorderGuard=true;
+                auto b=clean;b.fgAntiFlicker=true;
+                check(!clean.fgBorderGuard&&!clean.fgAntiFlicker&&requiresGraphRebuild(clean,a)&&requiresGraphRebuild(clean,b),
+                      "independent generated-frame filters are opt in and rebuild their resources");
+                auto q=file;q.fg=true;q.fgMultiplier=2;q.sr=false;
+                describeStages(q,a,d);check(d.fgBorderGuard&&!d.fgAntiFlicker,"edge-only FG");
+                describeStages(q,b,d);check(!d.fgBorderGuard&&d.fgAntiFlicker,"detail-only FG");
+                b.frameGenerationBackend=FrameGenerationBackend::XeSS;b.fgBorderGuard=true;
+                describeStages(q,b,d);check(!d.fgBorderGuard&&!d.fgAntiFlicker,"XeSS presentation remains untouched");
+            }
             xess.vsrStrength=101; check(!xess.validate().empty(),"reject VSR strengths over 100 percent");
         }
         s.videoSrQuality=kVideoSrFsr;describeStages(r,s,d);check(d.dualSr&&s.activeVideoSettings().dualSrEnabled&&d.videoSrQuality==kVideoSrFsr&&d.dualSrQuality==1,
