@@ -1317,3 +1317,9 @@ Linux OBS filter work is adopted from andreanjoes PR #96 at
 validates malformed cube LUTs, clears failed LUT selections, samples LUT texel
 centres and preserves premultiplied transparency. OBS's public colour-filter
 shader was consulted for the alpha contract; no OBS DLL is bundled here.
+
+## Frame generation and load diagnostics from Veyra-NRVideo
+
+Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0. The individual commits list the affected paths. No vendor binaries are included.
+
+- F08 (`89cd2c3bb7e4f534f57ee950c97f7b8f2ab5df53`). Use the optional runtime only when requested and present. Skip compatibility providers for native Ada 2x performance requests and retry the standard runtime once on NGX or frame generation rejection. Preserve stock runtime selection on RTX 30 and higher Ada multipliers. Keep existing export behavior.

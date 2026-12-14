@@ -944,8 +944,7 @@ public:
     uint64_t failedNgxResult() const;
     const std::wstring& driverRequirementNotice() const {return driverRequirementNotice_;}
     // DLSS-G performance mode: 0 not requested (or not DLSS FG), 1 active,
-    // 2 its runtime is missing, 3 this GPU keeps the default runtime (RTX
-    // 40/30 multi-frame patches are audited for 310.9.1 only).
+    // 2 runtime missing, 3 GPU requires stock, 4 Lite rejected, using stock.
     uint32_t dlssgLiteState() const {return dlssgLiteState_;}
     bool fgCapabilityAvailable() const { return fgCapsAvailable_; }
     int fgMultiFrameCountMax() const { return fgMultiFrameMax_; }
@@ -963,7 +962,8 @@ private:
     bool createResources();
     bool initZeroAndDepthTextures();
     bool initNvof();
-    bool initNgxFeatures();
+    bool initializeAttempt(const EnhanceGraphDesc& desc, bool standardRetry);
+    bool initNgxFeatures(bool standardRetry);
     bool initFsrSr();
     bool initNis();
     bool initFsrFg();

@@ -677,6 +677,23 @@ bool EnhanceGraph::dispatchSlotPasses(ID3D12GraphicsCommandList* list,const std:
 
 bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc)
 {
+    dlssgLiteState_ = ngx::kDlssgLiteNotRequested;
+    if (initializeAttempt(desc, false)) return true;
+    const auto& adapter = context_.adapter();
+    if (!ngx::shouldRetryAda2x(dlssgLiteState_, ngx::AdaMfgUnlock::adapterIsAda(adapter.vendorId, adapter.deviceId),
+        desc.fgMultiplier, failedBackend_ == engine::FailedBackend::NgxCore || failedBackend_ == engine::FailedBackend::Fg))
+        return false;
+    if ((coreCache_ && coreCache_->owns(coreHost_)) || FAILED(context_.device()->GetDeviceRemovedReason())) return false;
+    // Init, capability queries and feature creation can each reject Lite.
+    // Drop all resources tied to this core before the one native stock retry.
+    // The request remains enabled in settings and is retried on the next open.
+    log::warn("dlssg-lite", "performance runtime rejected; retrying native Ada 2x with the standard runtime");
+    shutdown();
+    return initializeAttempt(desc, true);
+}
+
+bool EnhanceGraph::initializeAttempt(const EnhanceGraphDesc& desc, bool standardRetry)
+{
     fgInitResult_=0;
     driverRequirementNotice_.clear();
     failedBackend_=engine::FailedBackend::Infrastructure;
@@ -920,7 +937,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc)
         failedBackend_=engine::FailedBackend::Nr;
         veyra::log::error("backend-recovery-test","test-only NR initialization rejection before SDK call; not a hardware failure");return false;
     }
-    if (!initNgxFeatures()) return false;
+    if (!initNgxFeatures(standardRetry)) return false;
     failedBackend_=engine::FailedBackend::Infrastructure;
     if(desc_.hdrWorking()){
         const bool finalTemporal=fsrSrBackend_||(srBackend_&&srBackend_->created());
@@ -1725,7 +1742,7 @@ bool EnhanceGraph::initAmfFrc()
     return true;
 }
 
-bool EnhanceGraph::initNgxFeatures()
+bool EnhanceGraph::initNgxFeatures(bool standardRetry)
 {
     const bool anr=fgEnabled_&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr;
     if(anr){
@@ -1739,14 +1756,22 @@ bool EnhanceGraph::initNgxFeatures()
     failedBackend_=engine::FailedBackend::NgxCore;
     // DLSS-G performance mode: its runtime directory is searched before the
     // default one, so the NGX core (and its cache key) depends on it.
-    dlssgLiteState_=0;dlssgDirectory_.clear();
-    if(desc_.enableFg&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss&&desc_.dlssgLite){
-        if(ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId))dlssgLiteState_=3;
-        else if(!ngx::dlssgLiteRuntimePresent(desc_.runtimeAbsPath))dlssgLiteState_=2;
-        else{dlssgLiteState_=1;dlssgDirectory_=std::filesystem::absolute(ngx::dlssgLiteDirectory(desc_.runtimeAbsPath)).lexically_normal().wstring();}
+    dlssgLiteState_=ngx::kDlssgLiteNotRequested;
+    dlssgDirectory_.clear();
+    const bool liteRequested=desc_.enableFg&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss&&desc_.dlssgLite;
+    const auto vendor=context_.adapter().vendorId;
+    const auto device=context_.adapter().deviceId;
+    const bool ada=ngx::AdaMfgUnlock::adapterIsAda(vendor,device);
+    const bool adaNative2x=liteRequested&&desc_.fgMultiplier==2&&ada;
+    if(liteRequested){
+        dlssgLiteState_=standardRetry?ngx::kDlssgLiteRejectedUseStock:
+            ngx::admitDlssgLite(true,ngx::dlssgLiteRuntimePresent(desc_.runtimeAbsPath),
+                ada||ngx::AmpereMfgUnlock::adapterIsAmpere(vendor,device)||
+                    ngx::FgCompatibilitySession::requested(vendor,device),adaNative2x);
+        if(dlssgLiteState_==ngx::kDlssgLiteActive)
+            dlssgDirectory_=std::filesystem::absolute(ngx::dlssgLiteDirectory(desc_.runtimeAbsPath)).lexically_normal().wstring();
         veyra::log::info("dlssg-lite",std::format("requested=1 state={} ({}) directory={}",dlssgLiteState_,
-            dlssgLiteState_==1?"active":dlssgLiteState_==2?"runtime missing":"GPU keeps the default runtime",
-            utf8Of(dlssgDirectory_)));
+            ngx::dlssgLiteStateName(dlssgLiteState_),utf8Of(dlssgDirectory_)));
     }
     if(coreCache_){
         ngx::NgxCoreCache::Key key;
@@ -1757,7 +1782,7 @@ bool EnhanceGraph::initNgxFeatures()
         key.fgBackend=int(desc_.frameGenerationBackend);key.fgMultiplier=desc_.fgMultiplier;
         // Patched driver/provider state currently belongs to the graph. Keep
         // its complete init/shutdown contract even when FG is temporarily off.
-        const bool enabled=!ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId)&&
+        const bool enabled=!adaNative2x&&!ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId)&&
             !GetEnvironmentVariableW(L"VEYRA_TEST_DISABLE_NGX_CORE_REUSE",nullptr,0);
         if(!coreCache_->prepare(std::move(key),enabled))return false;
     }
@@ -1803,7 +1828,9 @@ bool EnhanceGraph::initNgxFeatures()
         log::error("graph","compatibility rollback was not verified; restart required before NGX initialization");
         return false;
     }
-    if (fgEnabled_ && desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss &&
+    // Native Ada 2x must never open a multi-frame compatibility provider on
+    // either the performance path or its standard runtime fallback.
+    if (!adaNative2x && fgEnabled_ && desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss &&
         ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId)) {
         failedBackend_=engine::FailedBackend::Fg;
         fgCompatibility_=std::make_unique<ngx::FgCompatibilitySession>();
@@ -2090,7 +2117,7 @@ bool EnhanceGraph::initNgxFeatures()
         fd.width = workW_; fd.height = workH_;
         fd.renderWidth = workW_; fd.renderHeight = workH_;
         fd.backbufferFormat = outputFormat();
-        fd.lite = dlssgLiteState_==1;
+        fd.lite = dlssgLiteState_==ngx::kDlssgLiteActive;
         ID3D12GraphicsCommandList* list = ring_.acquire(0, st);
         if (list == nullptr) { failedBackend_=engine::FailedBackend::Infrastructure; return false; }
         failedBackend_=engine::FailedBackend::Fg;
