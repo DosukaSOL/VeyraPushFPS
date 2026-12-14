@@ -1333,3 +1333,5 @@ Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3
 - S03 (`ee09a5f89cabf85cc69a271fbc1a0e50abed2122`, `079b7f622e81f2e395743eef20647235c1aaa4e2`). Add the PR #262 PSN session service with DPAPI storage, token refresh, isolated LAN pairing and cancellable transport. Preserve PushFPS microphone handling, controller polling and the existing Takion receive-buffer patch.
 
 - S04 (`6f371e48b055f463b0a29772fda12c61129cd2d0`). Adapt PRs #527 and #516 to PushPadRemap. Bind a paddle to touchpad click, optionally omit touch positions, and map calibrated gyro data to the right stick on PS5-only polls. Preserve normal remapping, focus loss, pad choice and Xbox input.
+
+- S05 (`3fe5d2ae0069cab55fb449d872dbe0b0ce9de9f0`, `d020bdcc6904585398ff1a291b8862d27f4e15a9`, `4dc25b559522612c3c7eb4e4833ded6cfe7d1ebe`, `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`). Preserve both key slots and existing PushFPS walk profiles. Add opt-in driving controls, manual F6 switching, debounced PS5 trigger detection and hold-to-calibrate F7 with focus-loss cleanup.

@@ -20702,6 +20702,24 @@
    "ru": "Переключить Минимальный / Pro"
   },
   {
+   "zh": "切换步行／驾驶",
+   "src": "qml/PushKbmDialog.qml",
+   "zh-TW": "切換步行／駕駛",
+   "en": "Switch on-foot / driving",
+   "ja": "徒歩・運転を切り替え",
+   "ko": "도보·운전 전환",
+   "nl": "Wissel lopen / rijden",
+   "de": "Zwischen Laufen und Fahren wechseln",
+   "es": "Alternar entre a pie y conducción",
+   "fr": "Basculer entre marche et conduite",
+   "it": "Alterna a piedi / guida",
+   "pt-BR": "Alternar entre a pé e direção",
+   "tr": "Yaya / sürüş değiştir",
+   "ar": "التبديل بين المشي والقيادة",
+   "pl": "Przełącz pieszo / jazda",
+   "ru": "Переключить ходьбу и вождение"
+  },
+  {
    "zh": "列出离散帧率及驱动范围内的候选；设备帧率填 0 时沿用此选择，连接时验证实际值",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "列出離散影格率及驅動範圍內的候選；裝置影格率填 0 時沿用此選擇，連線時驗證實際值",
@@ -20898,6 +20916,24 @@
    "ar": "فشل البدء؛ انظر سجل التشخيص للتفاصيل",
    "pl": "Inicjalizacja nie powiodła się; szczegółowe informacje znajdują się w dzienniku diagnostycznym",
    "ru": "Инициализация не удалась; см. диагностический журнал для деталей"
+  },
+  {
+   "zh": "初始布局",
+   "src": "qml/PushKbmDialog.qml",
+   "zh-TW": "初始配置",
+   "en": "Starting layout",
+   "ja": "開始時の配置",
+   "ko": "시작 레이아웃",
+   "nl": "Startindeling",
+   "de": "Startbelegung",
+   "es": "Distribución inicial",
+   "fr": "Disposition initiale",
+   "it": "Layout iniziale",
+   "pt-BR": "Layout inicial",
+   "tr": "Başlangıç düzeni",
+   "ar": "التخطيط الأولي",
+   "pl": "Układ początkowy",
+   "ru": "Начальная раскладка"
   },
   {
    "zh": "删除",
@@ -43815,6 +43851,24 @@
    "ru": "Имя модели API"
   },
   {
+   "zh": "接管键鼠后按 F6 切换。按住 F7 向右缓推摇杆，画面刚开始转动时松开以保存死区。已绑定的按键优先。",
+   "src": "qml/PushKbmDialog.qml",
+   "zh-TW": "接管鍵鼠後按 F6 切換。按住 F7 向右緩推搖桿，畫面剛開始轉動時放開以儲存死區。已綁定的按鍵優先。",
+   "en": "With input captured, press F6 to switch. Hold F7 to ramp the right stick to the right. Release when the view starts turning to save the dead zone. Existing bindings take priority.",
+   "ja": "入力取得中に F6 で切替。F7 を長押しすると右スティックが徐々に右へ傾きます。視点が動き始めたら離すとデッドゾーンを保存します。既存の割り当てが優先されます。",
+   "ko": "입력 캡처 중 F6으로 전환합니다. F7을 누르면 오른쪽 스틱을 서서히 오른쪽으로 밉니다. 화면이 돌기 시작할 때 놓으면 데드존이 저장됩니다. 기존 키 설정이 우선됩니다.",
+   "nl": "Druk tijdens invoer op F6 om te wisselen. Houd F7 ingedrukt om de rechterstick langzaam naar rechts te duwen. Laat los zodra het beeld draait om de dode zone op te slaan. Bestaande toetsen gaan voor.",
+   "de": "Bei aktiver Eingabe mit F6 wechseln. F7 halten, um den rechten Stick langsam nach rechts zu bewegen. Beim ersten Schwenk loslassen, um die Totzone zu speichern. Bestehende Belegungen haben Vorrang.",
+   "es": "Con la entrada capturada, usa F6 para cambiar. Mantén F7 para mover el stick derecho hacia la derecha. Suéltalo al empezar el giro para guardar la zona muerta. Tienen prioridad los atajos asignados.",
+   "fr": "Pendant la capture, F6 bascule le profil. Maintenez F7 pour pousser le stick droit vers la droite. Relâchez au début de la rotation pour enregistrer la zone morte. Les touches liées restent prioritaires.",
+   "it": "Con input acquisito, premi F6 per cambiare. Tieni premuto F7 per inclinare la levetta destra verso destra. Rilascia al primo movimento per salvare la zona morta. Le assegnazioni esistenti hanno priorità.",
+   "pt-BR": "Com a entrada capturada, F6 alterna. Segure F7 para mover o analógico direito para a direita. Solte quando a visão começar a girar para salvar a zona morta. Os atalhos atuais têm prioridade.",
+   "tr": "Girdi yakalanırken F6 ile değiştirin. Sağ çubuğu yavaşça sağa itmek için F7’ye basılı tutun. Görüntü dönmeye başlayınca bırakarak ölü bölgeyi kaydedin. Atanmış tuşlar önceliklidir.",
+   "ar": "بعد التقاط الإدخال اضغط F6 للتبديل. اضغط مطولًا على F7 لدفع العصا اليمنى تدريجيًا لليمين، ثم أفلت عند بدء دوران المشهد لحفظ المنطقة الميتة. الأولوية للأزرار المعيّنة.",
+   "pl": "Podczas przechwytywania użyj F6, by przełączyć układ. Przytrzymaj F7, by stopniowo wychylić prawy drążek w prawo. Puść przy pierwszym obrocie widoku, aby zapisać martwą strefę. Istniejące przypisania mają pierwszeństwo.",
+   "ru": "При захвате ввода нажмите F6 для переключения. Удерживайте F7 для плавного отклонения правого стика вправо. Отпустите в начале поворота, чтобы сохранить мёртвую зону. Назначенные клавиши имеют приоритет."
+  },
+  {
    "zh": "控制",
    "src": "qml/StudioPage.qml",
    "zh-TW": "控制",
@@ -52547,6 +52601,24 @@
    "ru": "Стиль"
   },
   {
+   "zh": "根据 PS5 扳机反馈自动切换",
+   "src": "qml/PushKbmDialog.qml",
+   "zh-TW": "根據 PS5 扳機回饋自動切換",
+   "en": "Switch automatically using PS5 trigger feedback",
+   "ja": "PS5 トリガーの反応で自動切替",
+   "ko": "PS5 트리거 피드백으로 자동 전환",
+   "nl": "Automatisch wisselen via PS5-triggerfeedback",
+   "de": "Automatisch nach PS5-Triggerfeedback wechseln",
+   "es": "Cambiar según la respuesta de gatillos de PS5",
+   "fr": "Changer selon le retour des gâchettes PS5",
+   "it": "Cambia con il feedback dei grilletti PS5",
+   "pt-BR": "Alternar pela resposta dos gatilhos do PS5",
+   "tr": "PS5 tetik geri bildirimiyle otomatik değiştir",
+   "ar": "التبديل التلقائي وفق استجابة زناد PS5",
+   "pl": "Przełączaj na podstawie reakcji spustów PS5",
+   "ru": "Переключать по отклику триггеров PS5"
+  },
+  {
    "zh": "格式",
    "src": "portable/app/qml/SourcesPanel.qml",
    "zh-TW": "格式",
@@ -56073,6 +56145,24 @@
    "ar": "هذه البطاقة لا تعرض هذا الشكل اختيار قرار مدعم، ومعدل إطاري، وشكل بيكسل.",
    "pl": "Ta karta nie oferuje tego formatu. Wybierz obsługiwaną rozdzielczość, szybkość ramki i format pikseli.",
    "ru": "Эта карта захвата не предлагает этот формат. Выберите поддерживаемое разрешение, частоту кадров и формат пикселей."
+  },
+  {
+   "zh": "步行",
+   "src": "qml/PushKbmDialog.qml",
+   "zh-TW": "步行",
+   "en": "On foot",
+   "ja": "徒歩",
+   "ko": "도보",
+   "nl": "Te voet",
+   "de": "Zu Fuß",
+   "es": "A pie",
+   "fr": "À pied",
+   "it": "A piedi",
+   "pt-BR": "A pé",
+   "tr": "Yaya",
+   "ar": "مشياً",
+   "pl": "Pieszo",
+   "ru": "Пешком"
   },
   {
    "zh": "残差",
@@ -65865,6 +65955,24 @@
    "ar": "Edit scene",
    "pl": "Edytuj scenę",
    "ru": "Редактировать сцену"
+  },
+  {
+   "zh": "编辑布局",
+   "src": "qml/PushKbmDialog.qml",
+   "zh-TW": "編輯配置",
+   "en": "Edit layout",
+   "ja": "配置を編集",
+   "ko": "레이아웃 편집",
+   "nl": "Indeling bewerken",
+   "de": "Belegung ändern",
+   "es": "Editar distribución",
+   "fr": "Modifier la disposition",
+   "it": "Modifica layout",
+   "pt-BR": "Editar layout",
+   "tr": "Düzeni değiştir",
+   "ar": "تعديل التخطيط",
+   "pl": "Edytuj układ",
+   "ru": "Изменить раскладку"
   },
   {
    "zh": "缺少 PushFlow 运行组件，请重新安装 VeyraPushFPS",
@@ -84587,6 +84695,24 @@
    "ar": "قبو برنامج التعريف (لا تجاوز)",
    "pl": "Domyślny sterownik (bez nadświetlenia)",
    "ru": "Водитель по умолчанию (без переопределения)"
+  },
+  {
+   "zh": "驾驶",
+   "src": "qml/PushKbmDialog.qml",
+   "zh-TW": "駕駛",
+   "en": "Driving",
+   "ja": "運転",
+   "ko": "운전",
+   "nl": "Rijden",
+   "de": "Fahren",
+   "es": "Conducción",
+   "fr": "Conduite",
+   "it": "Guida",
+   "pt-BR": "Direção",
+   "tr": "Sürüş",
+   "ar": "قيادة",
+   "pl": "Jazda",
+   "ru": "Вождение"
   },
   {
    "zh": "验证运行库",

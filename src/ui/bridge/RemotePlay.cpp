@@ -598,7 +598,9 @@ bool QmlPlayerBridge::ps5Connect() {
                         // PushFPS latency test: its own presses go out instead of the pad.
                         if (j.latency.active) { j.engine.remotePlayController(pushLatencyPress()); return; }
                         j.engine.remotePlayController(j.kbmMix(j.controller.poll(focused, true), Impl::KbmTarget::Ps5));
-                        j.controller.feedback(j.engine.remotePlayFeedback(), focused);
+                        auto feedback = j.engine.remotePlayFeedback();
+                        if (j.kbm && focused && j.kbmTarget == Impl::KbmTarget::Ps5) j.kbm->triggerHint(feedback);
+                        j.controller.feedback(std::move(feedback), focused);
                     } else {
                         j.engine.remotePlayController({}); j.releasePad(Impl::PadPs5); j.controllerTimer->stop();
                     }
@@ -1057,7 +1059,9 @@ void QmlPlayerBridge::startPs5Control(bool restart) {
             }
             const bool focused = QGuiApplication::focusWindow() != nullptr || j.prefBool("ps5ControlBackground", false);
             j.engine.remotePlayController(j.kbmMix(j.controller.poll(focused, true), Impl::KbmTarget::Ps5Control));
-            j.controller.feedback(j.engine.remotePlayFeedback(), focused);
+            auto feedback = j.engine.remotePlayFeedback();
+            if (j.kbm && focused && j.kbmTarget == Impl::KbmTarget::Ps5Control) j.kbm->triggerHint(feedback);
+            j.controller.feedback(std::move(feedback), focused);
         });
     }
     i.ps5ControlTimer->start(8);
