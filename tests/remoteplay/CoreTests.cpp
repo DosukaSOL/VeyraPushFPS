@@ -1,3 +1,4 @@
+#include "veyra/remoteplay/PsnDiagnostics.h"
 // SPDX-License-Identifier: GPL-3.0-only
 #include "veyra/remoteplay/Types.h"
 #include "veyra/remoteplay/Timeline.h"
@@ -386,6 +387,34 @@ TEST(recovery_stable_progress_renews_outage_budget_not_identity){
     CHECK(r.episodeRetries()==3);CHECK(r.frame(60100));CHECK(r.episodeRetries()==0);CHECK(r.reconnects()==3);
     CHECK(!r.frame(60200));CHECK(r.poll(66200,false,false)==A::Reconnect);
     CHECK(r.episodeRetries()==1);CHECK(r.reconnects()==4);
+}
+TEST(recovery_psn_handshake_grace_does_not_relax_stream_outages){
+    StreamRecovery remote(120000);using A=StreamRecovery::Action;remote.beginAttempt(0);
+    CHECK(remote.poll(30000,false,false)==A::Wait);CHECK(remote.poll(119999,false,false)==A::Wait);
+    CHECK(remote.poll(120000,false,false)==A::Fail);
+    remote.beginAttempt(200000);remote.frame(201000);
+    CHECK(remote.poll(202000,false,false)==A::Keyframe);
+    CHECK(remote.poll(207000,false,false)==A::Reconnect);
+    StreamRecovery rejected(120000);rejected.beginAttempt(0);
+    CHECK(rejected.poll(1,false,true,false)==A::Fail);
+}
+TEST(psn_diagnostics_accept_only_complete_bounded_numeric_markers){
+    const auto event=parsePsnDiagnostic("VEYRA_PSN_DIAG event=9 state=214 http=200");
+    CHECK(event&&event->event==9&&event->state==214&&event->http==200);
+    CHECK(parsePsnDiagnostic("VEYRA_PSN_DIAG event=10 state=524287 http=0"));
+    for(const auto* bad:{"Bearer synthetic-secret","Response Body: VEYRA_PSN_DIAG event=9 state=1 http=200",
+            "VEYRA_PSN_DIAG event=9 state=1 http=200 token=synthetic-secret","VEYRA_PSN_DIAG event=11 state=1 http=200",
+            "VEYRA_PSN_DIAG event=9 state=524288 http=200","VEYRA_PSN_DIAG event=9 state=1 http=600",
+            "VEYRA_PSN_DIAG event=-1 state=1 http=0","VEYRA_PSN_DIAG event=99999999999999999999999 state=1 http=200"})
+        CHECK(!parsePsnDiagnostic(bad));
+    const auto ws=parsePsnWebsocketError("VEYRA_PSN_WS op=3 curl=28");
+    CHECK(ws&&ws->operation==3&&ws->curl==28);
+    CHECK(parsePsnWebsocketError("VEYRA_PSN_WS op=6 curl=999"));
+    for(const auto* bad:{"Response Body: VEYRA_PSN_WS op=3 curl=28","VEYRA_PSN_WS op=3 curl=28 token=synthetic-secret",
+            "VEYRA_PSN_WS op=0 curl=28","VEYRA_PSN_WS op=7 curl=28","VEYRA_PSN_WS op=-1 curl=28",
+            "VEYRA_PSN_WS op=3 curl=0","VEYRA_PSN_WS op=3 curl=1000","VEYRA_PSN_WS op=3 curl=-1",
+            "VEYRA_PSN_WS op=3 curl=999999999999999999999999","VEYRA_PSN_WS op=3 curl=28\n"})
+        CHECK(!parsePsnWebsocketError(bad));
 }
 TEST(recovery_intermittent_frames_do_not_renew_budget){
     StreamRecovery r;using A=StreamRecovery::Action;r.beginAttempt(0);r.frame(100);CHECK(r.poll(6100,false,false)==A::Reconnect);r.beginAttempt(7000);

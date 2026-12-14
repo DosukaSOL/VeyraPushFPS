@@ -100,6 +100,7 @@ class QProcess;
 #include "veyra/remoteplay/ProfileStore.h"
 #include "veyra/remoteplay/PushPairingInput.h"
 #include "veyra/remoteplay/PushPadRemap.h"
+#include "veyra/ui/PsnService.h"
 #include "veyra/remoteplay/PushPsnSignIn.h"
 #include <QLocale>
 #include <QNetworkAccessManager>
@@ -556,6 +557,7 @@ struct QmlPlayerBridge::Impl {
     std::atomic<bool> ps5Done{false};
     bool ps5Busy = false;
 #ifdef VEYRA_ENABLE_REMOTEPLAY
+    std::unique_ptr<PsnService> psn;
     std::function<void()> ps5OpenAfterDiscovery;
     std::atomic<bool> ps5WakePending{false};
 #endif

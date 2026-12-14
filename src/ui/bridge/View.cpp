@@ -1,3 +1,4 @@
+#include "veyra/ui/RemotePlayResume.h"
 // QML bridge: View responsibilities.
 #include "../QmlPlayerBridge_p.h"
 #include "veyra/ui/MaskGeometry.h"
@@ -438,6 +439,10 @@ void QmlPlayerBridge::rememberSource(const QString& kind, const QString& label) 
     if(kind!=QLatin1String("file")){impl_->liveKind = kind;impl_->liveLabel = label;}
     QVariantMap value{{"kind", kind}, {"label", label}};
     if (kind == QLatin1String("screen")) value[QStringLiteral("screenKind")] = screenOptions().value(QStringLiteral("kind")).toInt();
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    if (kind == QLatin1String("ps5"))
+        value[QStringLiteral("remotePlay")] = remotePlayResumeForm(impl_->ps5Form, impl_->psn ? impl_->psn->accountId() : QString{});
+#endif
     if (impl_->prefs.value(QStringLiteral("lastSource")).toMap() == value) return;
     impl_->prefs[QStringLiteral("lastSource")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "last source not saved");
@@ -462,6 +467,14 @@ void QmlPlayerBridge::resumeLastSource() {
     if (kind == QLatin1String("ps5")) {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
         ps5Load();
+        // Records from before PSN always referred to LAN. Never infer another account or console.
+        const auto saved = last.value(QStringLiteral("remotePlay")).toMap();
+        if (saved.isEmpty()) impl_->ps5Form["connection"] = QStringLiteral("local");
+        else if (!applyRemotePlayResume(saved, impl_->ps5Form, impl_->psn ? impl_->psn->accountId() : QString{})) {
+            emit notice(tr("上次的 PlayStation 连接信息不完整或账号已更换，请重新选择主机后连接。"), true);
+            return;
+        }
+        emit ps5Changed();
         if (!ps5Connect()) emit notice(tr("没能继续上次的 PS5 串流：%1").arg(impl_->ps5Status), true);
 #else
         emit notice(tr("此版本不含 PS5 串流"), true);

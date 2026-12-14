@@ -1325,3 +1325,9 @@ Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3
 - S01 (`93d3b844d9b2933370e1e41bc366fc3aae15edd7`). Adapt Shawn’s standby probe and cancellable wake to the existing source opening generation, PushFPS pairing, microphone and controller flow.
 
 - S02 (`0ed32c8671036c96acda201e81ac51ff8467330e`). Guard the Chiaki display callback and validate message lengths. Classify request failures from numeric status and known stages while retaining PushFPS retry timing, microphone ownership and join-before-release teardown.
+
+### PSN remote streaming adapter (PR #262)
+
+`src/ui/PsnService.cpp` uses the public client identity, OAuth scopes, authorization/token endpoints and device-list JSON contract from chiaki-ng at `0e16950165f06e5c3291537c2eeba6e852be7120` (`gui/include/psnaccountid.h`, `gui/src/psnaccountid.cpp`, `gui/src/psntoken.cpp`, `lib/src/remote/holepunch.c`). Upstream credits the Account ID script to grill2010. Authentication state validation, Qt asynchronous requests, Windows DPAPI storage and UI integration were implemented for Veyra-NRVideo. This port reuses the existing PushPsnSignIn client identity and adapts the socket-ownership patch to PushFPS’s existing receive buffer. The existing Chiaki AGPL-3.0-only/OpenSSL-exception attribution applies to the combined program and derived protocol work. Additional cancellation patches under `scripts/remoteplay/patches/` retain that same license; exact pins and patch provenance are recorded in `dependency-lock.json`. No user credential, NVIDIA SDK or runtime binary is included in the Git changes.
+
+- S03 (`ee09a5f89cabf85cc69a271fbc1a0e50abed2122`, `079b7f622e81f2e395743eef20647235c1aaa4e2`). Add the PR #262 PSN session service with DPAPI storage, token refresh, isolated LAN pairing and cancellable transport. Preserve PushFPS microphone handling, controller polling and the existing Takion receive-buffer patch.

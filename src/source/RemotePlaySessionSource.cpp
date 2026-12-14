@@ -88,20 +88,31 @@ std::wstring sessionFailureDetail(const remoteplay::NativeSnapshot& native, int 
     return message;
 }
 }
-bool RemotePlaySessionSource::connect(RemotePlayConnectDesc desc) {
+bool RemotePlaySessionSource::connect(RemotePlayConnectDesc desc, const std::atomic<bool>* canceled) {
     close();
     microphoneMuted_.store(false); microphoneLive_.store(false);   // a new session starts unmuted (PushFPS voice chat)
     { std::lock_guard lock(mutex_); initialized_=started_=failed_=false; skipped_=publishedSequence_=0; recovery_={}; rates_={}; feedback_={}; controllers_.clear(); controllers_.resetStats(); snapshot_={}; }
     owner_=std::jthread([this, request=std::move(desc)](std::stop_token stop) mutable { run(stop,std::move(request)); });
     std::unique_lock lock(mutex_);
-    ready_.wait(lock,[&]{return initialized_;});
+    // Setup can be waiting for the PSN control channel. Forward a stop or source
+    // switch while we wait, without holding the owner lock during stop callbacks.
+    while (!initialized_) {
+        if (canceled && canceled->load()) {
+            lock.unlock();
+            owner_.request_stop();
+            lock.lock();
+            ready_.wait(lock,[&]{return initialized_;});
+            break;
+        }
+        ready_.wait_for(lock, std::chrono::milliseconds(25));
+    }
     info_=publishedInfo_;
     return started_;
 }
 void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc desc) {
     alive_.store(true);
     RemotePlaySource source;
-    remoteplay::StreamRecovery recovery;
+    remoteplay::StreamRecovery recovery(desc.request.psn?120000:30000);
     bool repeatedTestDisconnect=false;
     const auto milliseconds=[] {return remoteplay::monotonic100ns()/10000;};
     // Keep the existing in-memory credentials only for this user-started run.
@@ -123,10 +134,10 @@ void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc de
     std::shared_ptr<ConsoleMicrophone> microphone;
     bool microphoneTried=false,microphoneOn=false;
     try {
-        const bool ok=source.connect(desc);
+        const bool ok=source.connect(desc,stop);
         if(!ok){retryWasRpInUse=source.nativeSnapshot().startupRetryAllowed;retryAfterLive=false;retry=recovery.poll(milliseconds(),false,true)==remoteplay::StreamRecovery::Action::Reconnect;}
         {std::lock_guard lock(mutex_);publishedInfo_=source.info();if(!initialized_)started_=ok;failed_=!ok&&!retry;initialized_=true;telemetryInbox_=source.telemetryInbox();
-            if(failed_)recovery_.message=desc.controlOnly?L"PS5 手柄控制连接失败，请检查主机及网络；已保存的配对无需重输。":L"PS5 串流连接失败，请检查主机及网络；已保存的配对无需重输。";}
+            if(failed_)recovery_.message=desc.request.psn?L"PSN 连接失败，请检查登录、主机远程游玩设置及网络。":desc.controlOnly?L"PS5 手柄控制连接失败，请检查主机及网络；已保存的配对无需重输。":L"PS5 串流连接失败，请检查主机及网络；已保存的配对无需重输。";}
         ready_.notify_all();
         if(ok&&desc.controlOnly) {
             // PS5 手柄控制: the capture card is the picture. No decoder, no WASAPI,

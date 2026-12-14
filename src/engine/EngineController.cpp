@@ -702,7 +702,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(remote){
                     status(L"正在连接 PS5…");
                     ctx.device()->AddRef();remoteRequest->decodeDevice=std::shared_ptr<ID3D12Device>(ctx.device(),[](ID3D12Device* device){device->Release();});
-                    if(!remote->connect(std::move(*remoteRequest))){status(L"PS5 连接失败，请查看诊断",true);break;}
+                    if(!remote->connect(std::move(*remoteRequest), &stop_)){
+                        const auto failure=remote->recoveryStatus();
+                        if(!stop_)status(failure.message.empty()?L"PS5 连接失败，请查看诊断":failure.message,true);
+                        break;
+                    }
                     remoteRequest.reset();
                     while(!stop_){
                         const AVFrame* first=nullptr;const auto result=remote->read(cachedPacket,&first);
