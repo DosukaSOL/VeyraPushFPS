@@ -2413,6 +2413,24 @@
    "ru": "30 с"
   },
   {
+   "zh": "3X 高档超出预算时改用高+中，稳定后重试高档。需要额外显存。",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "3X 高檔超出預算時改用高+中，穩定後重試高檔。需要額外顯示記憶體。",
+   "en": "When 3X High misses its budget, use High + Medium and retry High after a cooldown. Requires extra VRAM.",
+   "ja": "3X 高で処理が間に合わない場合は高＋中に切り替え、一定時間後に高を再試行します。追加の VRAM が必要です。",
+   "ko": "3X 높음이 처리 시간을 초과하면 높음+중간으로 전환한 뒤 잠시 후 높음을 다시 시도합니다. 추가 VRAM이 필요합니다.",
+   "nl": "Als 3X Hoog te lang duurt, wordt Hoog + Midden gebruikt. Na een pauze wordt Hoog opnieuw geprobeerd. Extra VRAM vereist.",
+   "de": "Bei Zeitüberschreitung wechselt 3X Hoch zu Hoch + Mittel und versucht es später erneut mit Hoch. Benötigt zusätzlichen Grafikspeicher.",
+   "es": "Si 3X Alto tarda demasiado, usa Alto + Medio y vuelve a probar Alto tras una pausa. Requiere más VRAM.",
+   "fr": "Si le mode 3X Élevé est trop lent, passe à Élevé + Moyen puis réessaie Élevé après un délai. Demande plus de VRAM.",
+   "it": "Se 3X Alta supera il tempo previsto, usa Alta + Media e riprova Alta dopo una pausa. Richiede più VRAM.",
+   "pt-BR": "Se 3X Alto demorar demais, usa Alto + Médio e tenta Alto novamente após uma pausa. Requer mais VRAM.",
+   "tr": "3X Yüksek yetişemezse Yüksek + Orta kullanılır ve bir süre sonra Yüksek tekrar denenir. Ek VRAM gerekir.",
+   "ar": "إذا استغرق الوضع العالي 3X وقتًا زائدًا، يتم التبديل إلى عالٍ + متوسط ثم إعادة تجربة العالي لاحقًا. يتطلب ذاكرة رسومية إضافية.",
+   "pl": "Jeżeli tryb 3X Wysoki działa za wolno, przełącza na Wysoki + Średni, po czym ponawia próbę na Wysokim. Wymaga więcej VRAM.",
+   "ru": "Если 3X Высокое не укладывается во время, включается Высокое + Среднее. После паузы повторяется попытка на высоком уровне. Требуется дополнительная видеопамять."
+  },
+  {
    "zh": "4 项",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "4 項",

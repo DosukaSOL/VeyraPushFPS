@@ -1337,3 +1337,8 @@ Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (
 
 Adapted CaptureGraphPreparation, private D3D12 initialization fences, the pre-input ring handoff and the exact settings gate. Keep PushFPS in charge of queue choice, synchronous rollback and presenter opening. Skip background creation when two graphs would compete for NGX, the swapchain format would change or the device budget is low.
 Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F05 · Veyra integration
+
+Ported the High + Medium 3X budget decision and bounded recovery probes to PushFPS. The secondary model uses the existing memory check. Auto-regulation stays opt-in and the status reports the tier used.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).

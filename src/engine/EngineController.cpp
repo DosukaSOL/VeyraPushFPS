@@ -3,6 +3,7 @@
 #include "veyra/engine/EngineController.h"
 #include "veyra/engine/DisplayLockedPacing.h"
 #include "veyra/engine/VfgSmooth.h"
+#include "veyra/engine/VfgTierBudget.h"
 #include "veyra/engine/CudaSliceGuard.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/BufferingGate.h"
@@ -891,7 +892,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(stop_)return false;
                     desc.vfgAsyncSubmission=!isImage&&selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                         GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT",nullptr,0)==0;
-                    desc.vfgFastFallback=desc.vfgAsyncSubmission&&selected.settings.vfgAutoRegulate&&(physicalCapture||isScreen||testReplayAsCard)&&selected.settings.multiplier==2&&
+                    desc.vfgFastFallback=desc.vfgAsyncSubmission&&selected.settings.vfgAutoRegulate&&
+                        (((physicalCapture||isScreen||testReplayAsCard)&&selected.settings.multiplier==2)||
+                         (selected.settings.multiplier==3&&selected.settings.vfgQuality==2))&&
                         GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_LIVE_PACING",nullptr,0)==0;
                     // NR inference reuse belongs to the realtime preview only:
                     // export, the image path and the paused frame infer every frame.
@@ -1314,6 +1317,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             static const bool fixedCapacityWait=GetEnvironmentVariableW(L"VEYRA_TEST_FIXED_CAPACITY_WAIT",nullptr,0)>0;
             LiveArrivalSmoother liveArrival;int64_t liveGeneratedGrace=kLiveGeneratedGrace100ns,nextLiveAnchorLog=0;
             FgCostSettling vfgCostSettling;
+            VfgTierBudget tiers;
             double vfgChosenFgMs=0,vfgFastFgMs=0;uint64_t vfgFastPairs=0,vfgFastBudgetPairs=0,vfgChosenPairs=0;int64_t vfgChosenAt=0,nextVfgFastLog=0;
             uint64_t generatedDropDeadline=0,generatedDropCapacity=0,generatedDropCap=0;
             LivePairLatency pairLatency;
@@ -1471,15 +1475,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // Each model's own time. The steady time is the low envelope: an
                     // evaluation after skips can cost 1.7x (see FgCostSettling).
                     if(currentCost&&watch.fgExecutionMs&&batch.fgEvaluated>0&&!batch.fgReduced&&!batch.historyReset&&!batch.fgRecovery){
-                        auto& cost=batch.fgFast?vfgFastFgMs:vfgChosenFgMs;const double ms=*watch.fgExecutionMs;
+                        auto& cost=batch.fgMixedFallback?tiers.mixedMs:batch.fgFast?vfgFastFgMs:vfgChosenFgMs;const double ms=*watch.fgExecutionMs;
                         cost=cost>0&&ms>=cost?cost+.1*(ms-cost):ms;
-                        if(!batch.fgFast){vfgChosenAt=host100ns();++vfgChosenPairs;}
+                        if(!batch.fgFast&&!batch.fgMixedFallback){vfgChosenAt=host100ns();++vfgChosenPairs;}
                     }
                     if(vfgCostSettling.holdUntil()!=vfgHeldUntil)veyra::log::info("vfg-probe",std::format("revision={} retryInMs={} (a VFG/PushFlow probe after a long skip stayed over budget; failed probes retry after 2, 4, then every 8 s)",options.settings.revision,(vfgCostSettling.holdUntil()-host100ns())/10000));
-                    if(currentCost)fgBudget.complete(watch.gpuExecutionMs,batch.fgEvaluated>0,batch.historyReset||batch.fgRecovery||costSettling,host100ns(),watch.fgExecutionMs,!batch.fgReduced&&!batch.fgFast);
+                    if(currentCost)fgBudget.complete(watch.gpuExecutionMs,batch.fgEvaluated>0,batch.historyReset||batch.fgRecovery||costSettling,host100ns(),watch.fgExecutionMs,!batch.fgReduced&&!batch.fgFast&&!batch.fgMixedFallback);
                     if(options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&currentCost){
                         if(batch.historyReset)vfgOverload.reset();
-                        if(!batch.historyReset&&!batch.fgRecovery&&!batch.fgReduced&&batch.fgEvaluated+1==options.fgMultiplier)
+                        if(!batch.historyReset&&!batch.fgRecovery&&!batch.fgReduced&&!batch.fgMixedFallback&&batch.fgEvaluated+1==options.fgMultiplier)
                             vfgOverload.observe(watch.fgExecutionMs,watch.firstFgExecutionMs,host100ns());
                     }
                     // A group whose frames were all evaluated but then marked a content
@@ -1494,7 +1498,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const bool phaseSample=phaseValidOnly?valid==batch.fgCandidates&&batch.hasGenerated:
                         batch.fgCandidates>0&&valid+invalid==batch.fgCandidates&&!failed;
                     if(adaptiveCapturePhase&&watch.phaseAnchor>0&&phaseSample&&!batch.fgPredict&&
-                       !batch.historyReset&&!batch.fgRecovery&&!costSettling&&!batch.fgFast&&
+                       !batch.historyReset&&!batch.fgRecovery&&!costSettling&&!batch.fgFast&&!batch.fgMixedFallback&&
                        batch.batch.identity.settingsRevision==fgBudgetRevision&&watch.presentationGeneration==presentationGeneration.load()){
                         int64_t requiredDelay=0;
                         const auto observed=host100ns();
@@ -2098,7 +2102,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     target.nrAutoPoolLayer.reset();
                     target.vfgAsyncSubmission=requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                         GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT",nullptr,0)==0;
-                    target.vfgFastFallback=target.vfgAsyncSubmission&&requested.vfgAutoRegulate&&requested.multiplier==2&&
+                    target.vfgFastFallback=target.vfgAsyncSubmission&&requested.vfgAutoRegulate&&
+                        (requested.multiplier==2||(requested.multiplier==3&&requested.vfgQuality==2))&&
                         GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_LIVE_PACING",nullptr,0)==0;
                     const bool independent=CaptureGraphPreparation::independent(target);
                     uint64_t budget=0,used=0;
@@ -2849,7 +2854,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     nextFgAdmissionLog=now+10000000;if(!admitted)nextFgRejectionLog=now+10000000;
                     veyra::log::info("live-fg-admission",std::format("timeline={} revision={} source={} multiplier={} requestedMultiplier={} admitted={} admittedPairs={} rejectedPairs={} remainingDeadlineMs={:.3f} firstDeadlineMs={:.3f} queuedGpuMs={:.3f} predictedMs={:.3f} elapsedMs={:.3f} blitGpuP95Ms={:.3f} presentCpuP95Ms={:.3f} warmingHistory={} (CPU Present is backpressure, not added GPU cost; firstDeadlineMs=-1 when unused)",timeline,batch.identity.settingsRevision,batch.identity.sourceFrameId,previewFgMultiplier,options.fgMultiplier,admitted,fgAdmittedPairs,fgRejectedPairs,double(deadline-now)/10000,firstDeadline?double(firstDeadline-now)/10000:-1,queuedMs,fgBudget.predicted(now,warmingHistory).value_or(-1),elapsed,blit,livePresent.p95(),warmingHistory));
                 };
-                if(fgBudgetRevision!=options.settings.revision||hardFrameReset){fgBudget.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=0;liveArrival.reset();pairLatency.reset();pairSteadyInterval.reset();deadlineMargin.reset();fgRejectionHold.reset();fgBudgetRevision=options.settings.revision;displayFgGate.reset();}
+                if(fgBudgetRevision!=options.settings.revision||hardFrameReset){tiers.reset();fgBudget.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=0;liveArrival.reset();pairLatency.reset();pairSteadyInterval.reset();deadlineMargin.reset();fgRejectionHold.reset();fgBudgetRevision=options.settings.revision;displayFgGate.reset();}
                 previewFgMultiplier=options.fgMultiplier;
                 // An output cap used to only drop candidates at present time, so
                 // the GPU still generated frames that were thrown away: at 6X on
@@ -2982,8 +2987,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     return *pairPresentAnchor;
                 };
+                const bool canMix=options.fg&&options.fgMultiplier==3&&previewFgMultiplier==3&&
+                    options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
+                    options.settings.vfgQuality==2&&options.settings.vfgAutoRegulate&&graph->vfgFastReady();
                 double queuedGpuMs=0;
-                if(smoothPromoted||(!isCapture&&!isImage&&!rereadCached&&!transaction&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend))){
+                if(smoothPromoted||(isCapture&&canMix)||(!isCapture&&!isImage&&!rereadCached&&!transaction&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend))){
                     {
                         const auto start=std::chrono::duration_cast<std::chrono::nanoseconds>(processStart.time_since_epoch()).count()/100;
                         int64_t finish=0;
@@ -2998,6 +3006,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     veyra::log::info("vfg-queue-budget",std::format("source={} queuedReduced=2X requested={} fullEstimateMs={:.3f} singleEstimateMs={:.3f} (base plus measured first interpolation; deadlines unchanged)",previous->output.batch.identity.sourceFrameId,options.fgMultiplier,*cost,*measured));}
                                 cost=measured;
                             }
+                            if(previous->output.fgMixedFallback&&tiers.mixedMs>0)
+                                cost=fgBudget.baseCost(start).value_or(0)+tiers.mixedMs;
                             finish=std::max({finish,began,previous->predictedGpuStart100ns})+int64_t(cost.value_or(0)*10000);
                         }
                         queuedGpuMs=double(std::max<int64_t>(0,finish-start))/10000;
@@ -3056,12 +3066,26 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 reducedSmooth=admitted=fgBudget.admitBy(middle,earliest);
                             }
                         }
-                        if(adjustPhase&&!admitted)pairLatency.observe(now,neededPhase-spacingExcess);
+                        bool mixed=false;
+                        if(canMix&&!warmingHistory&&!historyReset&&!held){
+                            const double intervalMs=liveInterval/10000.0;
+                            const bool cooling=tiers.cooling(now,intervalMs);
+                            const double base=fgBudget.baseCost(now).value_or(0);
+                            const double high=vfgChosenFgMs>0?vfgChosenFgMs:
+                                std::max(0.0,fgBudget.predicted(now,false).value_or(base)-base);
+                            admitted=admitted&&!cooling;
+                            if(!cooling)tiers.observeFull(now,intervalMs,admitted);
+                            const auto first=liveTimeline.deadline(pipeline::FrameBatch::interpolate(a,batch.b100ns,1,3));
+                            mixed=!admitted&&tiers.fits(high,base,elapsed,queuedGpuMs,presentP95,
+                                (first-now)/10000.0,(deadline-now)/10000.0,intervalMs,10.0,1.04);
+                        }
+                        if(adjustPhase&&!admitted&&!mixed)pairLatency.observe(now,neededPhase-spacingExcess);
                         {static const bool phaseLog=GetEnvironmentVariableW(L"VEYRA_TEST_PAIR_PHASE_LOG",nullptr,0)>0;
                          if(phaseLog&&adjustPhase)veyra::log::info("pair-phase-floor",std::format("need={:.2f} excess={:.2f} spacing={:.2f} interval={:.2f} delay={:.2f} admitted={}",double(neededPhase)/10000,double(spacingExcess)/10000,double(batch.b100ns-a)/10000,double(interval)/10000,double(pairDelay)/10000,admitted));}
-                        logAdmission(batch,now,deadline,elapsed,presentP95,admitted,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous");
+                        logAdmission(batch,now,deadline,elapsed,presentP95,admitted||mixed,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous");
                         auto decision=admitted?pipeline::EnhanceGraph::FgDecision::Evaluate:pipeline::EnhanceGraph::FgDecision::Skip;
                         if(reducedSmooth)decision=pipeline::EnhanceGraph::FgDecision::Reduced;
+                        if(mixed)decision=pipeline::EnhanceGraph::FgDecision::MixedForBudget;
                         if(!smoothPromoted&&smoothTransportAnchor&&options.settings.vfgAutoRegulate&&previewFgMultiplier==2&&!warmingHistory&&graph->vfgFastReady()){
                             const double base=fgBudget.baseCost(now).value_or(0),progress=std::clamp(elapsed,0.0,base),blit=std::max(0.0,presentP95);
                             if(!admitted){
@@ -3119,7 +3143,21 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const auto originalAdmission=fgBudget.admitFile(now,firstDeadline,deadline,outputInterval,elapsed,blit,first,warmingHistory,queuedGpuMs,options.settings.fgStrictAdmission);
                         const bool overloadProbe=originalAdmission&&!retainedFits&&vfgOverload.allowProbe(now);
                         if(overloadProbe)veyra::log::info("vfg-overload-probe",std::format("source={} requested={} probeIntervalMs=30000 (one full group using original admission; no deadline extension)",batch.identity.sourceFrameId,options.fgMultiplier));
-                        const auto admitted=originalAdmission&&(retainedFits||overloadProbe);
+                        bool admitted=originalAdmission&&(retainedFits||overloadProbe);
+                        if(canMix&&!warmingHistory&&!historyReset&&!options.settings.fgStrictAdmission){
+                            const double intervalMs=double(interval)/10000/playbackRate;
+                            const bool cooling=tiers.cooling(now,intervalMs);
+                            const double base=fgBudget.baseCost(now).value_or(0);
+                            const double high=vfgChosenFgMs>0?vfgChosenFgMs:
+                                std::max(0.0,fgBudget.predicted(now,false).value_or(base)-base);
+                            admitted=admitted&&!cooling;
+                            if(!cooling)tiers.observeFull(now,intervalMs,admitted);
+                            if(!admitted&&tiers.fits(high,base,elapsed,queuedGpuMs,blit,
+                                (firstDeadline-now)/10000.0,(deadline-now)/10000.0,intervalMs,outputInterval/10000.0,.99)){
+                                logAdmission(batch,now,deadline,elapsed,blit,true,false,"file-mixed",firstDeadline,queuedGpuMs);
+                                return pipeline::EnhanceGraph::FgDecision::MixedForBudget;
+                            }
+                        }
                         logAdmission(batch,now,deadline,elapsed,blit,admitted,warmingHistory,"file-audio",firstDeadline,queuedGpuMs);
                         if(admitted)return pipeline::EnhanceGraph::FgDecision::Evaluate;
                         // Over budget for the full group: emit a presentable 2X
@@ -3177,7 +3215,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 loopTrace.mark("graphSubmit");
                 previewSkipSinceProcess=false;
-                if(processed)lastProcessedPtsMs=pts;
+                if(processed){
+                    lastProcessedPtsMs=pts;
+                    std::lock_guard lock(mutex_);
+                    snapshot_.vfgMixedFallback=out.fgMixedFallback;
+                }
                 if(!processed){
                     const auto failedComponent=graph->failedBackend();
                     if(!transaction){

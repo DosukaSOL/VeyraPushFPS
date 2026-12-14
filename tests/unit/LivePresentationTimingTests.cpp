@@ -25,11 +25,30 @@
 #include <limits>
 #include <cstdio>
 #include "veyra/engine/VfgSmooth.h"
+#include "veyra/engine/VfgTierBudget.h"
 int main(){
     using veyra::engine::livePairHoldMs;
     int failed=0;
     auto check=[&](bool ok,const char* label){printf("%s %s\n",ok?"PASS":"FAIL",label);if(!ok)++failed;};
     using veyra::engine::CaptureHalfRate;
+    {
+        veyra::engine::VfgTierBudget t;
+        check(t.fits(30,5,3,0,1,7,20,33,10,1.04),"3X High + Medium fits two deadlines");
+        check(!t.fits(30,5,3,8,1,0,20,33,10,1.04),"mixed first frame must fit");
+        check(!t.fits(30,5,3,0,1,7,10,33,10,1.04),"mixed second frame must fit");
+        check(!t.fits(30,5,3,0,1,7,20,20,10,1.04),"mixed throughput must be sustainable");
+        t.mixedMs=42;
+        check(!t.fits(30,5,3,0,1,7,20,33,10,1.04),"measured mixed cost overrides initial estimate");
+        int64_t now=0;
+        for(int64_t delay:{80000000LL,160000000LL,320000000LL,320000000LL}){
+            for(int i=0;i<3;++i)t.observeFull(now,33,false);
+            check(t.cooling(now+delay-1,33)&&!t.cooling(now+delay,33),"full tier retry window");
+            now+=delay;
+        }
+        for(int i=0;i<3;++i)t.observeFull(now,33,false);
+        check(!t.cooling(now+1,50),"slower source gets a fresh full-quality probe");
+        check(t.mixedMs==0&&t.shift==0,"reset discards previous tier costs");
+    }
     {
         using namespace veyra::engine;
         check(!smoothLongPair(333333,333333,true),"smooth steady pair stays 2X");

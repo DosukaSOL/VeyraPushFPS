@@ -471,6 +471,8 @@ void QmlPlayerBridge::updateRunStatus() {
             }
             detail << tr("补帧 %1X · %2").arg(s.applied.multiplier)
                           .arg(backend);
+            if (s.vfgMixedFallback && s.applied.frameGenerationBackend == engine::FrameGenerationBackend::Vfg)
+                detail << tr("高+中");
             // Adaptive multiplier: the multiplier the last pair used.
             if (s.applied.fgAdaptive && s.previewFgMultiplier > 1 && s.applied.multiplier > 2)
                 detail << tr("自适应 · 现在 %1X").arg(s.previewFgMultiplier);

@@ -4390,6 +4390,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     out.fgReduced=reduced;
     out.fgFast=vfgBackend_&&!resetFg&&(decision==FgDecision::Fast||decision==FgDecision::FastForBudget);
     out.fgFastForBudget=out.fgFast&&decision==FgDecision::FastForBudget;
+    out.fgMixedFallback=vfgBackend_&&!resetFg&&fgMultiplier==3&&desc_.vfgQuality==2&&
+        decision==FgDecision::MixedForBudget&&vfgFastReady();
     // A reset has no usable A/B pair. Seed one complete 2X evaluation group;
     // all later subframes would repeat reset work and cannot be presented.
     const uint32_t fgCalls=(resetFg||reduced)?1:fgMultiplier-1;
@@ -4606,7 +4608,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(vfgBackend_){
             // GPU producer -> CUDA interpolation -> GPU consumer. No per-frame
             // CPU fence waits/readback; the bounded command ring owns reuse.
-            if(!vfgBackend_->generate(parity,sub,resetFg?2u:outputMultiplier,resetFg,out.fgFast)){failedBackend_=engine::FailedBackend::Fg;return false;}
+            const bool secondary=out.fgFast||(out.fgMixedFallback&&sub!=engine::vfgPrimarySubframe(outputMultiplier));
+            if(!vfgBackend_->generate(parity,sub,resetFg?2u:outputMultiplier,resetFg,secondary)){failedBackend_=engine::FailedBackend::Fg;return false;}
             auto* flist=ring_->acquireNext(slot,st);if(!flist)return false;
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
             if(!vfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),generatedSlot)){failedBackend_=engine::FailedBackend::Fg;return false;}
