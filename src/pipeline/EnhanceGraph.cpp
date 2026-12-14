@@ -1592,8 +1592,11 @@ bool EnhanceGraph::initHudLock() {
     // lock for those paths, and also on devices without typed UAV loads for the output format.
     if (desc_.hudLock && !(pushFlow_ && desc_.pushFlowPredict)) {
         auto pass = std::make_unique<HudLock>();
-        auto* owner = overlay_ ? overlay_.get() : subtitles_.get();
-        ID3D12Resource* shared[2] = {owner ? owner->input(0) : nullptr, owner ? owner->input(1) : nullptr};
+        ID3D12Resource* shared[2] = {};
+        if (overlay_ || subtitles_) {
+            for (unsigned i = 0; i < 2; ++i)
+                shared[i] = overlay_ ? overlay_->input(i) : subtitles_->input(i);
+        }
         if (pass->initialize(context_.device(), workW_, workH_, outputFormat(),
                              hdr10Output() ? 2u : desc_.hdrOutput ? 1u : 0u,
                              true, true, true, shared, true) && pass->input(0) && pass->input(1)) {
@@ -1626,11 +1629,12 @@ bool EnhanceGraph::initOverlay() {
             desc_.subtitleHold,fgEnabled_,int(desc_.frameGenerationBackend),presentSinkFg()));
         return true;
     }
-    const auto band=overlay::subtitleZoneFor(workW_,workH_);
+    const auto band=subtitle::subtitleZoneFor(workW_,workH_);
     const auto centre=overlay::zoneFor(workW_,workH_);
     const bool overlaps=overlay_&&band.x<centre.x+centre.w&&centre.x<band.x+band.w&&band.y<centre.y+centre.h&&centre.y<band.y+band.h;
-    auto pass=std::make_unique<PushOverlayPass>();
-    if(overlaps||!pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,&band,overlay_.get(),"subtitle-hold")){
+    auto pass=std::make_unique<SubtitleHold>();
+    ID3D12Resource* shared[2] = {overlay_ ? overlay_->input(0) : nullptr, overlay_ ? overlay_->input(1) : nullptr};
+    if(overlaps||!pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,overlay_ ? shared : nullptr)){
         veyra::log::error("subtitle-hold",std::format("unavailable at {}x{}{}; frame generation runs without it",workW_,workH_,overlaps?" (the band meets the crosshair's zone)":""));
         return true;
     }
@@ -2450,7 +2454,7 @@ bool EnhanceGraph::createViews()
         ID3D12Resource* const real[2]={videoFrame_[0].Get(),videoFrame_[1].Get()};
         std::array<ID3D12Resource*,kGeneratedPoolSlots> generated{};
         for(size_t i=0;i<kGeneratedPoolSlots;++i)generated[i]=genFrame_[i].Get();
-        subtitles_->createViews(context_.device(),stager_,real,generated.data(),unsigned(generated.size()));
+        subtitles_->createViews(context_.device(),stager_,real,generated.data(),unsigned(generated.size()),real);
     }
     // Descriptor initialization is DEFAULT ON since the RAW-upload-SRV removal
     // (2026-09-06): texture SRV/UAV views keep the device alive and NVOF

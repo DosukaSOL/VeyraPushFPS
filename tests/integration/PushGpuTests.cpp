@@ -28,6 +28,7 @@
 #include "veyra/pipeline/PushHudStill.h"
 #include "veyra/pipeline/PushOverlay.h"
 #include "veyra/pipeline/PushOverlayPass.h"
+#include "veyra/pipeline/SubtitleHold.h"
 #include "veyra/pipeline/PushAmbientPass.h"
 #include "veyra/pipeline/PushEnhanceShape.h"
 #include "veyra/engine/PushAmbient.h"
@@ -2542,10 +2543,116 @@ void testSubtitleBand(Gpu& gpu) {
     check(composeWrong == 0 && composeOutside == 0, "subtitle hold: the generated frame is composed as the rule composes it, and nothing else touched");
     check(held * 10 >= textPixels * 9, "subtitle hold: the line of text is held");
 }
+void testSubtitlePair(Gpu& gpu) {
+    namespace ov = pipeline::subtitle;
+    constexpr DXGI_FORMAT F = DXGI_FORMAT_R8G8B8A8_UNORM;
+    constexpr uint32_t W = 640, H = 1080;
+    const ov::Zone zone = ov::subtitleZoneFor(W, H);
+    const int ZW = int(zone.w), ZH = int(zone.h);
+    check(ZW == 448 && ZH >= 256 && zone.x == 96 && zone.y + zone.h <= H, "subtitle hold: the band at the bottom (" + std::to_string(ZW) + "x" + std::to_string(ZH) + ")");
+    auto* device = gpu.device.Get();
+    Plane real[2]{{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}, {pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}};
+    Plane generated{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4};
+    pipeline::PushOverlayPass owner;
+    pipeline::SubtitleHold band;
+    check(owner.initialize(device, W, H, F, 0), "subtitle hold: the crosshair pass whose input it shares");
+    ID3D12Resource* shared[2] = {owner.input(0), owner.input(1)};
+    check(band.initialize(device, W, H, F, 0, shared), "subtitle hold: the pass is created in the band");
+    check(band.input(0) == owner.input(0) && band.input(1) == owner.input(1), "subtitle hold: it fills the same two frames");
+    pipeline::DescriptorStager stager;
+    check(stager.initialize(device, 512), "subtitle hold: staging heap");
+    ID3D12Resource* reals[2] = {real[0].texture.Get(), real[1].texture.Get()};
+    ID3D12Resource* gens[1] = {generated.texture.Get()};
+    owner.createViews(device, stager, reals, gens, 1);
+    band.createViews(device, stager, reals, gens, 1, reals);
+    Plane input[2]{{ComPtr<ID3D12Resource>(band.input(0)), F, W, H, 4}, {ComPtr<ID3D12Resource>(band.input(1)), F, W, H, 4}};
+    const auto lattice = [](int x, int y, uint32_t salt) { uint32_t h = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u + salt * 2246822519u; h = (h ^ (h >> 13)) * 1274126177u; return int((h ^ (h >> 16)) & 255); };
+    const auto world = [&](int x, int y) {
+        int sum = 0, weight = 0;
+        for (int level = 0; level < 4; ++level) {
+            const int cell = 48 >> level, w = 8 >> level;
+            const int ix = x / cell, iy = y >= 0 ? y / cell : -((-y + cell - 1) / cell), fx = x - ix * cell, fy = y - iy * cell;
+            const int a = lattice(ix, iy, level), b = lattice(ix + 1, iy, level), c = lattice(ix, iy + 1, level), d = lattice(ix + 1, iy + 1, level);
+            sum += w * (((a * (cell - fx) + b * fx) * (cell - fy) + (c * (cell - fx) + d * fx) * fy) / (cell * cell)); weight += w;
+        }
+        return 40 + (sum / weight) * 130 / 255;
+    };
+    // Letters: three strokes of 2 px, 14 px high, 20 px apart, white with a dark outline, in the band's middle row.
+    const int textY = int(zone.y) + ZH / 2 - 7;
+    const auto textAt = [&](int x, int y) {
+        int kind = 0;
+        for (int letter = 0; letter < 14; ++letter) {
+            const int lx = int(zone.x) + 40 + letter * 22;
+            const int q[3][4] = {{lx, textY, lx + 2, textY + 14}, {lx, textY, lx + 10, textY + 2}, {lx + 8, textY + 6, lx + 10, textY + 14}};
+            for (const auto& r : q) {
+                if (x >= r[0] && x < r[2] && y >= r[1] && y < r[3]) return 2;
+                if (x >= r[0] - 1 && x < r[2] + 1 && y >= r[1] - 1 && y < r[3] + 1) kind = 1;
+            }
+        }
+        return kind;
+    };
+    const auto picture = [&](int shift) {
+        std::vector<uint8_t> px(size_t(W) * H * 4);
+        for (uint32_t y = 0; y < H; ++y)
+            for (uint32_t x = 0; x < W; ++x) {
+                int v = world(int(x), int(y) - shift);
+                const int k = std::max(textAt(int(x), int(y)), textAt(int(x), int(y) - 48)); if (k == 2) v = 240; else if (k == 1) v = v * 25 / 100;
+                uint8_t* p = px.data() + (size_t(y) * W + x) * 4; p[0] = p[1] = p[2] = uint8_t(v); p[3] = 255;
+            }
+        return px;
+    };
+
+    pipeline::StateTracker states;
+    band.setSampleEvery(1);
+    size_t retained[2]{}, glyphs[2]{}, erased[2]{};
+    bool outsideClean = true;
+    for (int frame = 0; frame < 10; ++frame) {
+        const unsigned parity = unsigned(frame & 1);
+        const auto px = picture(6 * frame);
+        gpu.begin();
+        auto up = recordFill(gpu, real[parity], px, states.get(real[parity].texture.Get()), D3D12_RESOURCE_STATE_COMMON);
+        states.set(real[parity].texture.Get(), D3D12_RESOURCE_STATE_COMMON);
+        if (!owner.update(gpu.list.Get(), states, parity, !frame) ||
+            !band.update(gpu.list.Get(), states, parity, !frame)) {
+            check(false, "subtitle pair: shared frame update"); return;
+        }
+        if (!frame) { check(gpu.submitAndWait(), "subtitle pair: reset"); continue; }
+        auto blank = recordFill(gpu, generated, std::vector<uint8_t>(size_t(W) * H * 4, 128),
+                                states.get(generated.texture.Get()), D3D12_RESOURCE_STATE_COMMON);
+        states.set(generated.texture.Get(), D3D12_RESOURCE_STATE_COMMON);
+        check(band.compose(gpu.list.Get(), states, 0, parity, 0.5f), "subtitle pair: compose");
+        auto ri = recordRead(gpu, input[parity], states.get(input[parity].texture.Get()));
+        auto ro = recordRead(gpu, generated, states.get(generated.texture.Get()));
+        if (!gpu.submitAndWait()) { check(false, "subtitle pair: submit"); return; }
+        const auto out = mapRead(generated, ro.Get());
+        const auto filled = mapRead(input[parity], ri.Get());
+        for (int y = 0; y < int(H); ++y) for (int x = 0; x < int(W); ++x) {
+            const size_t k = (size_t(y) * W + x) * 4;
+            if (x < int(zone.x) || y < int(zone.y) || x >= int(zone.x + zone.w) || y >= int(zone.y + zone.h))
+                outsideClean &= out[k] == 128;
+            if (frame < 6) continue;
+            for (int row = 0; row < 2; ++row) if (textAt(x, y - 48 * row) == 2) {
+                ++glyphs[row];
+                retained[row] += out[k] >= 220;
+                erased[row] += filled[k] < 220;
+            }
+        }
+    }
+    band.harvest();
+    check(band.maskedPixels() > 0 && outsideClean, "subtitle pair: measured mask and untouched background outside the band");
+    for (int row = 0; row < 2; ++row) {
+        std::printf("INFO subtitle pair row %d: %zu filled, %zu restored of %zu\n", row, erased[row], retained[row], glyphs[row]);
+        check(glyphs[row] && erased[row] * 10 >= glyphs[row] * 9, "subtitle pair: both lines removed before generation");
+        check(glyphs[row] && retained[row] * 10 >= glyphs[row] * 9, "subtitle pair: both lines restored after generation");
+    }
+    check(!gpu.debugErrors(), "subtitle pair: no D3D12 debug errors");
+}
+
 void testOverlay(Gpu& gpu) {
     testOverlayAt(gpu, 2160);
     testOverlayAt(gpu, 1080);
     testSubtitleBand(gpu);
+    testSubtitlePair(gpu);
     pipeline::PushOverlayPass tiny;
     check(!tiny.initialize(gpu.device.Get(), 160, 90, DXGI_FORMAT_R8G8B8A8_UNORM, 0), "crosshair hold: a picture too small for a zone gets no pass");
 }

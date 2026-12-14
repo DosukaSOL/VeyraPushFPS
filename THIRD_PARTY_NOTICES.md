@@ -1327,3 +1327,8 @@ Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (
 
 Adapted the HudLock CPU pass, bounded StateTracker barriers, six HudLock shaders and HudLockGpuTests. EnhanceGraph now shares pre-generation textures with Crosshair Hold and Subtitle Hold, retaining the PushFPS still rule and the copy fallback for prediction or unsupported formats.
 Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### H03 · Veyra integration
+
+Adapted the three PushOverlay shaders and SubtitleHold pass from Veyra as separate subtitle shaders and rules. Keep the original PushFPS reticle algorithm, shared inputs and sampled pixel counters. PushGpuTests exercises both lines and verifies the band boundary.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).

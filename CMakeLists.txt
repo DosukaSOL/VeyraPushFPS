@@ -380,6 +380,9 @@ veyra_add_compute_shader(veyra_shader_push_hud_lock_compose PushHudLockCompose)
 # PushFPS still rule (pipeline/PushHudStill.h): how much of each pixel's surrounding stands still.
 veyra_add_compute_shader(veyra_shader_push_hud_still PushHudStill)
 # PushFPS Crosshair Hold (pipeline/PushOverlay.h): the steps of a real frame, the fill, and the step of a generated frame.
+veyra_add_compute_shader(veyra_shader_subtitle_hold SubtitleHold)
+veyra_add_compute_shader(veyra_shader_subtitle_hold_fill SubtitleHoldFill)
+veyra_add_compute_shader(veyra_shader_subtitle_hold_compose SubtitleHoldCompose)
 veyra_add_compute_shader(veyra_shader_push_overlay PushOverlay)
 veyra_add_compute_shader(veyra_shader_push_overlay_fill PushOverlayFill)
 veyra_add_compute_shader(veyra_shader_push_overlay_compose PushOverlayCompose)
@@ -494,6 +497,7 @@ add_library(veyra_pipeline STATIC
   src/pipeline/HudLock.cpp
   src/pipeline/PushHudLock.cpp
   src/pipeline/PushOverlayPass.cpp
+  src/pipeline/SubtitleHold.cpp
   src/pipeline/PushAmbientPass.cpp
   src/pushflow/PushFlowBackend.cpp
   src/pipeline/SmaaLookupTables.cpp
@@ -630,6 +634,7 @@ target_link_libraries(veyra_nis_gpu_tests PRIVATE veyra_pipeline)
 add_dependencies(veyra_nis_gpu_tests veyra_shader_nis_color veyra_shader_nis_scaler_sdr veyra_shader_nis_scaler_pq)
 # PushFPS comparison clips and HUD frame sampling on a real D3D12 device (hardware or WARP), run in CI.
 add_dependencies(veyra_pipeline
+  veyra_shader_subtitle_hold veyra_shader_subtitle_hold_fill veyra_shader_subtitle_hold_compose
   veyra_shader_hud_lock_update veyra_shader_hud_lock_mask veyra_shader_hud_lock_inpaint
   veyra_shader_hud_lock_dynamic veyra_shader_hud_lock_fill veyra_shader_hud_lock_compose)
 add_executable(veyra_hud_lock_gpu_tests tests/integration/HudLockGpuTests.cpp)

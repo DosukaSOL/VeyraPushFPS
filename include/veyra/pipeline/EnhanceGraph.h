@@ -9,6 +9,7 @@
 #include "veyra/pipeline/PushHudLock.h"
 #include "veyra/pipeline/HudLock.h"
 #include "veyra/pipeline/PushOverlayPass.h"
+#include "veyra/pipeline/SubtitleHold.h"
 #include "veyra/pipeline/BeautyPass.h"
 #include "veyra/beauty/FaceTracker.h"
 #include "veyra/pipeline/NrInstance.h"
@@ -1277,7 +1278,7 @@ private:
     std::unique_ptr<HudLock> hudInpaint_; // typed UAV path, shares the overlay input when present
     std::unique_ptr<PushHudLock> hudLock_; // independent still rule and copy-based lock fallback
     std::unique_ptr<PushOverlayPass> overlay_;  // PushFPS: Crosshair Hold
-    std::unique_ptr<PushOverlayPass> subtitles_; // PushFPS: Subtitle Hold (fills overlay_'s input when both run)
+    std::unique_ptr<SubtitleHold> subtitles_; // PushFPS: Subtitle Hold (fills overlay_'s input when both run)
     bool initHudLock();
     void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,float t=0.5f);
     // PushFPS Crosshair Hold: the frame a method is given for real frame `parity` (the real frame itself without the pass).
