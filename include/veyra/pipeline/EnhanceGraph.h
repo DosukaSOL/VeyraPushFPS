@@ -58,6 +58,7 @@ namespace veyra::guidance { class AmdOpticalFlow; class GpuDisOpticalFlow; }
 namespace veyra::pipeline { class VfgBackend; class VfxSrBackend; }
 
 namespace veyra::gfx {
+class XessSrBackend;
 class D3D12DeviceContext;
 class CommandSlotRing;
 class FsrSrBackend;
@@ -994,6 +995,7 @@ private:
     bool initNvof();
     bool initNgxFeatures();
     bool initFsrSr();
+    bool initXessSr();
     bool initNis();
     bool initFsrFg();
     bool initVfg();
@@ -1346,6 +1348,7 @@ private:
     // Double SR first passes on DLSS SR / FSR (the final pass keeps the members above).
     std::unique_ptr<ngx::DlssSrBackend> firstDlssSrBackend_;
     std::unique_ptr<gfx::FsrSrBackend> firstFsrSrBackend_;
+    std::unique_ptr<gfx::XessSrBackend> xessSrBackend_,firstXessSrBackend_;
     SignedHdrRestore srHdrRestore_,firstSrHdrRestore_;
     // Constant far depth and zero motion for the temporal SR passes. The source
     // extent for a single FSR pass; under double SR the largest render/motion

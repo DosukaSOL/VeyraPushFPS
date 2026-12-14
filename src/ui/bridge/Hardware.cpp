@@ -8,6 +8,7 @@
 #include "veyra/ngx/AnrProvider.h"
 #include "veyra/gfx/AmfFrcBackend.h"
 #include "veyra/pushflow/PushFlowBackend.h"
+#include "veyra/gfx/XessSrBackend.h"
 
 namespace veyra::ui {
 
@@ -135,6 +136,8 @@ static QVariantMap scanEffectCapabilities() {
     const bool vfxSr = pipeline::VfxSrBackend::runtimeAvailable(nr.wstring());
     for (int q : {16, 17, 18, 19}) add("sr" + QString::number(q), H::Nvidia, vfxSr, QObject::tr("需要 NVIDIA RTX 显卡"));
     for (int q : {21, 23}) add("sr" + QString::number(q), H::NvidiaAmpere, vfxSr, QObject::tr("需要 NVIDIA RTX 30 及更新显卡"));
+    add("sr"+QString::number(engine::kVideoSrXess), H::CrossVendor, gfx::XessSrBackend::runtimeAvailable(),
+        QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     add("sr5", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_upscaler_dx12.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     // PushFPS: NVIDIA Image Scaling ships as shaders next to the program (no runtime DLL).
     add("sr6", H::CrossVendor, exists(runtime::shaderDirectory() / "NisScalerSdr.dxil") && exists(runtime::shaderDirectory() / "NisScalerPq.dxil") &&
@@ -272,7 +275,14 @@ QString disableUnavailableEffects(engine::ChainConfiguration& configuration) {
     reasons.removeDuplicates();
     return reasons.join("; ");
 }
-QVariantMap QmlPlayerBridge::effectCapabilities() const { return currentEffectCapabilities(); }
+QVariantMap QmlPlayerBridge::effectCapabilities() const {
+    auto caps=currentEffectCapabilities();
+    const auto& s=impl_->snapshot;
+    if(s.running&&!engine::videoSrAvailableForSource(engine::kVideoSrXess,s.image,s.capture))
+        caps["sr"+QString::number(engine::kVideoSrXess)]=QVariantMap{
+            {"available",false},{"reason",tr("Intel XeSS 超分当前仅用于视频播放")}};
+    return caps;
+}
 QVariantMap QmlPlayerBridge::effectAvailability(const QString& id) const {
     const auto& s = settings();
     const QString key = id == "nr" ? "nr" + QString::number(int(engine::currentNrRuntime(s.nrRuntime))) :
@@ -301,6 +311,7 @@ QVariantList QmlPlayerBridge::srBackendChoices() const {
     for (const auto& entry : std::initializer_list<Entry>{{"0", 0, "DLSS SR"}, {"rtx", 4, tr("RTX 视频超分 · 标准")},
             {"rtx-hb", 16, tr("RTX 视频超分 · 高码率")}, {"rtx-st", 21, tr("RTX 视频超分 · 流媒体")},
             {"5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · 自动兼容") : QString("FSR 3.1")},
+            {QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS 超分 · 实验")},
             {"6", 6, QStringLiteral("NVIDIA Image Scaling (NIS)")}}) {
         const auto cap = caps.value("sr" + QString::number(entry.capability)).toMap();
         choices << QVariantMap{{"id", entry.id}, {"label", entry.label}, {"disabled", !cap.value("available").toBool()}, {"note", cap.value("reason")}};

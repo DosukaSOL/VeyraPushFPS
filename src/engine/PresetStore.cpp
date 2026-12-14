@@ -58,7 +58,7 @@ std::string PresetStore::serialize()const{
     // v35 reject a second value outside RTX Video SR, so it gets its own version
     // (implying the v35 layout).
     // v37 carries the final mask and the shape bit for either kind of mask.
-    const bool picture=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){return p.settings.smartSr;});
+    const bool picture=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){return p.settings.smartSr||p.settings.videoSrQuality==kVideoSrXess||p.settings.dualSrQuality==kVideoSrXess;});
     const bool exclusion=picture||std::any_of(entries_.begin(),entries_.end(),[](const auto& p){
         return p.settings.exclusion!=ProtectionSettings{}||std::any_of(p.settings.protection.regions.begin(),
             p.settings.protection.regions.end(),[](const auto& region){return region.ellipse;});

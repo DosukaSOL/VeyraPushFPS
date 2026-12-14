@@ -2072,6 +2072,18 @@ int main() {
         ChainExecutionRequest badRequest{{2560,1440},s.srTarget};badRequest.dualSrEnabled=true;badRequest.dualSrTarget=SrTarget(99);
         ChainExecutionPlan rejected;check(!compileChainExecutionPlan(toChain(s),badRequest,rejected).accepted,"invalid second target returns a rejected plan rather than throwing");
         // Every SR backend runs double SR since 2026-11-08 (FSR base, standard second pass here).
+        {
+            auto xess=s; xess.videoSrQuality=kVideoSrXess; xess.dualSrEnabled=false;
+            auto file=r; file.width=1280; file.height=720; file.sr=true;
+            file.stillImage=file.liveSource=false; file.nvidiaAdapter=false;
+            describeStages(file,xess,d);
+            check(d.enableSr&&d.videoSrQuality==kVideoSrXess,"XeSS SR is independent of NVIDIA on video input");
+            file.liveSource=true; describeStages(file,xess,d);
+            check(!d.enableSr&&!d.dualSr,"live capture cannot hand a XeSS SR context across threads");
+            file.liveSource=false; file.stillImage=true; describeStages(file,xess,d);
+            check(!d.enableSr,"XeSS SR does not run for still images");
+            check(kVideoSrNis==6&&kVideoSrXess!=kVideoSrNis,"NIS preset IDs remain unchanged");
+        }
         s.videoSrQuality=kVideoSrFsr;describeStages(r,s,d);check(d.dualSr&&s.activeVideoSettings().dualSrEnabled&&d.videoSrQuality==kVideoSrFsr&&d.dualSrQuality==1,
             "an FSR base runs double SR with its own second pass");
     }

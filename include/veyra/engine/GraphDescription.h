@@ -77,14 +77,15 @@ struct StageRequest {
 // family. It runs where both passes' backends exist - FSR on every adapter, the
 // others on NVIDIA - and not on a still image with an FSR pass (FSR skips still
 // images). Otherwise the base keeps its single pass, saved second fields intact.
-inline bool dualSrRuns(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false){
-    const auto runs=[nvidiaAdapter](uint32_t quality){return nvidiaAdapter||quality==kVideoSrFsr;};
+inline bool dualSrRuns(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool liveSource=false){
+    const auto runs=[nvidiaAdapter](uint32_t quality){return nvidiaAdapter||lowResolutionMotionSr(quality);};
     // PushFPS: NIS is single-pass only; with NIS on either pass the base keeps one pass.
-    return s.dualSrEnabled&&s.videoSrQuality!=kVideoSrNis&&s.dualSrQuality!=kVideoSrNis&&runs(s.videoSrQuality)&&runs(s.dualSrQuality)&&
-        !(stillImage&&(s.videoSrQuality==kVideoSrFsr||s.dualSrQuality==kVideoSrFsr));
+    return s.dualSrEnabled&&videoSrAvailableForSource(s.videoSrQuality,stillImage,liveSource)&&
+        videoSrAvailableForSource(s.dualSrQuality,stillImage,liveSource)&&s.videoSrQuality!=kVideoSrNis&&s.dualSrQuality!=kVideoSrNis&&runs(s.videoSrQuality)&&runs(s.dualSrQuality)&&
+        !(stillImage&&(lowResolutionMotionSr(s.videoSrQuality)||lowResolutionMotionSr(s.dualSrQuality)));
 }
-inline pipeline::SrPrescale runningSrPrescale(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false){
-    return dualSrRuns(s,nvidiaAdapter,stillImage)?s.srPrescale:pipeline::SrPrescale::Off;
+inline pipeline::SrPrescale runningSrPrescale(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool liveSource=false){
+    return dualSrRuns(s,nvidiaAdapter,stillImage,liveSource)?s.srPrescale:pipeline::SrPrescale::Off;
 }
 // Supersampling (user 2026-10-28): one RTX Video SR pass evaluates at its target
 // and the result is area-shrunk into srOutput before every later effect. Double
@@ -154,7 +155,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     const bool boundedAmd=request.exportJob&&!request.stillImage&&request.amdNr&&
         currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd;
     const auto policy=request.exportJob?exportNrSizePolicy(settings.nrRuntime,settings.nrPolicy):settings.nrPolicy;
-    const auto srPrescale=runningSrPrescale(settings,request.nvidiaAdapter,request.stillImage);
+    const bool srRequested=request.sr&&videoSrAvailableForSource(settings.videoSrQuality,request.stillImage,request.liveSource);
+    const auto srPrescale=runningSrPrescale(settings,request.nvidiaAdapter,request.stillImage,request.liveSource);
     const auto srOutput=runningSrOutput(settings,request.nvidiaAdapter);
     if(!pipeline::Extent{request.width,request.height}.valid()||!pipeline::validSrTarget(settings.srTarget)||
        !pipeline::validNrSizePolicy(policy)||!pipeline::validSrPrescale(srPrescale)||!pipeline::validSrOutput(srOutput)){
@@ -165,11 +167,11 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     }
     // Preserve the existing offline base/flow/output contract. AMD keeps its
     // existing 1080p guidance budget independently of the selected NR layer.
-    auto plan=pipeline::ResolutionPlan::make({request.width,request.height},request.sr,
+    auto plan=pipeline::ResolutionPlan::make({request.width,request.height},srRequested,
         boundedAmd?pipeline::NrSizePolicy::Realtime:policy,
         (request.stillImage||request.exportJob)&&!boundedAmd,settings.revision,settings.srTarget,lowLatency,
         request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
-        dualSrRuns(settings,request.nvidiaAdapter,request.stillImage),settings.dualSrTarget);
+        dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.liveSource),settings.dualSrTarget);
     if(request.exportJob&&!request.stillImage)
         plan.nr=exportNrProcessingExtent(plan.base,settings.nrRuntime,policy);
     desc.sourceWidth=request.width;desc.sourceHeight=request.height;
@@ -186,11 +188,11 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     // no compression artifacts: there a source already at the target skips SR as in 2.0.6
     // (5090 field log 57: 4K->4K VSR cost ~8.7 ms a frame and pushed 60 fps over budget).
     desc.enableNr=request.nr&&(request.nvidiaAdapter||request.amdNr)&&(!settings.nrLayerCount||settings.activeNrLayerCount()>0);
-    const bool smartSrAsked=settings.smartSr&&request.sr&&!request.stillImage&&!request.exportJob&&request.nvidiaAdapter&&
+    const bool smartSrAsked=settings.smartSr&&srRequested&&!request.stillImage&&!request.exportJob&&request.nvidiaAdapter&&
         ngxVideoSr(settings.videoSrQuality)&&!plan.dualSrApplied&&srOutput==pipeline::SrOutput::Target;
     desc.smartSrBlocked=smartSrAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
     const bool smartSr=smartSrAsked&&!desc.smartSrBlocked;
-    const bool nativeVideoRestore=request.sr&&!request.stillImage&&(!request.uncompressedSource||smartSr)&&request.nvidiaAdapter&&
+    const bool nativeVideoRestore=srRequested&&!request.stillImage&&(!request.uncompressedSource||smartSr)&&request.nvidiaAdapter&&
         ngxVideoSr(settings.videoSrQuality);
     desc.enableSr=(plan.srApplied||nativeVideoRestore)&&(request.nvidiaAdapter||vendorNeutralVideoSr(settings.videoSrQuality));
     desc.smartSr=smartSr&&desc.enableSr;
@@ -259,7 +261,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         // Request flags are authoritative for the legacy flat API. Retain a
         // resolution step even when AI SR is unavailable: the existing graph
         // still performs its ordinary source-to-work resize in that slot.
-        if(node.type==EffectType::SuperResolution)node.enabled=request.sr;
+        if(node.type==EffectType::SuperResolution)node.enabled=srRequested;
         if(node.type==EffectType::NrEnhance)
             node.enabled=desc.enableNr&&(!settings.nrLayerCount||node.enabled);
         if(node.type==EffectType::Protection)node.enabled=node.enabled&&desc.enableNr;
@@ -287,7 +289,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     if(!desc.enableNr)for(const auto size:desc.nrLayersSizePolicy){
         desc.nrLayersExtent.push_back(request.exportJob&&!request.stillImage?
             exportNrProcessingExtent(plan.base,settings.nrRuntime,size):
-            pipeline::ResolutionPlan::make({request.width,request.height},request.sr,size,request.stillImage,
+            pipeline::ResolutionPlan::make({request.width,request.height},srRequested,size,request.stillImage,
             settings.revision,settings.srTarget,lowLatency,
                 request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
                 desc.dualSr,settings.dualSrTarget).nr);
