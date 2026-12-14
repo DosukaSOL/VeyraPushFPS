@@ -19,6 +19,7 @@
 #include <sstream>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <map>
 #include <mutex>
 #include <nlohmann/json.hpp>
@@ -51,6 +52,7 @@ struct FakeTransport final : HttpsTransport {
     std::deque<Reply> script;
     std::vector<HttpsRequest> seen;
     std::mutex mutex;
+    std::function<void()> beforeReply;
     HttpsResponse send(const HttpsRequest& r) override {
         std::lock_guard lock(mutex);
         seen.push_back(r);
@@ -58,6 +60,7 @@ struct FakeTransport final : HttpsTransport {
         Reply reply = script.front();
         if (reply.host != r.host || reply.path != r.path) return {598, "unexpected request " + r.method + " " + r.host + r.path + " (wanted " + reply.host + reply.path + ")"};
         script.pop_front();
+        if (beforeReply) beforeReply();
         return {reply.status, reply.body};
     }
     void add(std::string host, std::string path, int status, std::string body) { script.push_back({std::move(host), std::move(path), status, std::move(body)}); }
@@ -166,6 +169,34 @@ void apiTests() {
     try { api.connect("ABC-123", "LPT"); } catch (const ServiceError& e) { threw = e.status == 401; }
     check(threw, "a refused connect is a ServiceError with the status");
 
+    const std::string keepalive = "/v5/sessions/home/ABC-123/keepalive";
+    int renewals = 0;
+    http->add(host, keepalive, 401, "{}");
+    http->add(host, keepalive, 200, "{}");
+    api.keepalive("ABC-123", [&] { ++renewals; return std::string("RENEWED"); });
+    check(renewals == 1 && http->seen.back().headers.at("Authorization") == "Bearer RENEWED",
+          "an expired keepalive lease is renewed and retried once");
+    http->add(host, keepalive, 401, "{}");
+    http->add(host, keepalive, 401, "{}");
+    threw = false;
+    try { api.keepalive("ABC-123", [&] { ++renewals; return std::string("REJECTED"); }); }
+    catch (const ServiceError& e) { threw = e.status == 401; }
+    check(threw && renewals == 2 && http->script.empty(), "a second 401 is reported without another renewal");
+    http->add(host, keepalive, 401, "original service error");
+    threw = false;
+    try { api.keepalive("ABC-123", []() -> std::string { throw NetworkError("simulated renewal timeout"); }); }
+    catch (const ServiceError& e) { threw = e.status == 401 && e.body == "original service error"; }
+    check(threw, "a renewal timeout retains the original keepalive failure");
+    http->add(host, keepalive, 404, "{}");
+    threw = false;
+    try { api.keepalive("ABC-123", [&] { ++renewals; return std::string("UNUSED"); }); }
+    catch (const ServiceError& e) { threw = e.status == 404; }
+    check(threw && renewals == 2, "an ended session is not renewed");
+    api.setToken("PROACTIVE");
+    http->add(host, keepalive, 200, "{}");
+    api.keepalive("ABC-123");
+    check(http->seen.back().headers.at("Authorization") == "Bearer PROACTIVE", "an early renewal is used on the next keepalive");
+
     // The xHome wrapper is nullable even on success (Greenlight's SDPResponse).
     // A pending wrapper is different from a console error; neither may be turned
     // into a json type exception or mistaken for a completed negotiation.
@@ -243,7 +274,7 @@ void accountTests() {
         Account account(http, file);
         account.setClock([&] { return now; });
         check(account.signedIn(), "the sign-in survives a restart");
-        http->add("user.auth.xboxlive.com", "/user/authenticate", 200, R"({"Token":"UT","NotAfter":"2027-01-01T00:00:00.0000000Z","DisplayClaims":{"xui":[{"uhs":"123"}]}})");
+        http->add("user.auth.xboxlive.com", "/user/authenticate", 200, R"({"Token":"UT","NotAfter":"2032-01-01T00:00:00.0000000Z","DisplayClaims":{"xui":[{"uhs":"123"}]}})");
         http->add("xsts.auth.xboxlive.com", "/xsts/authorize", 200, R"({"Token":"GSSV","NotAfter":"2027-01-01T00:00:00Z","DisplayClaims":{"xui":[{"uhs":"123"}]}})");
         http->add("xhome.gssv-play-prod.xboxlive.com", "/v2/login/user", 200,
                   R"({"offeringSettings":{"regions":[{"name":"WestEurope","baseUri":"https://weu.core.gssv-play-prodxhome.xboxlive.com","isDefault":false},{"name":"EastAsia","baseUri":"https://eas.core.gssv-play-prodxhome.xboxlive.com/","isDefault":true}]},"market":"CN","gsToken":"GS","tokenType":"bearer","durationInSeconds":14400})");
@@ -257,6 +288,40 @@ void accountTests() {
         const size_t before = http->seen.size();
         account.streamingAccess();
         check(http->seen.size() == before, "a valid streaming token is reused");
+
+        auto renewal = std::make_shared<FakeTransport>();
+        renewal->add("xsts.auth.xboxlive.com", "/xsts/authorize", 503, "{}");
+        std::promise<void> requestEntered, releaseRequest;
+        auto requestPending = requestEntered.get_future();
+        auto release = releaseRequest.get_future();
+        renewal->beforeReply = [&] { requestEntered.set_value(); release.wait(); };
+        auto failedRenewal = std::async(std::launch::async, [&] {
+            try { account.tryRenewStreamingAccess("GS", *renewal); }
+            catch (const ServiceError& e) { return e.status == 503; }
+            return false;
+        });
+        const bool pending = requestPending.wait_for(std::chrono::seconds(1)) == std::future_status::ready;
+        FakeTransport competing;
+        auto status = std::async(std::launch::async, [&] {
+            if (!account.signedIn()) return false;
+            try { return !account.tryRenewStreamingAccess("GS", competing) && competing.seen.empty(); }
+            catch (const std::exception&) { return false; }
+        });
+        const bool statusReady = status.wait_for(std::chrono::seconds(1)) == std::future_status::ready;
+        releaseRequest.set_value();
+        check(pending && statusReady && status.get(), "UI status stays responsive and a concurrent renewal skips a busy account without sending HTTP");
+        check(failedRenewal.get() && account.signedIn() && account.streamingAccess().gsToken == "GS",
+              "an unavailable renewal endpoint preserves the valid lease and sign-in");
+        renewal->beforeReply = {};
+        renewal->add("xsts.auth.xboxlive.com", "/xsts/authorize", 200, R"({"Token":"GSSV2"})");
+        renewal->add("xhome.gssv-play-prod.xboxlive.com", "/v2/login/user", 200,
+                     R"({"offeringSettings":{"regions":[{"name":"EastAsia","baseUri":"https://eas.core.gssv-play-prodxhome.xboxlive.com/","isDefault":true}]},"gsToken":"GS2","durationInSeconds":14400})");
+        const auto access2 = account.tryRenewStreamingAccess("GS", *renewal);
+        check(access2 && access2->gsToken == "GS2" && access2->expiresAt == now + 14400 && account.streamingAccess().gsToken == "GS2",
+              "forced renewal uses the session transport and publishes the replacement lease");
+        const auto reused = account.tryRenewStreamingAccess("GS", *renewal);
+        check(reused && reused->gsToken == "GS2" && renewal->seen.size() == 3,
+              "a caller holding a stale lease reuses the already renewed one");
 
         http->add("login.live.com", "/oauth20_token.srf", 200, R"({"access_token":"LPT","refresh_token":"RT-X"})");
         check(account.transferToken() == "LPT", "console transfer token");
@@ -404,6 +469,69 @@ std::vector<uint8_t> nal(uint8_t header, size_t size, uint8_t seed) {
     return out;
 }
 
+void lossRecoveryTests() {
+    auto packet = [](uint16_t sequence, uint32_t timestamp, bool marker) {
+        auto msg = std::make_shared<rtc::Message>(sizeof(rtc::RtpHeader) + 1, rtc::Message::Binary);
+        auto* h = reinterpret_cast<rtc::RtpHeader*>(msg->data());
+        h->preparePacket();
+        h->setSsrc(3);
+        h->setSeqNumber(sequence);
+        h->setTimestamp(timestamp);
+        h->setMarker(marker);
+        return msg;
+    };
+    VideoLossRecovery recovery;
+    size_t sent = 0;
+    auto receive = [&](rtc::message_vector messages) {
+        recovery.incoming(messages, [&](rtc::message_ptr m) {
+            if (m->type == rtc::Message::Control) ++sent;
+        });
+        return messages;
+    };
+    check(receive({packet(65533, 10, true)}).size() == 1, "RTP anchor");
+    check(receive({packet(0, 20, true)}).empty() && sent == 1,
+          "loss across sequence wrap emits a NACK and withholds a damaged frame");
+    auto recovered = receive({packet(65535, 20, false), packet(65535, 20, false), packet(65534, 20, false)});
+    check(recovered.size() == 3 && reinterpret_cast<rtc::RtpHeader*>(recovered.front()->data())->seqNumber() == 65534 &&
+          recovery.stats().packetsRecovered == 2, "reordered retransmission releases one complete frame");
+    check(receive({packet(0, 20, true)}).empty(), "a late duplicate cannot reopen a frame");
+    check(receive({packet(1, 30, true)}).size() == 1, "next picture is independent");
+    check(receive({packet(3, 40, true), packet(4, 50, true)}).empty() && sent == 2,
+          "a following frame cannot bypass the gap");
+    auto ordered = receive({packet(2, 40, false)});
+    check(ordered.size() == 3 && reinterpret_cast<rtc::RtpHeader*>(ordered.back()->data())->timestamp() == 50,
+          "recovery releases the following picture in decode order");
+    check(receive({packet(15000, 60, true)}).empty() && sent == 2, "large sequence jumps do not flood the control channel");
+    VideoLossRecovery expired(std::chrono::milliseconds(0));
+    rtc::message_vector partial{packet(1, 50, false)};
+    expired.incoming(partial, [](rtc::message_ptr) {});
+    check(partial.empty() && expired.stats().framesDropped == 1, "missing marker drops the incomplete picture");
+}
+
+void videoRtpWindowTests() {
+    VideoRtpReceiveWindow window;
+    window.observe(42, 65534);
+    const auto gap = window.observe(42, 0);
+    check(gap.received == 2 && gap.pendingMissing == 1 && gap.expiredMissing == 0,
+          "video RTP treats a skipped packet across 16-bit wrap as pending");
+    const auto recovered = window.observe(42, 65535);
+    check(recovered.pendingMissing == 0 && recovered.recoveredReorder == 1 && recovered.expiredMissing == 0,
+          "a late packet can fill the wrapped sequence gap");
+    check(window.observe(42, 65535).duplicate == 1, "a repeated sequence does not create another recovery");
+    const auto aged = window.observe(42, 72);
+    check(aged.expiredMissing == 8 && aged.pendingMissing == 63,
+          "a jump past the observation window confirms only the aged-out holes");
+    const auto late = window.observe(42, 2);
+    check(late.outsideWindow == 1 && late.expiredMissing == 8 && late.recoveredReorder == 1,
+          "an arrival older than the tracked window does not rewrite the loss history");
+    check(window.observe(42, 4000).sequenceResets == 0, "one distant sequence does not create a discontinuity");
+    const auto restart = window.observe(42, 4001);
+    check(restart.sequenceResets == 1 && restart.pendingMissing == 0 && restart.expiredMissing == 8,
+          "two consecutive packets confirm a sequence restart without counting unknown loss");
+    check(window.observe(43, 500).sequenceResets == 1, "one other SSRC does not replace the current video sequence");
+    check(window.observe(43, 501).sequenceResets == 2, "a new consecutive SSRC closes the old sequence epoch");
+}
+
 void webrtcTests(bool controlOnly) {
     FakeConsole console;
     WebRtcSession session;
@@ -543,6 +671,36 @@ void webrtcTests(bool controlOnly) {
     if (!(stats.videoUnits >= 2 && stats.audioPackets >= 2 && stats.handshakeDone && stats.videoBytes > 5000))
         std::printf("stats: units=%llu audio=%llu handshake=%d bytes=%llu\n", (unsigned long long)stats.videoUnits, (unsigned long long)stats.audioPackets, int(stats.handshakeDone), (unsigned long long)stats.bytesReceived);
     check(stats.videoUnits >= 2 && stats.audioPackets >= 2 && stats.handshakeDone && stats.videoBytes > 5000, "statistics");
+    check(stats.videoRtp.received > stats.videoUnits && stats.videoRtp.pendingMissing == 0,
+          "native RTP counts fragments separately from depacketized pictures");
+    const auto rtpReady = [&](uint64_t packets) {
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (std::chrono::steady_clock::now() < limit) {
+            if (session.stats().videoRtp.received >= packets) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    };
+    const auto sendVideo = [&] {
+        ts += 1500;
+        console.video->sendFrame(reinterpret_cast<const std::byte*>(p2.data()), p2.size(), rtc::FrameInfo(ts));
+    };
+    const uint16_t missingSequence = console.videoConfig->sequenceNumber++;
+    sendVideo();
+    check(rtpReady(stats.videoRtp.received + 1) && session.stats().videoRtp.pendingMissing == 1,
+          "one intentionally delayed local video RTP packet appears as a pending gap");
+    const uint16_t nextSequence = console.videoConfig->sequenceNumber;
+    console.videoConfig->sequenceNumber = missingSequence;
+    sendVideo();
+    console.videoConfig->sequenceNumber = nextSequence;
+    check(rtpReady(stats.videoRtp.received + 2) && session.stats().videoRtp.recoveredReorder == 1 &&
+          session.stats().videoRtp.pendingMissing == 0,
+          "the late SRTP packet reaches native receive diagnostics and recovers the gap");
+    ++console.videoConfig->sequenceNumber;
+    for (int count = 0; count < 64; ++count) sendVideo();
+    check(rtpReady(stats.videoRtp.received + 66) && session.stats().videoRtp.expiredMissing == 1 &&
+          session.stats().videoRtp.pendingMissing == 0,
+          "one omitted loopback packet ages into the expired sequence counter");
     // Malformed fields used to throw through the asynchronous callback.
     console.message->send(std::string("{\"type\":null}"));
     console.message->send(std::string("{\"type\":\"Message\",\"target\":null}"));
@@ -598,6 +756,14 @@ int main(int argc, char** argv) {
               recovery.failed(false)==VideoDecodeRecoveryAction::ResetHistory&&
               recovery.failed(false)==VideoDecodeRecoveryAction::Stop,
               "persistent failure after software fallback ends explicitly");
+        const auto start = std::chrono::steady_clock::time_point{};
+        check(!recovery.keyframeWaitExpired(start) && !recovery.keyframeWaitExpired(start + std::chrono::milliseconds(7999)) &&
+              recovery.keyframeWaitExpired(start + std::chrono::seconds(8)),
+              "a continuous run of unusable input gets one bounded recovery interval");
+        recovery.picture();
+        check(!recovery.keyframeWaitExpired(start + std::chrono::seconds(9)) &&
+              recovery.keyframeWaitExpired(start + std::chrono::seconds(17)),
+              "a valid picture starts a fresh wait interval without refilling the hardware retry budget");
         struct Unit { unsigned id; bool inputLoss=false; };
         std::deque<Unit> queue;
         for(unsigned i=0;i<8;++i)queue.push_back({i});
@@ -639,6 +805,8 @@ int main(int argc, char** argv) {
     protocolTests();
     apiTests();
     accountTests();
+    videoRtpWindowTests();
+    lossRecoveryTests();
     webrtcTests(false);
     webrtcTests(true);
     std::printf("xbox tests: %d checks, %d failures\n", g_checks, g_failures);

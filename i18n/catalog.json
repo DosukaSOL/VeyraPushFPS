@@ -10657,6 +10657,24 @@
    "ru": "Xbox Потоковая ошибка:"
   },
   {
+   "zh": "Xbox 串流持续未收到可用关键帧。请重新连接并保留日志。",
+   "src": "src/source/XboxSessionSource.cpp",
+   "zh-TW": "Xbox 串流持續未收到可用關鍵影格。請重新連線並保留日誌。",
+   "en": "The Xbox stream did not receive a usable keyframe. Reconnect and keep the log.",
+   "ja": "Xbox ストリームで有効なキーフレームを受信できませんでした。再接続してログを保存してください。",
+   "ko": "Xbox 스트림에서 사용할 수 있는 키 프레임을 받지 못했습니다. 다시 연결하고 로그를 보관하세요.",
+   "nl": "De Xbox-stream heeft geen bruikbaar sleutelframe ontvangen. Maak opnieuw verbinding en bewaar het logboek.",
+   "de": "Der Xbox-Stream hat kein nutzbares Schlüsselbild empfangen. Verbinde dich erneut und bewahre das Protokoll auf.",
+   "es": "La transmisión de Xbox no recibió un fotograma clave válido. Vuelve a conectar y conserva el registro.",
+   "fr": "Le flux Xbox n’a reçu aucune image clé utilisable. Reconnectez-vous et conservez le journal.",
+   "it": "Lo streaming Xbox non ha ricevuto alcun fotogramma chiave utilizzabile. Riconnettiti e conserva il registro.",
+   "pt-BR": "A transmissão do Xbox não recebeu um quadro-chave utilizável. Reconecte e guarde o log.",
+   "tr": "Xbox yayını kullanılabilir bir anahtar kare almadı. Yeniden bağlanın ve günlüğü saklayın.",
+   "ar": "لم يتلقَّ بث Xbox إطارًا رئيسيًا صالحًا. أعد الاتصال واحتفظ بالسجل.",
+   "pl": "Strumień Xbox nie otrzymał użytecznej klatki kluczowej. Połącz się ponownie i zachowaj dziennik.",
+   "ru": "В потоке Xbox не получен пригодный ключевой кадр. Переподключитесь и сохраните журнал."
+  },
+  {
    "zh": "Xbox 串流连接失败，请查看诊断",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "Xbox 串流連接失敗，請查看診斷",
@@ -34776,6 +34794,24 @@
    "ar": "On: in camera pans the picture can turn soft and edges can break up. Switch it off if you see that",
    "pl": "Włączone: w patelni kamery obraz może obracać się miękko i krawędzie mogą się rozpadać. Switch to zdejmij jeśli to widzisz",
    "ru": "На: в панорамах камеры изображение может стать мягким, а края могут разбиться. Switch Если вы видите, что"
+  },
+  {
+   "zh": "已恢复 %1 个包，丢弃 %2 个不完整帧",
+   "src": "qml/XboxSourceDialog.qml",
+   "zh-TW": "已復原 %1 個封包，捨棄 %2 個不完整影格",
+   "en": "Recovered packets %1, incomplete frames dropped %2",
+   "ja": "復元パケット %1、破棄した不完全なフレーム %2",
+   "ko": "복구한 패킷 %1개, 버린 불완전한 프레임 %2개",
+   "nl": "Herstelde pakketten %1, overgeslagen onvolledige frames %2",
+   "de": "Wiederhergestellte Pakete %1, verworfene unvollständige Frames %2",
+   "es": "Paquetes recuperados %1, fotogramas incompletos descartados %2",
+   "fr": "Paquets récupérés %1, images incomplètes ignorées %2",
+   "it": "Pacchetti recuperati %1, fotogrammi incompleti scartati %2",
+   "pt-BR": "Pacotes recuperados %1, quadros incompletos descartados %2",
+   "tr": "Kurtarılan paket %1, atlanan eksik kare %2",
+   "ar": "الحزم المستعادة %1، الإطارات غير المكتملة المتجاهلة %2",
+   "pl": "Odzyskane pakiety %1, odrzucone niepełne klatki %2",
+   "ru": "Восстановлено пакетов %1, отброшено неполных кадров %2"
   },
   {
    "zh": "已恢复录制里的游戏声音：之前的版本在用过图卡场景后可能让它一直静音（直播模式 → 音频混音器）",

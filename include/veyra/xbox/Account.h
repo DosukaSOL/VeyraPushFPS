@@ -16,6 +16,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "veyra/xbox/Https.h"
@@ -70,6 +71,9 @@ public:
     // A streaming token for the home (console) offering. Refreshes everything that has expired.
     // Throws ServiceError / NetworkError / std::runtime_error.
     StreamingAccess streamingAccess();
+    // Use the session transport to renew its lease. An account operation in
+    // progress defers renewal to the next keepalive. A valid replacement can be reused.
+    std::optional<StreamingAccess> tryRenewStreamingAccess(std::string_view previousToken, HttpsTransport& transport);
     // The token the session's /connect step wants (MSAL "console transfer" token).
     std::string transferToken();
 
@@ -77,8 +81,9 @@ public:
     void setClock(std::function<int64_t()> clock) { clock_ = std::move(clock); }
 
 private:
-    std::string userAccessToken();
-    std::string xstsUserToken();
+    std::string userAccessToken(HttpsTransport& transport);
+    std::string xstsUserToken(HttpsTransport& transport);
+    StreamingAccess fetchStreamingAccess(HttpsTransport& transport);
     void store();
 
     std::shared_ptr<HttpsTransport> http_;

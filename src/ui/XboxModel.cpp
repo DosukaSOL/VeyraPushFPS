@@ -283,6 +283,10 @@ void XboxModel::updateStream(bool active, const source::XboxStats& s) {
             {"hardware", s.hardwareDecode}, {"width", int(s.width)}, {"height", int(s.height)},
             {"receivedFps", s.receivedFps}, {"decodedFps", s.decodedFps}, {"videoMbps", s.videoMbps},
             {"decodeMs", s.decodeMs}, {"rttMs", s.rttMs}, {"dropped", double(s.dropped)},
+            {"rtpReceived", double(s.videoRtp.received)}, {"rtpLost", double(s.videoRtp.expiredMissing)},
+            {"nacks", double(s.nacksSent)}, {"recovered", double(s.packetsRecovered)},
+            {"incomplete", double(s.framesDroppedIncomplete)}, {"queueMs", s.decodeQueueMs},
+            {"ingressEvicted", double(s.ingressEvicted)}, {"mailboxOverwritten", double(s.mailboxOverwritten)},
             {"decodeErrors", double(s.decodeErrors)}, {"keyframes", double(s.keyframeRequests)},
         };
     }

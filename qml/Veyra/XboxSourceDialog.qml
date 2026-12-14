@@ -174,5 +174,16 @@ DialogLayer {
             }
         }
     }
+    DialogNote {
+        objectName: "xbox-stream-stats"
+        visible: !!xbDialog.st.streaming
+        readonly property var stats: xbDialog.st.stream || ({})
+        text: Number(stats.width || 0) + " × " + Number(stats.height || 0)
+            + " · " + Number(stats.decodedFps || 0).toFixed(1) + " FPS"
+            + " · " + Number(stats.videoMbps || 0).toFixed(1) + " Mbps"
+            + " · RTT " + Number(stats.rttMs || 0).toFixed(1) + " ms\n"
+            + "RTP " + Number(stats.rtpReceived || 0) + " · NACK " + Number(stats.nacks || 0)
+            + " · " + qsTr("已恢复 %1 个包，丢弃 %2 个不完整帧").arg(Number(stats.recovered || 0)).arg(Number(stats.incomplete || 0))
+    }
     DialogNote { objectName: "xbox-status"; visible: (xbDialog.st.status || "").length > 0; text: (xbDialog.st.busy ? qsTr("处理中 · ") : "") + (xbDialog.st.status || "") }
 }
