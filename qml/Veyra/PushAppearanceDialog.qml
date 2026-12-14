@@ -135,17 +135,6 @@ DialogLayer {
                 onToggled: checked => veyra.setPreference("introAnimation", checked)
             }
         }
-        VRow {
-            label: qsTr("启动音乐")
-            VSwitch {
-                objectName: "pushfps-appearance-music"
-                checked: veyra.preferences.introMusic === true
-                onToggled: checked => {
-                    veyra.setPreference("introMusic", checked)
-                    if (!checked && typeof vyMusic !== "undefined") vyMusic.pause()
-                }
-            }
-        }
         // The Sunset City logo belongs to the legacy home page; the new design has the wordmark in its title bar.
         VRow {
             visible: !Theme.modern

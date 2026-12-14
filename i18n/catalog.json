@@ -17083,24 +17083,6 @@
    "ru": "Остановить воспроизведение и проверить"
   },
   {
-   "zh": "停止本次启动音乐",
-   "src": "qml/Main.qml",
-   "zh-TW": "停止本次啟動音樂",
-   "en": "Stop music for this launch",
-   "ja": "今回の起動音楽を停止",
-   "ko": "이번 시작 음악 중지",
-   "nl": "Muziek stoppen voor deze sessie",
-   "de": "Musik für diesen Start stoppen",
-   "es": "Detener la música en este inicio",
-   "fr": "Arrêter la musique pour ce lancement",
-   "it": "Ferma la musica per questo avvio",
-   "pt-BR": "Parar a música nesta execução",
-   "tr": "Bu açılışta müziği durdur",
-   "ar": "إيقاف الموسيقى لهذا التشغيل",
-   "pl": "Zatrzymaj muzykę w tym uruchomieniu",
-   "ru": "Остановить музыку в этот запуск"
-  },
-  {
    "zh": "停止直播",
    "src": "qml/PushStreamDialog.qml",
    "zh-TW": "停止直播",
@@ -24714,24 +24696,6 @@
    "ar": "حجم النافذة عند البدء",
    "pl": "Rozmiar okna przy uruchomieniu",
    "ru": "Размер окна при запуске"
-  },
-  {
-   "zh": "启动音乐",
-   "src": "qml/PushAppearanceDialog.qml",
-   "zh-TW": "啟動音樂",
-   "en": "Startup music",
-   "ja": "起動時の音楽",
-   "ko": "시작 음악",
-   "nl": "Startmuziek",
-   "de": "Startmusik",
-   "es": "Música de inicio",
-   "fr": "Musique de démarrage",
-   "it": "Musica di avvio",
-   "pt-BR": "Música de abertura",
-   "tr": "Açılış müziği",
-   "ar": "موسيقى البدء",
-   "pl": "Muzyka startowa",
-   "ru": "Музыка запуска"
   },
   {
    "zh": "启动默认",
@@ -32619,7 +32583,7 @@
   },
   {
    "zh": "已关闭当前硬件或包不支持的效果，参数仍保留：",
-   "src": "src/ui/QmlPlayerBridge.cpp",
+   "src": "src/ui/bridge/Preferences.cpp",
    "zh-TW": "已關閉目前硬體或套件不支援的效果，參數仍保留：",
    "en": "Unavailable effects have been disabled; their parameters are preserved: ",
    "ja": "非対応の効果を無効にしました。設定値は保持されています：",
@@ -50207,24 +50171,6 @@
    "ru": "Устройство захвата не найдено. Подключите один и нажмите Refresh."
   },
   {
-   "zh": "未找到音乐文件：程序目录下的 media/startup-music.mp3",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "找不到音樂檔：程式目錄下的 media/startup-music.mp3",
-   "en": "Music file not found: media/startup-music.mp3 in the program folder",
-   "ja": "音楽ファイルが見つかりません：プログラムフォルダーの media/startup-music.mp3",
-   "ko": "음악 파일을 찾을 수 없습니다: 프로그램 폴더의 media/startup-music.mp3",
-   "nl": "Muziekbestand niet gevonden: media/startup-music.mp3 in de programmamap",
-   "de": "Musikdatei nicht gefunden: media/startup-music.mp3 im Programmordner",
-   "es": "Archivo de música no encontrado: media/startup-music.mp3 en la carpeta del programa",
-   "fr": "Fichier musical introuvable: media/startup-music.mp3 dans le dossier du programme",
-   "it": "File musicale non trovato: media/startup-music.mp3 nella cartella del programma",
-   "pt-BR": "Arquivo de música não encontrado: mídia/startup-music.mp3 na pasta do programa",
-   "tr": "Müzik dosyası bulunamadı: program klasöründe medya/startup-müzik.mp3",
-   "ar": "Music file not found: media/startup-music.mp3 in the program folder",
-   "pl": "Nie znaleziono pliku muzycznego: media / startup- music.mp3 w folderze programu",
-   "ru": "Музыкальный файл не найден: media/startup-music.mp3 в папке программы"
-  },
-  {
    "zh": "未指定",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "未指定",
@@ -55515,24 +55461,6 @@
    "ar": "كل إطار ينتظر التحديث التالي للشاشة ذات %1 هرتز",
    "pl": "Każda klatka czeka na następne odświeżenie ekranu %1 Hz",
    "ru": "Каждый кадр ждёт следующего обновления экрана %1 Гц"
-  },
-  {
-   "zh": "每次启动播放一次，动画结束后继续；此开关会保存，角落按钮仅停止本次",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "每次啟動播放一次，動畫結束後繼續；此開關會儲存，角落按鈕僅停止本次",
-   "en": "Plays once per launch, continuing after the intro. This setting is saved; the corner button stops only this launch.",
-   "ja": "起動ごとに一度再生し、アニメ終了後も継続。この設定は保存され、隅のボタンは今回のみ停止します。",
-   "ko": "시작할 때마다 한 번 재생하며 애니메이션이 끝난 뒤에도 이어집니다. 이 설정은 저장되며, 모서리 버튼은 이번 재생만 멈춥니다.",
-   "nl": "Speelt één keer per lancering, verder na de intro. Deze instelling is opgeslagen; de hoekknop stopt alleen deze start.",
-   "de": "Spielt einmal pro start und geht nach dem intro weiter. Diese Einstellung wird gespeichert; der Eckknopf stoppt nur diesen Start.",
-   "es": "Juega una vez por lanzamiento, continuando después de la introducción. Este ajuste se guarda; el botón de esquina sólo para este lanzamiento.",
-   "fr": "Joue une fois par lancement, continuant après l'intro. Ce réglage est sauvegardé; le bouton d'angle arrête seulement ce lancement.",
-   "it": "Gioca una volta al lancio, continuando dopo l'introduzione. Questa impostazione viene salvata; il pulsante d'angolo si ferma solo questo lancio.",
-   "pt-BR": "Joga uma vez por lançamento, continuando após a introdução. Esta configuração é salva; o botão de canto para apenas este lançamento.",
-   "tr": "Bir kez başlangıçta, intro'dan sonra devam edin. Bu ayar kaydedilir; köşe düğmesi sadece bu lansmanı durdurur.",
-   "ar": "يعزف مرة واحدة لكل عملية إطلاق، ويستمر بعد المركب. هذا المكان مُنقذ؛ زر الزاوية يتوقّف فقط هذا الإطلاق.",
-   "pl": "Gra raz na start, kontynuując po intro. To ustawienie jest zapisane; przycisk w rogu zatrzymuje się tylko w tym uruchomieniu.",
-   "ru": "Играет один раз за запуск, продолжаясь после ввода. Эта настройка сохраняется; кнопка угла останавливает только этот запуск."
   },
   {
    "zh": "每次录制前都询问",

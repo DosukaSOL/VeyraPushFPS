@@ -382,21 +382,6 @@ VPage {
                         }
                         // This saved switch controls future launches. The corner button
                         // stops only the current launch and leaves this preference intact.
-                        // The startup music: the file Veyra's runtime package installs (Main.qml musicOn).
-                        VRow {
-                            label: qsTr("启动音乐")
-                            hint: typeof vyMusic !== "undefined" && vyMusic.available
-                                  ? qsTr("每次启动播放一次，动画结束后继续；此开关会保存，角落按钮仅停止本次")
-                                  : qsTr("未找到音乐文件：程序目录下的 media/startup-music.mp3")
-                            VSwitch {
-                                objectName: "set-intro-music"
-                                checked: veyra.preferences.introMusic === true
-                                onToggled: checked => {
-                                    veyra.setPreference("introMusic", checked)
-                                    if (!checked && typeof vyMusic !== "undefined") vyMusic.pause()
-                                }
-                            }
-                        }
                     }
                     VH3 { text: qsTr("窗口与操作"); Layout.topMargin: 6 }
                     VGroup {
