@@ -13465,6 +13465,24 @@
    "ru": "Яркость средних тонов; чёрный и белый не меняются"
   },
   {
+   "zh": "中间调立体感",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "中間調立體感",
+   "en": "Midtone Dimensionality",
+   "ja": "中間調の立体感",
+   "ko": "중간 톤 입체감",
+   "nl": "Diepte in middentonen",
+   "de": "Mitteltöne-Plastizität",
+   "es": "Volumen en medios tonos",
+   "fr": "Relief des tons moyens",
+   "it": "Profondità dei mezzitoni",
+   "pt-BR": "Volume de meios-tons",
+   "tr": "Orta Ton Derinliği",
+   "ar": "عمق الدرجات المتوسطة",
+   "pl": "Głębia półtonów",
+   "ru": "Объём полутонов"
+  },
+  {
    "zh": "中：标准。物体边缘破碎时可以试试「高」",
    "src": "qml/PushQuickSetup.qml",
    "zh-TW": "中：標準。物體邊緣破碎時可以試試「高」",
@@ -15065,6 +15083,24 @@
    "ar": "تقليل ضوضاء السطوع",
    "pl": "Redukcja szumu luminancji",
    "ru": "Яркостный шум"
+  },
+  {
+   "zh": "亮边光晕收敛",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "亮邊光暈收斂",
+   "en": "Bright Halo Suppression",
+   "ja": "明部エッジハロー抑制",
+   "ko": "밝은 경계 후광 억제",
+   "nl": "Lichte halo’s onderdrukken",
+   "de": "Helle-Kanten-Halo-Dämpfung",
+   "es": "Supresión de halo brillante",
+   "fr": "Réduction du halo lumineux",
+   "it": "Riduzione degli aloni chiari",
+   "pt-BR": "Supressão de halo claro",
+   "tr": "Parlak Hale Bastırma",
+   "ar": "تقليل الهالات الفاتحة",
+   "pl": "Redukcja jasnych obwódek",
+   "ru": "Подавление светлого ореола"
   },
   {
    "zh": "人声清晰",
@@ -20072,6 +20108,24 @@
    "ru": "Поделиться этим пресетом"
   },
   {
+   "zh": "分层精调",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "分層精調",
+   "en": "Layer fine-tuning",
+   "ja": "レイヤーの微調整",
+   "ko": "레이어 미세 조정",
+   "nl": "Laag verfijnen",
+   "de": "Ebenen-Feinabstimmung",
+   "es": "Ajuste fino por capa",
+   "fr": "Réglage fin par calque",
+   "it": "Regolazione fine per livello",
+   "pt-BR": "Ajuste fino por camada",
+   "tr": "Katman ince ayarı",
+   "ar": "ضبط الطبقة بدقة",
+   "pl": "Dostrajanie warstwy",
+   "ru": "Тонкая настройка слоя"
+  },
+  {
    "zh": "分屏",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "分屏",
@@ -22248,6 +22302,24 @@
    "ar": "(ماكس داكن)",
    "pl": "Max ciemnienie",
    "ru": "Макс темнеет"
+  },
+  {
+   "zh": "压暗安全上限（档）",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "壓暗安全上限（檔）",
+   "en": "Darken Safety Ceiling (EV)",
+   "ja": "暗化セーフティ上限 (EV)",
+   "ko": "암화 안전 상한 (스톱)",
+   "nl": "Maximale verduistering (EV)",
+   "de": "Abdunklungs-Obergrenze (EV)",
+   "es": "Límite de oscurecimiento (EV)",
+   "fr": "Plafond d'assombrissement (IL)",
+   "it": "Limite di scurimento (EV)",
+   "pt-BR": "Limite seguro de escurecimento (EV)",
+   "tr": "Karartma Güvenlik Üst Sınırı (EV)",
+   "ar": "الحد الأقصى للتعتيم (EV)",
+   "pl": "Limit przyciemnienia (EV)",
+   "ru": "Предел затемнения (EV)"
   },
   {
    "zh": "压缩响亮和安静之间的差距，深夜不吵人",
@@ -28820,6 +28892,24 @@
    "ru": "Размер"
   },
   {
+   "zh": "大面体块光影",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "大面體塊光影",
+   "en": "Broad Form Shading",
+   "ja": "広域ボリューム陰影",
+   "ko": "광역 볼륨 명암",
+   "nl": "Schaduw op grote vormen",
+   "de": "Großflächige Lichtmodellierung",
+   "es": "Sombreado de gran volumen",
+   "fr": "Modelé lumineux large",
+   "it": "Ombreggiatura delle forme ampie",
+   "pt-BR": "Sombreamento de grande volume",
+   "tr": "Geniş Form Gölgelendirmesi",
+   "ar": "تظليل الأشكال الكبيرة",
+   "pl": "Cieniowanie dużych kształtów",
+   "ru": "Крупный светотеневой объём"
+  },
+  {
    "zh": "太慢",
    "src": "qml/PushCardTestDialog.qml",
    "zh-TW": "太慢",
@@ -31950,6 +32040,24 @@
    "ar": "الضغط المحلي",
    "pl": "Kompresja lokalna",
    "ru": "Локальное сжатие"
+  },
+  {
+   "zh": "局部微反差",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "局部微反差",
+   "en": "Local Micro-Contrast",
+   "ja": "局所マイクロコントラスト",
+   "ko": "국소 마이크로 대비",
+   "nl": "Lokaal microcontrast",
+   "de": "Lokaler Mikrokontrast",
+   "es": "Microcontraste local",
+   "fr": "Micro-contraste local",
+   "it": "Microcontrasto locale",
+   "pt-BR": "Microcontraste local",
+   "tr": "Yerel Mikro Kontrast",
+   "ar": "التباين الدقيق المحلي",
+   "pl": "Lokalny mikrokontrast",
+   "ru": "Локальный микроконтраст"
   },
   {
    "zh": "局部明暗",
@@ -36255,7 +36363,7 @@
   },
   {
    "zh": "应用",
-   "src": "qml/PlaybackRateDialog.qml",
+   "src": "qml/NrLayerEditor.qml",
    "zh-TW": "套用",
    "en": "Apply",
    "ja": "適用",
@@ -43780,6 +43888,24 @@
    "ru": "Макс Ярче"
   },
   {
+   "zh": "提亮安全上限（档）",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "提亮安全上限（檔）",
+   "en": "Brighten Safety Ceiling (EV)",
+   "ja": "明化セーフティ上限 (EV)",
+   "ko": "밝기 안전 상한 (스톱)",
+   "nl": "Maximale opheldering (EV)",
+   "de": "Aufhellungs-Obergrenze (EV)",
+   "es": "Límite de aclarado (EV)",
+   "fr": "Plafond d'éclaircissement (IL)",
+   "it": "Limite di schiarimento (EV)",
+   "pt-BR": "Limite seguro de clareamento (EV)",
+   "tr": "Aydınlatma Güvenlik Üst Sınırı (EV)",
+   "ar": "الحد الأقصى للتفتيح (EV)",
+   "pl": "Limit rozjaśnienia (EV)",
+   "ru": "Предел осветления (EV)"
+  },
+  {
    "zh": "提亮暗部与中间调，保留高光峰值。",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "提亮暗部與中間調，保留高光峰值。",
@@ -49218,6 +49344,24 @@
    "ru": "Тёмная комната"
   },
   {
+   "zh": "暗边光晕收敛",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "暗邊光暈收斂",
+   "en": "Dark Halo Suppression",
+   "ja": "暗部エッジハロー抑制",
+   "ko": "어두운 경계 후광 억제",
+   "nl": "Donkere halo’s onderdrukken",
+   "de": "Dunkle-Kanten-Halo-Dämpfung",
+   "es": "Supresión de halo oscuro",
+   "fr": "Réduction du halo sombre",
+   "it": "Riduzione degli aloni scuri",
+   "pt-BR": "Supressão de halo escuro",
+   "tr": "Koyu Hare Bastırma",
+   "ar": "تقليل الهالات الداكنة",
+   "pl": "Redukcja ciemnych obwódek",
+   "ru": "Подавление тёмного ореола"
+  },
+  {
    "zh": "暗部",
    "src": "qml/PushQuickSetup.qml",
    "zh-TW": "暗部",
@@ -49252,6 +49396,24 @@
    "ar": "حماية الظلال",
    "pl": "Ochrona cieni",
    "ru": "Защита теней"
+  },
+  {
+   "zh": "暗部区域响应",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "暗部區域響應",
+   "en": "Shadow Region Response",
+   "ja": "暗部エリア応答",
+   "ko": "암부 영역 응답",
+   "nl": "Schaduwrespons",
+   "de": "Schattenbereich-Antwort",
+   "es": "Respuesta en sombras",
+   "fr": "Réponse des ombres",
+   "it": "Risposta delle ombre",
+   "pt-BR": "Resposta nas sombras",
+   "tr": "Gölge Bölgesi Tepkisi",
+   "ar": "استجابة الظلال",
+   "pl": "Reakcja w cieniach",
+   "ru": "Отклик в тенях"
   },
   {
    "zh": "暗部抬升",
@@ -63312,6 +63474,24 @@
    "ru": "Пусто"
   },
   {
+   "zh": "空间分离半径",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "空間分離半徑",
+   "en": "Spatial Separation Radius",
+   "ja": "空間分離半径",
+   "ko": "공간 분리 반경",
+   "nl": "Ruimtelijke scheidingsstraal",
+   "de": "Räumlicher Trennradius",
+   "es": "Radio de separación espacial",
+   "fr": "Rayon de séparation spatiale",
+   "it": "Raggio di separazione spaziale",
+   "pt-BR": "Raio de separação espacial",
+   "tr": "Uzamsal Ayrım Yarıçapı",
+   "ar": "نصف قطر الفصل المكاني",
+   "pl": "Promień separacji przestrzennej",
+   "ru": "Радиус пространственного разделения"
+  },
+  {
    "zh": "突出脚步和枪声等中高频，适合竞技游戏",
    "src": "qml/PushSoundProfile.qml",
    "zh-TW": "突出腳步和槍聲等中高頻，適合競技遊戲",
@@ -64302,6 +64482,24 @@
    "ru": "Точно"
   },
   {
+   "zh": "精细材质纹理",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "精細材質紋理",
+   "en": "Fine Material Texture",
+   "ja": "微細マテリアル質感",
+   "ko": "미세 재질 질감",
+   "nl": "Fijne materiaaltextuur",
+   "de": "Feine Materialtextur",
+   "es": "Textura fina de material",
+   "fr": "Texture fine de matériau",
+   "it": "Trama fine dei materiali",
+   "pt-BR": "Textura fina de material",
+   "tr": "İnce Materyal Dokusu",
+   "ar": "تفاصيل نسيج المواد",
+   "pl": "Drobna faktura materiału",
+   "ru": "Тонкая текстура материалов"
+  },
+  {
    "zh": "精细调整",
    "src": "qml/PushQuickSetup.qml",
    "zh-TW": "精細調整",
@@ -64354,6 +64552,24 @@
    "ar": "الغرامة: يُعيدُ الكرومَةَ بالموقعِ ويُصعّدُ بشكل ثنائي؛ لَيسَ AI حلّ خارق",
    "pl": "Fine: przywraca chromę według pozycji i waży się dwukrotnie; nie AI super rozdzielczość",
    "ru": "Хорошо: восстанавливает хрома по положению и масштабируется бикубически; не AI супер разрешение"
+  },
+  {
+   "zh": "精调配方",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "精調配方",
+   "en": "Tuning recipe",
+   "ja": "微調整のレシピ",
+   "ko": "미세 조정 프리셋",
+   "nl": "Afstelprofiel",
+   "de": "Abstimmungsprofil",
+   "es": "Perfil de ajuste",
+   "fr": "Profil de réglage",
+   "it": "Profilo di regolazione",
+   "pt-BR": "Perfil de ajuste",
+   "tr": "İnce ayar profili",
+   "ar": "ملف الضبط الدقيق",
+   "pl": "Profil dostrajania",
+   "ru": "Профиль настройки"
   },
   {
    "zh": "系统 HDR",
@@ -67812,6 +68028,24 @@
    "ru": "Защита цветности"
   },
   {
+   "zh": "色度安全上限",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "色度安全上限",
+   "en": "Chroma Safety Ceiling",
+   "ja": "彩度セーフティ上限",
+   "ko": "채도 안전 상한",
+   "nl": "Chromalimiet",
+   "de": "Chroma-Obergrenze",
+   "es": "Límite seguro de croma",
+   "fr": "Plafond de sécurité chroma",
+   "it": "Limite di crominanza",
+   "pt-BR": "Limite seguro de croma",
+   "tr": "Kroma Güvenlik Üst Sınırı",
+   "ar": "الحد الأقصى لتشبع اللون",
+   "pl": "Limit chrominancji",
+   "ru": "Предел безопасности цветности"
+  },
+  {
    "zh": "色彩",
    "src": "qml/ProPage.qml",
    "zh-TW": "色彩",
@@ -68152,6 +68386,24 @@
    "ar": "نطاق درجة اللون",
    "pl": "Zakres odcienia",
    "ru": "Диапазон оттенка"
+  },
+  {
+   "zh": "色相鲜活度",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "色相鮮活度",
+   "en": "Hue Vibrance",
+   "ja": "色相の鮮やかさ",
+   "ko": "색상 생동감",
+   "nl": "Levendigheid van de tint",
+   "de": "Farbton-Lebendigkeit",
+   "es": "Vivacidad de tono",
+   "fr": "Éclat de teinte",
+   "it": "Vivacità della tonalità",
+   "pt-BR": "Vivacidade de matiz",
+   "tr": "Renk Tonu Canlılığı",
+   "ar": "حيوية تدرج اللون",
+   "pl": "Żywość odcieni",
+   "ru": "Живость оттенка"
   },
   {
    "zh": "色调",
@@ -70908,6 +71160,24 @@
    "ar": "الترخيص",
    "pl": "Licencja",
    "ru": "Лицензия"
+  },
+  {
+   "zh": "设为 0 不限制",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "設為 0 不限制",
+   "en": "0 = unlimited",
+   "ja": "0で無制限",
+   "ko": "0 = 제한 없음",
+   "nl": "0 = onbeperkt",
+   "de": "0 = unbegrenzt",
+   "es": "0 = sin límite",
+   "fr": "0 = illimité",
+   "it": "0 = nessun limite",
+   "pt-BR": "0 = sem limite",
+   "tr": "0 = sınırsız",
+   "ar": "0 = بلا حد",
+   "pl": "0 = bez limitu",
+   "ru": "0 = без ограничения"
   },
   {
    "zh": "设为启动默认",
@@ -82538,6 +82808,24 @@
    "ru": "коррумпированный NR поле модели в предустановленной библиотеке"
   },
   {
+   "zh": "预设库 NR 精调参数损坏",
+   "src": "src/engine/PresetLibrary.cpp",
+   "zh-TW": "預設庫 NR 精調參數損壞",
+   "en": "Invalid NR fine-tuning values in preset library",
+   "ja": "プリセットの NR 微調整値が無効です",
+   "ko": "프리셋 라이브러리의 NR 미세 조정 값이 잘못되었습니다",
+   "nl": "Ongeldige NR-waarden in de presetbibliotheek",
+   "de": "Ungültige NR-Feineinstellungen in der Vorlagenbibliothek",
+   "es": "Valores de ajuste NR no válidos en la biblioteca",
+   "fr": "Valeurs de réglage NR incorrectes dans la bibliothèque",
+   "it": "Valori NR non validi nella libreria dei profili",
+   "pt-BR": "Valores de ajuste NR inválidos na biblioteca",
+   "tr": "Ön ayar kitaplığındaki NR değerleri geçersiz",
+   "ar": "قيم ضبط NR غير صالحة في مكتبة الإعدادات",
+   "pl": "Błędne wartości strojenia NR w bibliotece ustawień",
+   "ru": "Неверные параметры NR в библиотеке профилей"
+  },
+  {
    "zh": "预设库 NR 调控参数损坏",
    "src": "src/engine/PresetLibrary.cpp",
    "zh-TW": "預設庫 NR 調控參數損壞",
@@ -84102,6 +84390,24 @@
    "ar": "حماية الإضاءات العالية",
    "pl": "Ochrona świateł",
    "ru": "Защита светов"
+  },
+  {
+   "zh": "高光区域响应",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "高光區域響應",
+   "en": "Highlight Region Response",
+   "ja": "ハイライト領域応答",
+   "ko": "하이라이트 영역 응답",
+   "nl": "Respons in hooglichten",
+   "de": "Lichterbereich-Antwort",
+   "es": "Respuesta en altas luces",
+   "fr": "Réponse des hautes lumières",
+   "it": "Risposta delle alte luci",
+   "pt-BR": "Resposta nas altas luzes",
+   "tr": "Parlak Alan Tepkisi",
+   "ar": "استجابة المناطق الساطعة",
+   "pl": "Reakcja w światłach",
+   "ru": "Отклик в светах"
   },
   {
    "zh": "高光又亮又多",

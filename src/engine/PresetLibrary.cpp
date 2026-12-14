@@ -1,5 +1,6 @@
 #include "veyra/engine/PresetLibrary.h"
 #include "veyra/engine/NrCorrectionCodec.h"
+#include "veyra/engine/NrFineTuneCodec.h"
 
 #include <windows.h>
 
@@ -706,7 +707,7 @@ std::string PresetLibrary::serialize() const {
 // still open the original presets and session without losing any controls.
 static bool hasPictureOptions(const EffectChain& chain) {
     return std::any_of(chain.nodes.begin(), chain.nodes.begin()+chain.nodeCount,
-        [](const auto& n) { return n.type==EffectType::VideoDenoise || (n.type==EffectType::NrEnhance && n.nr.model.hdrHighlightProtection); });
+        [](const auto& n) { return n.type==EffectType::VideoDenoise || (n.type==EffectType::NrEnhance && (n.nr.model.hdrHighlightProtection||n.nr.residual.fineTune!=NrFineTuneSettings{})); });
 }
 static bool pictureGlobals(const ChainGlobalSettings& g) {
     return deblurVideoSr(g.videoSrQuality)||deblurVideoSr(g.dualSrQuality)||g.fsrSrVersion!=FsrSrVersion::Auto||g.fsrSrSharpness!=0||g.vsrStrength!=100||g.smartSr||amdVideoSr(g.videoSrQuality)||amdVideoSr(g.dualSrQuality)||g.videoSrQuality==kVideoSrXess||g.dualSrQuality==kVideoSrXess;
@@ -848,6 +849,7 @@ std::string PresetLibrary::encodeEntries(const std::vector<PresetEntry>& entries
             if(version>=8){writeNrCorrection(o,n.nr.residual.correction,version>=9);o<<' ';}
             if(version>=13)o<<n.nr.model.performance<<' ';
             if(version>=23)o<<n.nr.model.hdrHighlightProtection<<' ';
+            if(version>=23&&n.type==EffectType::NrEnhance){writeNrFineTune(o,n.nr.residual.fineTune);o<<' ';}
             if (version>=23 && n.type==EffectType::VideoDenoise)
                 o<<n.videoDenoise.luma<<' '<<n.videoDenoise.chroma<<' ';
             if (version>=2 && n.type == EffectType::Color) {
@@ -975,6 +977,9 @@ bool PresetLibrary::parse(const std::string& data, std::vector<PresetEntry>& out
             if(version>=23){int protect=0;
                 if(!(in>>protect)||protect<0||protect>1){error=L"预设库 NR 模型字段损坏";return false;}
                 node.nr.model.hdrHighlightProtection=protect!=0;}
+            if(version>=23&&node.type==EffectType::NrEnhance&&!readNrFineTune(in,node.nr.residual.fineTune)){
+                error=L"预设库 NR 精调参数损坏";return false;
+            }
             if(node.type==EffectType::VideoDenoise&&
                (!(in>>node.videoDenoise.luma>>node.videoDenoise.chroma)||!node.videoDenoise.valid())){
                 error=L"预设库视频降噪参数损坏";return false;

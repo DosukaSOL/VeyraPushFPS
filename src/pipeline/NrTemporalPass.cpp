@@ -74,7 +74,8 @@ bool NrTemporalPass::initialize(ID3D12Device* device,ID3D12Resource* base,ID3D12
 }
 void NrTemporalPass::run(ID3D12GraphicsCommandList* list,StateTracker& tracker,bool reset,bool haveMotion,double frameMs,
                          float total,const engine::ProtectionSettings& protection,
-                         const engine::NrCorrectionSettings& correction,bool hdr){
+                         const engine::NrCorrectionSettings& correction,bool hdr,
+                         const engine::NrFineTuneSettings& fineTune){
     const auto i=index_;
     // An interval outside the window is not a normal step: the history chain was
     // built on a different cadence, so it must not be blended across. Judging it
@@ -120,6 +121,9 @@ void NrTemporalPass::run(ID3D12GraphicsCommandList* list,StateTracker& tracker,b
     c[27]=0.f;
     const auto controls=correction.constants(hdr);
     std::copy(controls.begin(),controls.end(),c+28);
+    if(fineTune.active()){
+        c[40]=1.f;c[41]=fineTune.maxBrighten;c[42]=fineTune.maxDarken;c[43]=fineTune.maxChroma;
+    }
     pass_.bind(list,c,gpuHandleOf(pass_,i*10).ptr,gpuHandleOf(pass_,i*10+7).ptr);
     list->Dispatch((width_+7)/8,(height_+7)/8,1);
     for(auto* r:{output_,history_[i].Get(),guide_[i].Get()}){tracker.uavBarrier(list,r);tracker.transition(list,r,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);}

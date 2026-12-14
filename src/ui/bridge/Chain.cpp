@@ -41,6 +41,68 @@ QVariantList QmlPlayerBridge::chain() const {
     return out;
 }
 
+namespace {
+struct FineTuneControl {
+    const char* key;
+    float engine::NrFineTuneSettings::*member;
+};
+constexpr FineTuneControl kFineTuneControls[] = {
+    {"maxBrighten", &engine::NrFineTuneSettings::maxBrighten}, {"maxDarken", &engine::NrFineTuneSettings::maxDarken},
+    {"hue", &engine::NrFineTuneSettings::hue}, {"maxChroma", &engine::NrFineTuneSettings::maxChroma},
+    {"shadows", &engine::NrFineTuneSettings::shadows}, {"midtones", &engine::NrFineTuneSettings::midtones},
+    {"highlights", &engine::NrFineTuneSettings::highlights}, {"tone", &engine::NrFineTuneSettings::tone},
+    {"texture", &engine::NrFineTuneSettings::texture}, {"clarity", &engine::NrFineTuneSettings::clarity},
+    {"radius", &engine::NrFineTuneSettings::radius},
+    {"darkHalo", &engine::NrFineTuneSettings::darkHalo}, {"brightHalo", &engine::NrFineTuneSettings::brightHalo},
+};
+
+QVariantMap nrFineTuneFields(const engine::NrFineTuneSettings& values){
+    QVariantMap result{{"enabled",values.enabled}};
+    for(const auto& control:kFineTuneControls)result.insert(QLatin1String(control.key),values.*(control.member));
+    return result;
+}
+} // namespace
+
+// Recipes only touch post-model residual controls. Runtime/model selection and
+// the performance profile remain specific to the current adapter and layer.
+bool QmlPlayerBridge::applyNrFineTune(int index,const QVariantMap& recipe){
+    if(index<0||uint32_t(index)>=impl_->chain.nodeCount||
+       impl_->chain.nodes[index].type!=engine::EffectType::NrEnhance)return false;
+    engine::NrFineTuneSettings next;
+    next.enabled=recipe.value("enabled",false).toBool();
+    for(const auto& control:kFineTuneControls){
+        const auto key=QLatin1String(control.key);
+        if(!recipe.contains(key))continue; // Older recipes retain neutral defaults.
+        bool ok=false;
+        next.*(control.member)=recipe.value(key).toFloat(&ok);
+        if(!ok)return false;
+    }
+    if(!next.valid())return false;
+    auto& current=impl_->chain.nodes[index].nr.residual.fineTune;
+    if(current==next)return true;
+    const auto before=current;
+    const bool wasValid=chainValid();
+    current=next;
+    const bool accepted=impl_->revalidate(true);
+    if(!accepted){
+        const auto error=impl_->validation.message;
+        current=before;impl_->revalidate();emit notice(uiText(error),true);
+    }
+    emit settingsChanged();emitParameterChanged(&QmlPlayerBridge::nrLayersChanged,wasValid);
+    return accepted;
+}
+
+bool QmlPlayerBridge::saveNrFineTune(int index,int slot){
+    if(slot<0||slot>3||index<0||uint32_t(index)>=impl_->chain.nodeCount||
+       impl_->chain.nodes[index].type!=engine::EffectType::NrEnhance)return false;
+    const auto previous=impl_->prefs;
+    const auto key=QStringLiteral("nrFineTuneRecipe%1").arg(slot);
+    impl_->prefs[key]=nrFineTuneFields(impl_->chain.nodes[index].nr.residual.fineTune);
+    if(!impl_->savePrefs()){impl_->prefs=previous;emit notice(tr("保存失败"),true);return false;}
+    emit preferencesChanged();
+    return true;
+}
+
 QVariantList QmlPlayerBridge::nrLayers() const {
     QVariantList out;
     for(uint32_t i=0;i<impl_->chain.nodeCount;++i){const auto& node=impl_->chain.nodes[i];
@@ -48,6 +110,7 @@ QVariantList QmlPlayerBridge::nrLayers() const {
         const auto& n=node.nr;
         out<<QVariantMap{{"index",int(i)},{"enabled",node.enabled},{"sizePolicy",int(n.sizePolicy)},{"runtime",int(engine::currentNrRuntime(n.runtime))},
             {"manualSize",pipeline::manualNrSizePolicy(n.sizePolicy)},{"sizePercent",int(pipeline::nrSizePercent(n.sizePolicy))},
+            {"fineTune",nrFineTuneFields(n.residual.fineTune)},
             {"intensity",n.model.intensity},{"tone",n.model.tone},{"structure",n.model.structure},
             {"skin",n.model.skin},{"style",n.model.style},{"autoMask",bool(n.model.autoMask)},
             {"uiCorrection",bool(n.model.uiCorrection)},{"performance",n.model.performance},

@@ -1367,6 +1367,8 @@ public:
     QVariantList chain() const;
     QVariantList nodeConnections() const;
     QVariantList nrLayers() const;
+    Q_INVOKABLE bool applyNrFineTune(int index, const QVariantMap& recipe);
+    Q_INVOKABLE bool saveNrFineTune(int index, int slot);
     Q_INVOKABLE bool setNrLayerParameter(int index, const QString& key, double value);
     Q_INVOKABLE QString nrAutoSelectionReason(int index) const;
     QVariantList effectCatalog() const;

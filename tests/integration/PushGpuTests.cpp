@@ -1,3 +1,4 @@
+#include "veyra/engine/NrFineTuneSettings.h"
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 DosukaSOL and the PushFPS contributors. Part of PushFPS, a modified version of Veyra.
 //
@@ -1434,7 +1435,7 @@ void testEnhanceShape(Gpu& gpu) {
     pipeline::DescriptorStager stager;
     std::vector<uint8_t> cs;
     const bool made = base.texture && input.texture && fin.texture && out.texture && stager.initialize(device, 8) &&
-                      pass.loadShader("NrResidualComposite.dxil", cs) && pass.create(device, cs, 4, 3, 1, 40);
+                      pass.loadShader("NrResidualComposite.dxil", cs) && pass.create(device, cs, 4, 3, 1, veyra::engine::kNrResidualConstantCount);
     check(made, "enhance shape: the production composite shader loads");
     if (!made) return;
     stager.stageSrv(base.texture.Get(), nullptr, pass.heap.Get(), 0);
@@ -1482,7 +1483,7 @@ void testEnhanceShape(Gpu& gpu) {
         auto u2 = recordFill(gpu, fin, bytes(d.fin), inState, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         inState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         barrier(out.texture.Get(), outState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        float c[40]{};
+        float c[veyra::engine::kNrResidualConstantCount]{};
         c[0] = total; c[1] = 1; c[2] = 1; c[3] = color; c[4] = luminance; c[7] = hdr ? 1.0f : 0.0f; c[31] = hdr ? 1.0f : 0.0f;
         std::copy(shape.begin(), shape.end(), c + 36);
         pass.bind(gpu.list.Get(), c, pipeline::gpuHandleOf(pass, 0).ptr, pipeline::gpuHandleOf(pass, 3).ptr);

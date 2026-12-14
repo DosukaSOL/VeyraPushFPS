@@ -1514,7 +1514,27 @@ __declspec(noinline) void testAutomaticMultiplierCompatibility() {
     entry.chain=session->configurations[1].chain;entry.nodeConfiguration=session->configurations[1];
     check(library.put(entry),"auto FG: preset with editor v17 serializes");
 }
-__declspec(noinline) void testVideoDenoiseStorage() {
+__declspec(noinline) void testFineTuneStorage() {
+    EnhancementSettings s;s.nr=true;s.nrLayerCount=2;
+    for(unsigned i=0;i<2;++i){
+        auto& n=s.nrLayers[i];n.enabled=true;
+        auto& f=n.residual.fineTune;
+        f.enabled=!i;f.midtones=.5f+i;f.maxChroma=.7f;f.brightHalo=.9f;
+        check(f.valid()&&f.active()==!i&&f.constants()[0]==float(!i),"fine tuning has neutral disabled constants");
+    }
+    s.residual=s.nrLayers[0].residual;
+    PresetEntry entry;entry.name=L"per-layer fine tuning";entry.chain=toChain(s);
+    const auto path=scratch(L"nr-fine-tune.v1");
+    PresetLibrary writer(path);writer.setIncludeBuiltins(false);
+    check(writer.load()&&writer.put(entry),"fine tuning: store both layers");
+    PresetLibrary reader(path);reader.setIncludeBuiltins(false);
+    check(reader.load()&&reader.entries().size()==1&&reader.entries().front()==entry,
+          "fine tuning: inactive values and independent layers survive reload");
+    s.nrLayers[1].residual.fineTune.radius=.5f;
+    check(!s.validate().empty(),"fine tuning: reject damaged radius");
+}
+
+void testVideoDenoiseStorage() {
     const auto path=scratch(L"video-denoise-library.v1");
     PresetLibrary library(path);
     library.setIncludeBuiltins(false);
@@ -1567,6 +1587,7 @@ __declspec(noinline) void testVideoDenoiseStorage() {
 }
 
 int main(int argc,char** argv) {
+    testFineTuneStorage();
     testVideoDenoiseStorage();
     if(argc==2&&std::string_view(argv[1])=="--dedup-migration"){
         testDedupModeMigration();testFlowStorage();testFlowApplication();return failures?1:0;

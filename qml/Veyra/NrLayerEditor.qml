@@ -322,6 +322,94 @@ ColumnLayout {
         }
     }
     VSubGroup {
+        id: fineGroup
+        objectName: "nr-fine-tune"
+        Layout.fillWidth: true
+        label: qsTr("分层精调")
+        count: stateValues.enabled ? 13 : 0
+        readonly property int layerIndex: editor.layerData.index
+        readonly property var stateValues: editor.layerData.fineTune ?? ({})
+        property var previous: null
+        property int recipeSlot: 0
+        readonly property var stored: (veyra.preferences || {})["nrFineTuneRecipe" + recipeSlot]
+        onLayerIndexChanged: previous = null
+        function apply(values) {
+            const before = Object.assign({}, stateValues)
+            if (veyra.applyNrFineTune(layerIndex, values)) previous = before
+        }
+        function change(key, value) {
+            const next = Object.assign({}, stateValues)
+            next[key] = value
+            apply(next)
+        }
+        VRow {
+            label: qsTr("分层精调")
+            VSwitch {
+                objectName: "nr-fine-switch"
+                checked: fineGroup.stateValues.enabled ?? false
+                onToggled: checked => fineGroup.change("enabled", checked)
+            }
+        }
+        VRow {
+            label: qsTr("精调配方")
+            VSeg {
+                objectName: "nr-recipe-slot"
+                options: ["A","B","C","D"].map((letter, i) => ({id:String(i),label:letter}))
+                current: String(fineGroup.recipeSlot)
+                onPicked: id => fineGroup.recipeSlot = Number(id)
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            VButton {
+                objectName: "nr-recipe-save"
+                text: qsTr("保存")
+                onClicked: veyra.saveNrFineTune(fineGroup.layerIndex, fineGroup.recipeSlot)
+            }
+            VButton {
+                objectName: "nr-recipe-apply"
+                text: qsTr("应用")
+                enabled: !!fineGroup.stored
+                onClicked: fineGroup.apply(fineGroup.stored)
+            }
+            VButton {
+                objectName: "nr-recipe-undo"
+                text: qsTr("撤销")
+                enabled: fineGroup.previous !== null
+                onClicked: fineGroup.apply(fineGroup.previous)
+            }
+        }
+        VButton {
+            objectName: "nr-recipe-reset"
+            text: qsTr("恢复默认")
+            ghost: true
+            onClicked: fineGroup.apply({})
+        }
+        Repeater {
+            model: (fineGroup.stateValues.enabled ?? false) ? [
+                {key:"shadows",label:qsTr("暗部区域响应"),min:0,max:4,defaultValue:1},
+                {key:"midtones",label:qsTr("中间调立体感"),min:0,max:4,defaultValue:1},
+                {key:"highlights",label:qsTr("高光区域响应"),min:0,max:4,defaultValue:1},
+                {key:"tone",label:qsTr("大面体块光影"),min:0,max:4,defaultValue:1},
+                {key:"clarity",label:qsTr("局部微反差"),min:0,max:4,defaultValue:1},
+                {key:"texture",label:qsTr("精细材质纹理"),min:0,max:4,defaultValue:1},
+                {key:"radius",label:qsTr("空间分离半径"),min:1,max:4,defaultValue:2},
+                {key:"hue",label:qsTr("色相鲜活度"),min:0,max:4,defaultValue:1},
+                {key:"darkHalo",label:qsTr("暗边光晕收敛"),min:0,max:1,defaultValue:0},
+                {key:"brightHalo",label:qsTr("亮边光晕收敛"),min:0,max:1,defaultValue:0},
+                {key:"maxBrighten",label:qsTr("提亮安全上限（档）"),hint:qsTr("设为 0 不限制"),min:0,max:4,defaultValue:0},
+                {key:"maxDarken",label:qsTr("压暗安全上限（档）"),hint:qsTr("设为 0 不限制"),min:0,max:4,defaultValue:0},
+                {key:"maxChroma",label:qsTr("色度安全上限"),hint:qsTr("设为 0 不限制"),min:0,max:2,defaultValue:0}
+            ] : []
+            delegate: NrValueRow {
+                required property var modelData
+                spec: modelData
+                amount: fineGroup.stateValues[modelData.key] ?? modelData.defaultValue
+                onEdited: amount => fineGroup.change(modelData.key,amount)
+            }
+        }
+    }
+    VSubGroup {
         objectName: "nr-correction-group"
         Layout.fillWidth: true
         label: qsTr("画面调控"); count: editor.layerData.correctionEnabled ? (editor.layerData.correctionAuto ? 1 : 9) : 0
