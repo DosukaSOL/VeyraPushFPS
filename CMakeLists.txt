@@ -1847,6 +1847,12 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     qt_add_resources(veyra_qml_ui "veyra_optional_vb_cable" PREFIX "/optional-drivers"
       FILES "${VEYRA_VB_CABLE_PACKAGE}" OPTIONS -no-compress)
   endif()
+  target_sources(veyra_qml_ui PRIVATE apps/veyra-qml/ProfileInstance.cpp)
+  add_executable(veyra_profile_instance_tests tests/unit/ProfileInstanceTests.cpp apps/veyra-qml/ProfileInstance.cpp)
+  target_compile_features(veyra_profile_instance_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_profile_instance_tests PRIVATE /utf-8)
+  target_compile_definitions(veyra_profile_instance_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_link_libraries(veyra_profile_instance_tests PRIVATE Qt6::Core user32)
   target_compile_features(veyra_qml_ui PRIVATE cxx_std_20)
   # Every thread without an explicit size (UI, engine, export worker) reserves the
   # image default. The 32-node EffectChain is 45 KB and the bridge, preset and
