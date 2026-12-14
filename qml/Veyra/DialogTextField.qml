@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 Rectangle {
     property string placeholder: ""
+    property alias maximumLength: field.maximumLength
     property alias text: field.text
     property alias validator: field.validator
     property alias echoMode: field.echoMode

@@ -125,6 +125,7 @@ class QmlPlayerBridge : public QObject {
     // --- capture dialog ----------------------------------------------------
     // Device and format lists come from the source's own enumeration, so the UI
     // can only offer what the machine actually reports.
+    Q_PROPERTY(QVariantList captureProfiles READ captureProfiles NOTIFY preferencesChanged)
     Q_PROPERTY(QVariantList captureDevices READ captureDevices NOTIFY captureChanged)
     Q_PROPERTY(QString captureDeviceId READ captureDeviceId WRITE setCaptureDeviceId NOTIFY captureChanged)
     Q_PROPERTY(QString captureDeviceLabel READ captureDeviceLabel NOTIFY captureChanged)
@@ -159,6 +160,9 @@ class QmlPlayerBridge : public QObject {
     // only has compressed ones (source/PushCaptureSharper.h). Empty, or one entry {fps, pixel}.
     Q_PROPERTY(QVariantList captureSharperFormat READ captureSharperFormat NOTIFY captureChanged)
     Q_PROPERTY(QVariantList captureAudioInputs READ captureAudioInputs NOTIFY captureChanged)
+    Q_PROPERTY(QString captureAudioInputStatus READ captureAudioInputStatus NOTIFY snapshotChanged)
+    Q_PROPERTY(QVariantList captureAudioLayouts READ captureAudioLayouts NOTIFY captureChanged)
+    Q_PROPERTY(int captureAudioChannels READ captureAudioChannels WRITE setCaptureAudioChannels NOTIFY captureChanged)
     Q_PROPERTY(int captureAudioChoice READ captureAudioChoice WRITE setCaptureAudioChoice NOTIFY captureChanged)
     // PushFPS: the card's own sound input where that is beyond doubt (an id as in captureAudioInputs; -1 none).
     Q_PROPERTY(int captureAudioSuggestion READ captureAudioSuggestion NOTIFY captureChanged)
@@ -810,6 +814,10 @@ public:
     int captureAudioChoice() const;
     int captureAudioSuggestion() const;
     void setCaptureAudioChoice(int choice);
+    QString captureAudioInputStatus() const;
+    QVariantList captureAudioLayouts() const;
+    int captureAudioChannels() const;
+    void setCaptureAudioChannels(int channels);
     int captureColorSpace() const;
     void setCaptureColorSpace(int value);
     int captureColorRange() const;
@@ -830,6 +838,10 @@ public:
     // Declared here, in the public section: a Q_INVOKABLE above `public:` is
     // private to QML ("is not a function").
     Q_INVOKABLE void refreshCaptureTargets();
+    QVariantList captureProfiles() const;
+    Q_INVOKABLE bool saveCaptureProfile(const QString& name);
+    Q_INVOKABLE bool removeCaptureProfile(const QString& name);
+    Q_INVOKABLE bool loadCaptureProfile(const QString& name);
     Q_INVOKABLE void refreshCaptureDevices();
     bool captureVirtualAudioInstalled() const;
     bool captureVirtualAudioRemovalBlocked() const;
@@ -1910,6 +1922,7 @@ private:
     // Opens a device/stream URI (capture, screen) the way openPath opens a file.
     void openSourceUri(const std::wstring& uri, const std::wstring& label, bool screenFill = false);
 
+    friend struct CaptureQueryBridgeTest;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;

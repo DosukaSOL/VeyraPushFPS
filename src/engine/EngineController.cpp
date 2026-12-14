@@ -1,6 +1,7 @@
 #include "veyra/engine/PushResponse.h"
 #include "veyra/pushflow/PushFlowPredict.h"
 #include "veyra/engine/EngineController.h"
+#include "CaptureDriverWorker.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/BufferingGate.h"
 #include "veyra/engine/PlaybackRate.h"
@@ -191,7 +192,7 @@ void EngineController::open(HWND video,const std::wstring& path,PlayerOptions op
     // Diagnostics-only PlayerOptions fields never enter EnhancementSettings;
     // keep them across the snapshot round-trip below.
     const bool captureCpuUnpack=opts.captureCpuUnpack;
-    const bool softwareDecode=opts.softwareDecode;const bool hardwareDecodeOnly=opts.hardwareDecodeOnly;
+    const bool softwareDecode=opts.softwareDecode;const bool deinterlace=opts.deinterlace;const bool hardwareDecodeOnly=opts.hardwareDecodeOnly;
     const media::NetworkSettings network=opts.network; // #48: buffering / reconnect choices
     // Per-open state that EnhancementSettings does not carry, so the snapshot round-trip
     // below would drop it: the DASH audio address is the difference between a Bilibili
@@ -204,7 +205,7 @@ void EngineController::open(HWND video,const std::wstring& path,PlayerOptions op
     {std::lock_guard lock(mutex_);snapshot_={};requestedPlaybackRate_=1;activeFlow_.reset();previewView_={};fgMultiFrameMaxCap_=0;xessMaxInterpolatedFramesCap_=0;fsrMaxGeneratedFramesCap_=0;snapshot_.sessionId=++sessionId_;snapshot_.transport=TransportState::Opening;savePath_.clear();desired_=opts.snapshot();desiredNodeOrder_=opts.nodeOrder;desired_.revision=++nextRevision_;snapshot_.desired=desired_;opts=PlayerOptions::from(desired_,desiredNodeOrder_,&opts);}
     opts.captureReplayForTest=captureReplay;
     opts.captureCpuUnpack=captureCpuUnpack;
-    opts.softwareDecode=softwareDecode;opts.hardwareDecodeOnly=hardwareDecodeOnly;
+    opts.softwareDecode=softwareDecode;opts.deinterlace=deinterlace;opts.hardwareDecodeOnly=hardwareDecodeOnly;
     opts.network=network;
     opts.audioPath=audioPath;
     post([this,video,path,opts]{paused_=false;seekSeconds_=-1;run(video,path,opts);});
@@ -507,6 +508,40 @@ struct MmcssScope {
 };
 }
 void EngineController::run(HWND window,std::wstring path,PlayerOptions options,std::shared_ptr<source::RemotePlayConnectDesc> remoteRequest,std::shared_ptr<source::MoonlightConnectDesc> moonlightRequest,std::shared_ptr<source::XboxConnectDesc> xboxRequest){
+    const bool physicalCapture=path.starts_with(L"capture:")||path.starts_with(L"capture2:");
+    CaptureDriverWorker* captureDriver=nullptr;
+    if(captureDriver_&&captureDriver_->waitClosed())captureDriver_.reset();
+    if(physicalCapture){
+        // Only one physical graph may hold the card. A slow previous driver
+        // can finish later without preventing a file or stream from opening.
+        const auto deadline=Clock::now()+std::chrono::milliseconds(500);
+        while(captureDriver_&&!captureDriver_->waitClosed(std::chrono::milliseconds(20))){
+            if(stop_)return;
+            if(Clock::now()>=deadline){
+                status(L"采集卡驱动仍在释放上一会话，请稍后手动重试",true);
+                return;
+            }
+        }
+        if(stop_)return;
+        captureDriver_=std::make_unique<CaptureDriverWorker>();
+        captureDriver=captureDriver_.get();
+    }
+    OnExit closeCaptureDriver{[&]{if(captureDriver)captureDriver->close();}};
+    // A worker never captures this or a stack reference. Before touching the
+    // source again we must consume its result, or leave the session entirely.
+    auto awaitCaptureDriver=[&](bool playback=false){
+        const auto started=Clock::now();
+        bool reported=false;
+        while(!stop_){
+            if(playback)watchdog_->beat();
+            if(auto result=captureDriver->takeResult(std::chrono::milliseconds(10)))return *result;
+            if(!reported&&Clock::now()-started>=std::chrono::seconds(3)){
+                reported=true;
+                log::warn("capture-driver","waiting for driver operation; stop and source replacement remain available");
+            }
+        }
+        return false;
+    };
     CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     MmcssScope mmcss(L"Pro Audio");
     status(L"正在初始化GPU与本地运行时…");
@@ -535,7 +570,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     auto& graphBytes=gpu->graphBytes;auto cacheBudgetPolledAt=Clock::now();
     const bool recentCacheAllowed=!GetEnvironmentVariableW(L"VEYRA_TEST_DISABLE_RECENT_GRAPH_CACHE",nullptr,0);
     AVFrame* imageFrame=nullptr;AVFrame* cachedFrame=nullptr;pipeline::FramePacket cachedPacket;
-   source::CaptureCardSource captureSource;const bool physicalCapture=path.starts_with(L"capture:")||path.starts_with(L"capture2:");
+    std::optional<source::CaptureCardSource> inactiveCapture;
+    auto& captureSource=captureDriver?captureDriver->source():inactiveCapture.emplace();
     source::ScreenCaptureSource screenSource;const bool isScreen=path.starts_with(L"screen:");
     // PushFPS Frame Input API: another application's frames over shared memory, live like a card.
     source::FrameInputSource frameInputSource;const bool isFrameInput=path.starts_with(L"frameinput:");
@@ -721,12 +757,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // where it came from.
                 bool sourceOpened=false;
                 try{
-                    sourceOpened=isMoonlight||isXbox||(physicalCapture?captureSource.configure(od):activeSource->open(od));
+                    sourceOpened=isMoonlight||isXbox||(physicalCapture?captureDriver->configure(od)&&awaitCaptureDriver():activeSource->open(od));
                 }catch(const std::exception& e){
                     veyra::log::error("source-open",std::format("threw: {} (headers={} audio={})",
                         e.what(),od.networkHeaders.size(),od.audioPath.size()));
                     sourceOpened=false;
                 }
+                if(stop_)break;
                 if(!isMoonlight&&!isXbox&&!sourceOpened){status(isScreen?screenSource.status():isFrameInput?frameInputSource.status():physicalCapture&&!captureSource.errorMessage().empty()?captureSource.errorMessage():!isCapture&&!source.errorMessage().empty()?source.errorMessage():L"无法打开视频，请查看诊断",true);break;}
 #ifdef VEYRA_ENABLE_REMOTEPLAY
                 }
@@ -835,8 +872,16 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // scaling is switched off (engine/PushPresentScaling.h).
             gd.finePresentationBefore41=isRemote&&activeSource->info().color.reconstructChroma;
             gd.rgbInput=isImage||isScreen||(isCapture&&activeSource->info().color.pixelFormat==pipeline::SourcePixelFormat::Bgra8);
-            auto ingressBitDepth=[](pipeline::SourcePixelFormat format){return format==pipeline::SourcePixelFormat::P010||format==pipeline::SourcePixelFormat::V210||format==pipeline::SourcePixelFormat::Rgb10xLE?10u:format==pipeline::SourcePixelFormat::P016?16u:8u;};
+            auto ingressBitDepth=[](pipeline::SourcePixelFormat format){
+                using Format=pipeline::SourcePixelFormat;
+                switch(format){
+                case Format::P010:case Format::Y210:case Format::P210:case Format::V210:case Format::Rgb10xLE:return 10u;
+                case Format::P016:return 16u;
+                default:return 8u;
+                }
+            };
             gd.captureBitDepth=ingressBitDepth(activeSource->info().color.pixelFormat);
+            gd.p210Input=isCapture&&activeSource->info().color.pixelFormat==pipeline::SourcePixelFormat::P210;
             gd.yuy2Input=isCapture&&activeSource->info().color.pixelFormat==pipeline::SourcePixelFormat::Yuy2;gd.stillImage=isImage;
             gd.packedInput=isCapture?pipeline::packedInputCode(activeSource->info().color.pixelFormat):0;
             auto captureGraphColor=activeSource->info().color;
@@ -1067,9 +1112,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             if(physicalCapture){
                 // Commit monitoring before the first PCM can reach the endpoint,
                 // including deferred bitstream/vendor sessions.
-                captureSource.setAudioGain(muted_||!captureAudioMonitoring_?0.0f:volume_.load());
-                captureSource.setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
-                if(!captureSource.start()){status(L"无法启动采集，请查看诊断",true);break;}
+                const auto gain=muted_||!captureAudioMonitoring_?0.0f:volume_.load();
+                const bool started=captureDriver->submit([gain](source::CaptureCardSource& capture){
+                    capture.setAudioGain(gain);
+                    return capture.start();
+                })&&awaitCaptureDriver();
+                if(stop_)break;
+                if(!started){status(L"无法启动采集，请查看诊断",true);break;}
             }
             {std::lock_guard lock(mutex_);snapshot_.duration=duration;snapshot_.nominalSourceFps=isImage?0:activeSource->info().averageFps;snapshot_.running=true;snapshot_.transport=TransportState::Playing;snapshot_.image=isImage;snapshot_.capture=isCapture;snapshot_.applied=options.snapshot();snapshot_.desired=desired_;}
             status(isImage?L"图片已增强，可保存PNG/JPEG":std::format(L"{} | 输入 {}×{} / 底图 {}×{} / NR {}×{} / 光流 {}×{} / FG与输出 {}×{} | {}",isRemote?L"PS5 串流":isMoonlight?L"PC 串流":isXbox?L"Xbox 串流":isCapture?L"实时采集":L"播放",width,height,gd.workWidth,gd.workHeight,gd.nrWidth,gd.nrHeight,gd.flowWidth,gd.flowHeight,gd.workWidth,gd.workHeight,gd.nrBeforeSr?L"低延迟 · NR先行后超分":gd.nrWidth<gd.workWidth?L"实时内部处理并回填":L"原生NR（性能成本较高）"));
@@ -1919,14 +1968,25 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                 }else if(audioGateNotified)audioGateNotified=false;
                 if(captureRecovering){
-                    if(Clock::now()<captureRetryAt){std::this_thread::sleep_for(std::chrono::milliseconds(20));continue;}
+                    if(Clock::now()<captureRetryAt){
+                        std::unique_lock lock(mutex_);
+                        wake_.wait_until(lock,std::min(captureRetryAt,Clock::now()+std::chrono::milliseconds(20)),[&]{return stop_.load();});
+                        continue;
+                    }
                     ++captureRetries;
                     {std::lock_guard lock(mutex_);snapshot_.captureReconnectAttempts=captureRetries;}
                     status(std::format(L"采集信号中断，正在重连原设备（第 {} 次）",captureRetries));
                     captureSource.setAudioIngress(unsigned(options.settings.captureAudio));
                     captureSource.setVerticalFlip(options.settings.captureFlipVertical);
                     captureSource.setBufferMode(unsigned(options.settings.captureBuffer));
-                    if(captureSource.reconnect(muted_||!captureAudioMonitoring_?0.0f:volume_.load(),unsigned(options.settings.audioSync),options.settings.audioOffsetMs)){
+                    const float gain=muted_||!captureAudioMonitoring_?0.0f:volume_.load();
+                    const auto mode=unsigned(options.settings.audioSync);
+                    const int offset=options.settings.audioOffsetMs;
+                    const bool connected=captureDriver->submit([gain,mode,offset](source::CaptureCardSource& capture){
+                        return capture.reconnect(gain,mode,offset);
+                    })&&awaitCaptureDriver(true);
+                    if(stop_)break;
+                    if(connected){
                         captureRecovering=false;reset=true;pendingResetCause=pipeline::ResetReason::DeviceLost;captureSampler.reset();
                         {std::lock_guard lock(mutex_);snapshot_.captureRecovering=false;
                             if(captureSource.info().videoDecodePath=="decklink")snapshot_.nominalSourceFps=captureSource.info().averageFps;}
@@ -1977,7 +2037,25 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 const float gain=muted_?0.0f:volume_.load();audio.setGain(gain);
                 const float captureGain=captureAudioMonitoring_?gain:0.0f;
-                if(physicalCapture)captureSource.recoverAudio(captureGain,unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
+                if(physicalCapture){
+                    const bool repairAudio=captureSource.audioRecoveryNeeded();
+                    const bool resumeVideo=captureSource.videoFallbackNeeded();
+                    if(repairAudio||resumeVideo||captureSource.driverAudioGainNeeded(captureGain)){
+                        const auto mode=unsigned(options.settings.audioSync);
+                        const int offset=options.settings.audioOffsetMs;
+                        // The presentation queue contains callbacks using the audio
+                        // session. Cancel them before graph maintenance replaces it.
+                        if(repairAudio||resumeVideo)drainLivePresentation();
+                        const bool finished=captureDriver->submit([=](source::CaptureCardSource& capture){
+                            if(resumeVideo)capture.resumeDirectShowVideo();
+                            if(repairAudio)capture.recoverAudio(captureGain,mode,offset,true);
+                            capture.setAudioGain(captureGain);
+                            return true;
+                        })&&awaitCaptureDriver(true);
+                        if(stop_)break;
+                        if(!finished){status(L"无法启动采集，请查看诊断",true);break;}
+                    }
+                }
                 captureSource.setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
                 captureSource.setVerticalFlip(options.settings.captureFlipVertical);
                 if(physicalCapture){const bool available=captureSource.setAudioGain(captureGain);const auto audioState=captureSource.audioState();std::lock_guard lock(mutex_);snapshot_.audioAvailable=available;snapshot_.captureAudio=audioState;snapshot_.audioInputChannels=audioState.inputChannels;snapshot_.audioOutputChannels=audioState.outputChannels;}
@@ -2403,6 +2481,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // Keep the accepted transaction and rollback state alive until
                     // the next real capture sample arrives. Never bind old PTS to now.
                     while(transaction&&isCapture&&rs==source::SourceReadStatus::Waiting&&!stop_){
+                        if(physicalCapture&&captureSource.videoFallbackNeeded())break;
                         if(paused_&&cachedFrame){frame=cachedFrame;pkt=cachedPacket;rs=source::SourceReadStatus::Frame;break;}
                         advanceLive();publishWaitingProgress();waitLive();rs=physicalCapture?captureSource.tryRead(pkt,&frame):activeSource->read(pkt,&frame);
                     }
@@ -2487,7 +2566,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const unsigned resizeFall=hdrMetadataNits(resizeSourceColor.hdrMaxFallNits);
                     if(nativeCapture){
                         captureGraphColor=activeSource->info().color;gd.rgbInput=captureGraphColor.pixelFormat==pipeline::SourcePixelFormat::Bgra8;
-                        gd.yuy2Input=false;gd.packedInput=pipeline::packedInputCode(captureGraphColor.pixelFormat);gd.captureBitDepth=ingressBitDepth(captureGraphColor.pixelFormat);
+                        gd.yuy2Input=false;
+                        gd.p210Input=captureGraphColor.pixelFormat==pipeline::SourcePixelFormat::P210;
+                        gd.packedInput=pipeline::packedInputCode(captureGraphColor.pixelFormat);gd.captureBitDepth=ingressBitDepth(captureGraphColor.pixelFormat);
                     }
                     // Window capture publishes the same geometry used to rebuild
                     // the graph, rather than retaining its opening DAR.
@@ -2535,7 +2616,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(physicalCapture)captureSource.setPictureCompare(dedupActive||halfRate);
                 const int64_t driverPts100ns=pkt.pts.isUnknown()?0:pkt.pts.to100ns();
                 const auto capturePeriod=liveSourceInterval100ns(pipeline::Rational::unknown(),activeSource->info().averageFps);
-                bool captureClockCorrected=false;
+                bool captureClockCorrected=false,captureClockRetimed=false;
                 int64_t dedupHoldInterval100ns=0;
                 if(physicalCapture&&!nativeCapture&&!captureSource.compressedVideo()&&!rereadCached&&
                    CaptureHalfRate::supported(activeSource->info().averageFps)&&!pkt.pts.isUnknown()&&pkt.arrivalHost100ns>0){
@@ -2544,9 +2625,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const auto clock=capturePreviewClock.observe(pkt.sequence,driverPts100ns,pkt.arrivalHost100ns,capturePeriod,
                         pipeline::breaksHistory(flagsWithoutDrop)||pipeline::hasFrameFlag(pkt.flags,pipeline::FrameFlagBits::Open));
                     captureClockCorrected=clock.corrected;
+                    captureClockRetimed=clock.retimed;
                     if(clock.discontinuity)pkt.flags|=static_cast<pipeline::FrameFlags>(pipeline::FrameFlagBits::Discontinuity);
                     if(wasCorrecting!=clock.corrected)
-                        veyra::log::info("capture-preview-clock",std::format("source={} corrected={} driverPts100ns={} previewPts100ns={} nominalPeriod100ns={} (video scheduling only)",pkt.sequence,clock.corrected,driverPts100ns,clock.pts,capturePeriod));
+                        veyra::log::info("capture-preview-clock",std::format("source={} corrected={} historyReset={} driverPts100ns={} previewPts100ns={} nominalPeriod100ns={} (video scheduling only)",pkt.sequence,clock.corrected,clock.discontinuity,driverPts100ns,clock.pts,capturePeriod));
                     if(clock.corrected){
                         pkt.pts={clock.pts,10000000};
                         pkt.duration={capturePeriod,10000000};
@@ -2555,7 +2637,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Drop is a late capacity-one mailbox reader, not a source clock
                 // boundary. Resetting the half-rate sampler here accepted each
                 // dropped packet as a new first frame, defeating 60->30 under load.
-                const bool cadenceBoundary=presentationGenerationResetRequired(reset,pkt.flags);
+                const bool cadenceBoundary=presentationGenerationResetRequired(reset,pkt.flags)||captureClockRetimed;
                 if(cadenceBoundary)captureSampler.reset();
                 const int64_t samplePts100ns=captureClockCorrected?pkt.pts.to100ns():driverPts100ns;
                 if(dedupActive&&!rereadCached&&!pkt.pts.isUnknown()){
@@ -3758,7 +3840,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     ring.drainQueue();presenter.close();graph->shutdown();recentGraphCache.evict("session-close");
     (void)coreCache.close();
     veyra::log::info("engine","teardown: closing sources");
-    captureSource.close();screenSource.close();source.close();av_frame_free(&cachedFrame);av_frame_free(&imageFrame);
+    if(captureDriver)captureDriver->close();else captureSource.close();
+    screenSource.close();source.close();av_frame_free(&cachedFrame);av_frame_free(&imageFrame);
     veyra::log::info("engine","teardown: sources closed");
     if(gpuFailureAwaitingRemoval){
         // Usually the drain above already waited for the reset; allow it a little longer.

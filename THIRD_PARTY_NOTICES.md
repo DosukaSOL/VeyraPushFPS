@@ -1337,3 +1337,21 @@ Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (
 
 Adapted the subtitle-only changes to the three SubtitleHold shaders, rules and pass, including the bounded VfgBackend input refresh in EnhanceGraph. The reticle and the optional still detector are unchanged.
 Source: Likely7/Veyra-NRVideo, commit b61e188c13944e12411510672425c8495e2d43db (GPL-3.0).
+
+### Veyra input and interface adaptations
+
+Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0. These are source adaptations only. No SDK, driver or runtime is included. Each commit records its full file list and changes.
+
+- C01 — Keep frame history across continuous capture clock corrections. Re-lock the PushFPS half-rate sampler and pacing repair on a clock change, keeping real stalls and backwards jumps as hard resets. Added correction, jitter and reverse-PTS cases. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+- C05 — Support native Y210 and P210 10-bit capture. Carry full-height 4:2:2 chroma through DirectShow, PushFPS picture comparisons, uploads, cache keys and HDR shaders. Added layout and FP16 colour cases. Source revisions: 0103cec1001f5147be50170b6b2ecd3fd37d3fb6.
+
+- C10 — Protect the lower edge of interlaced video during D3D11 to D3D12 decoding. Preserve the deinterlace option when opening media, detect picture timing from PTS and reserve four guarded NV12 rows for supported NVIDIA video processors. Keep the PushFPS interop ring and visible height. The raw capture card picker already distinguishes field order. Source revisions: ce9d21bef3c44c24e1d15a1c7e3034b6172e784d, 54f1fc41a83ec933466ffe174e54f520e5c9f8fc, 07cc2e15b9d998621579f8ba433e07061990888a, bbaa76303b34c3654371d796a671c31afdf693e8.
+
+- C03 — Isolate capture graph startup, recovery and teardown on a COM worker. Keep device references alive on the worker, reserve a single graph lease, and make driver result waits interruptible. Retain PushFPS recovery limits and clock fallback. Added a blocking mock driver test. Source revisions: 225bc8df79f1a8b62c90558725cb905ea6581bb9, 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+- C06 — Prefer capable DirectShow audio pins and expose HDMI LPCM layouts. Preserve the existing device suggestion, PCM recovery limit and bitstream route. Add bounded pin probing, explicit 5.1 and 7.1, scoped GC573 selection, persisted audio channels and UI status. Included selection and preference regressions. Source revisions: 8553375ac0306da3b3c5eeed5a94f41a76dc2bec, 75c19fee22964780024bf8a30ab0eb82a6c5f333, f0c2d62795e9501af1b54d1b45078ee83718ad4c.
+
+- C02 — Keep capture device and format queries in disposable helper processes. Use VeyraPushFPS.exe for device lists, formats and deferred surround queries. Limit process time and responses, discard outdated results and avoid joining a blocked future on exit. Added mock child failure, malformed response and timeout tests. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+- C04 — Save named capture profiles and restore by device identity. Revalidate the stored device, mode and audio endpoint before changing the current selection. Keep the PushFPS capture panel and guard missing inputs with a bridge regression test. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.

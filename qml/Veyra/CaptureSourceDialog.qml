@@ -7,6 +7,7 @@ DialogLayer {
     required property var legacyPicker
     signal guideRequested()
     id: captureDialog
+    readonly property bool pcmOnlyInput: Array.from(veyra.captureAudioInputs || []).some(input => input.id === veyra.captureAudioChoice && input.pcmOnly === true)
     property bool onboardingActive: false
     instantTransition: onboardingActive
     objectName: "capture-dialog"
@@ -140,6 +141,67 @@ DialogLayer {
                 font.family: Theme.fontMono
                 font.pixelSize: 11
                 elide: Text.ElideRight
+            }
+        }
+    }
+
+    DialogSection { text: qsTr("采集配置") }
+    DialogGroup {
+        property bool deleting: false
+        id: profileGroup
+        VRow {
+            label: qsTr("切换配置")
+            hint: qsTr("恢复设备、格式、色彩和音频。连接中请重新连接以切换输入。")
+            visible: (veyra.captureProfiles || []).length > 0
+            RowLayout {
+                spacing: 6
+                enabled: !veyra.captureQueryBusy
+                VSelect {
+                    objectName: "capture-profile-picker"
+                    implicitWidth: 188
+                    options: veyra.captureProfiles || []
+                    value: qsTr("选择配置")
+                    onPicked: id => {
+                        profileName.text = id
+                        profileGroup.deleting = false
+                        veyra.loadCaptureProfile(id)
+                    }
+                }
+                VButton {
+                    objectName: "capture-profile-remove"
+                    enabled: profileName.existing
+                    text: profileGroup.deleting ? qsTr("确认删除") : qsTr("删除")
+                    onClicked: {
+                        if (!profileGroup.deleting) { profileGroup.deleting = true; return }
+                        if (veyra.removeCaptureProfile(profileName.text.trim())) profileName.text = ""
+                        profileGroup.deleting = false
+                    }
+                }
+            }
+        }
+        VRow {
+            label: qsTr("保存当前配置")
+            RowLayout {
+                spacing: 6
+                enabled: !veyra.captureQueryBusy
+                DialogTextField {
+                    id: profileName
+                    objectName: "capture-profile-name"
+                    implicitWidth: 188
+                    maximumLength: 64
+                    placeholder: qsTr("配置名称")
+                    readonly property bool existing: Array.from(veyra.captureProfiles || []).some(p => p.id === text.trim())
+                    onTextChanged: profileGroup.deleting = false
+                }
+                VButton {
+                    objectName: "capture-profile-save"
+                    text: profileName.existing ? qsTr("覆盖保存") : qsTr("保存")
+                    enabled: profileName.text.trim().length > 0 && veyra.capturePixelId.length > 0
+                    onClicked: {
+                        profileGroup.deleting = false
+                        veyra.saveCaptureProfile(profileName.text)
+                    }
+                }
             }
         }
     }
@@ -371,7 +433,8 @@ DialogLayer {
     DialogGroup {
         VRow {
             label: qsTr("音频输入")
-            hint: qsTr("录制采集卡声音需选择输入；本机监听可独立关闭")
+            hint: captureDialog.pcmOnlyInput ? qsTr("在主机上选择线性 PCM 7.1。重新连接采集后生效。")
+                                            : qsTr("录制采集卡声音需选择输入；本机监听可独立关闭")
             VSelect {
                 objectName: "capture-audio"
                 implicitWidth: 260
@@ -436,6 +499,18 @@ DialogLayer {
             }
         }
         VRow {
+            visible: veyra.captureAudioLayouts.length > 0
+            label: qsTr("PCM 输入声道")
+            hint: qsTr("选择与主机一致的声道布局。重新连接采集后生效。")
+            VSeg {
+                objectName: "capture-audio-pcm-layout"
+                options: veyra.captureAudioLayouts
+                current: String(veyra.captureAudioChannels)
+                onPicked: id => veyra.captureAudioChannels = Number(id)
+            }
+        }
+        VRow {
+            visible: !captureDialog.pcmOnlyInput && veyra.captureAudioChannels === 0
             label: qsTr("Dolby / DTS 位流")
             VSeg {
                 objectName: "capture-audio-ingress"
@@ -616,7 +691,7 @@ DialogLayer {
         VRow {
             id: inputColorRow
             label: qsTr("输入色彩（SDR / HDR）")
-            hint: qsTr("不确定就选「自动」。采集 HDR：采集格式选 P010，这里选「HDR · PQ」（游戏机、显卡的 HDR10 都是 PQ）。「HDR · HLG」用于广播信号。「SDR · 709」是普通画面。变更需重连")
+            hint: qsTr("不确定就选「自动」。HDR10 选「HDR · PQ」，可使用采集卡驱动提供的 P010、Y210 或 P210。「HDR · HLG」用于广播信号。「SDR · 709」用于普通画面。修改后需重新连接。")
             VSeg {
                 objectName: "capture-color-space"
                 options: [{ id: "0", label: qsTr("自动") }, { id: "1", label: "HDR · PQ" }, { id: "2", label: "HDR · HLG" }, { id: "3", label: "SDR · 709" }]
