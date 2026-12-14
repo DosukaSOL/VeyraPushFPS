@@ -26,6 +26,9 @@
 #include <future>
 #include "veyra/ui/QmlExportQueueModel.h"
 #include "veyra/ui/PlaylistModel.h"
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPointer>
 #include "veyra/ui/UpdateChecker.h"
 #include "veyra/ui/UiLanguage.h"
 #include <QQmlEngine>
@@ -401,6 +404,10 @@ struct QmlPlayerBridge::Impl {
     // Where the user's own files live (the facade resolves the same default).
     std::filesystem::path dataDir;
     PlaylistModel* playlist = nullptr;
+    QNetworkAccessManager* m3uNam = nullptr;
+    QPointer<QNetworkReply> m3uReply;
+    uint64_t m3uFetchGen = 0;
+    bool m3uBusy = false;
     QString playlistPath;
     uint64_t playlistSession = 0, playlistCompletedSession = 0;
     // --- subtitles (ported from the Win32 shell, same semantics) ---

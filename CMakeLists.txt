@@ -127,6 +127,8 @@ add_library(veyra_base STATIC
   src/base/FileIdentity.cpp
   src/base/RuntimePaths.cpp
   src/base/ThunkHook.cpp
+  src/base/NetworkHistory.cpp
+  src/media/M3uPlaylist.cpp
   # .cube parsing, the runtime LUT store and named colour looks: low level, no
   # D3D12, shared by the ingest pipeline and the settings/import paths.
   src/engine/ColorLut.cpp
@@ -139,6 +141,12 @@ target_compile_definitions(veyra_base PUBLIC
   UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_include_directories(veyra_base PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(veyra_base PUBLIC bcrypt wintrust crypt32 version)
+
+add_executable(veyra_m3u_playlist_tests tests/unit/M3uPlaylistTests.cpp)
+target_compile_features(veyra_m3u_playlist_tests PRIVATE cxx_std_20)
+target_compile_options(veyra_m3u_playlist_tests PRIVATE /utf-8)
+target_link_libraries(veyra_m3u_playlist_tests PRIVATE veyra_base)
+add_test(NAME veyra_m3u_playlist_tests COMMAND veyra_m3u_playlist_tests)
 
 add_executable(veyra_logger_tests tests/unit/LoggerTests.cpp)
 target_compile_features(veyra_logger_tests PRIVATE cxx_std_20)
@@ -1694,6 +1702,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/bridge/Export.cpp
     src/ui/bridge/Subtitles.cpp
     src/ui/bridge/Playback.cpp
+    src/ui/bridge/M3uImport.cpp
     src/ui/bridge/Enhancement.cpp
     src/ui/bridge/Chain.cpp
     src/ui/bridge/Recording.cpp
@@ -1759,7 +1768,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_compile_features(veyra_playlist_tests PRIVATE cxx_std_20)
   target_compile_options(veyra_playlist_tests PRIVATE /utf-8)
   target_include_directories(veyra_playlist_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-  target_link_libraries(veyra_playlist_tests PRIVATE Qt6::Core)
+  target_link_libraries(veyra_playlist_tests PRIVATE Qt6::Core veyra_base)
   find_package(Qt6 COMPONENTS Test)
   if(TARGET Qt6::Test)
     add_executable(veyra_live_translation_tests tests/integration/LiveTranslationTests.cpp)

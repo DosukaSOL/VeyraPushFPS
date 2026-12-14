@@ -719,8 +719,18 @@ VPage {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.rightMargin: transport.compact ? 0 : playbackActions.width + 10
+                id: transportRow
+                readonly property bool canZapChannel: typeof veyra !== "undefined" && veyra
+                    && veyra.sourceKind === "url"
+                    && veyra.playlist && veyra.playlist.count > 1 && veyra.playlist.currentIndex >= 0
                 height: 34
                 spacing: 10
+                VButton {
+                    objectName: "pro-channel-prev"
+                    visible: transportRow.canZapChannel
+                    icon: true; iconName: "left"; tip: qsTr("上一频道")
+                    onClicked: veyra.playlist.previous()
+                }
                 Item {
                     implicitWidth: 28; implicitHeight: 28
                     VIcon {
@@ -730,6 +740,12 @@ VPage {
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: veyra.togglePlayPause() }
+                }
+                VButton {
+                    objectName: "pro-channel-next"
+                    visible: transportRow.canZapChannel
+                    icon: true; iconName: "right"; tip: qsTr("下一频道")
+                    onClicked: veyra.playlist.next()
                 }
                 Text {
                     text: veyra.positionText

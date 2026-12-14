@@ -1034,6 +1034,11 @@ Window {
         id: playlistWindow
         owner: root
         playlist: veyra.playlist
+        m3uBusy: veyra.m3uBusy
+        onImportM3uFile: veyra.importM3uFileDialog()
+        onImportM3uUrl: url => veyra.importM3uUrl(url)
+        onRefreshM3uSource: id => veyra.refreshM3uSource(id)
+        onRemoveM3uSource: id => veyra.removeM3uSource(id)
         onAddFiles: veyra.addPlaylistFilesDialog()
         onAddFolder: veyra.addPlaylistFolderDialog()
     }
