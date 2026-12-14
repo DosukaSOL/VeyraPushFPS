@@ -360,7 +360,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "fullscreenMemoryProtection", "prewarmEnhancement", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 (the dusk palette's intro, DuskIntro.qml); unset = on.
                                    "introAnimation",
-                                   "exclusionOverlay",
+                                   "exclusionOverlay", "nodeHandPan",
                                    // PushFPS: on-screen latency readout, fullscreen on connect, window on top.
                                    "pushLatencyOverlay", "pushHudStill", "pushCrosshairHold", "pushSubtitleHold", "pushRecordAsk", "pushAutoFullscreen", "pushAlwaysOnTop", "pushSunset",
                                    // PushFPS ambient fill (engine/PushAmbient.h): the bars beside the picture.
