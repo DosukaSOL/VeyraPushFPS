@@ -183,6 +183,11 @@ target_compile_features(veyra_content_peak_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_content_peak_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(veyra_content_peak_tests PRIVATE /utf-8)
 
+add_executable(veyra_ffx_version_select_tests tests/unit/FfxVersionSelectTests.cpp)
+target_compile_features(veyra_ffx_version_select_tests PRIVATE cxx_std_20)
+target_link_libraries(veyra_ffx_version_select_tests PRIVATE veyra_base)
+veyra_apply_warnings(veyra_ffx_version_select_tests)
+
 add_executable(veyra_logger_tests tests/unit/LoggerTests.cpp)
 target_compile_features(veyra_logger_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_logger_tests PRIVATE veyra_base)

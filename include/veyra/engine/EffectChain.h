@@ -231,6 +231,8 @@ struct ChainGlobalSettings {
     uint32_t dlssSrModel = 0;   // EnhancementSettings::dlssSrModel
     pipeline::SrPrescale srPrescale = pipeline::SrPrescale::Off;   // EnhancementSettings::srPrescale
     pipeline::SrOutput srOutput = pipeline::SrOutput::Target;      // EnhancementSettings::srOutput
+    FsrSrVersion fsrSrVersion = FsrSrVersion::Auto;
+    uint32_t fsrSrSharpness = 0;
     uint32_t vsrStrength = 100;
     bool smartSr = false;                                           // EnhancementSettings::smartSr
     bool dualSrEnabled = false;

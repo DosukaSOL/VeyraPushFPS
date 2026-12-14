@@ -142,6 +142,7 @@ static QVariantMap scanEffectCapabilities() {
     add("sr"+QString::number(engine::kVideoSrAmf10), H::AmdFrc, gfx::AmfVideoSrBackend::available(), QObject::tr("需要 AMD 显卡（驱动自带 AMF 运行库）"));
     add("sr"+QString::number(engine::kVideoSrXess), H::CrossVendor, gfx::XessSrBackend::runtimeAvailable(),
         QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+    add("sr5ml", H::Fsr4, fsrLoader && exists(fsr / "amd_fidelityfx_upscaler_dx12.dll"), QObject::tr("需要 AMD RX 9000"));
     add("sr5", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_upscaler_dx12.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     // PushFPS: NVIDIA Image Scaling ships as shaders next to the program (no runtime DLL).
     add("sr6", H::CrossVendor, exists(runtime::shaderDirectory() / "NisScalerSdr.dxil") && exists(runtime::shaderDirectory() / "NisScalerPq.dxil") &&

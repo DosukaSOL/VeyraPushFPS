@@ -470,6 +470,9 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int dualSrQuality READ dualSrQuality WRITE setDualSrQuality NOTIFY settingsChanged)
     Q_PROPERTY(int srOutput READ srOutput WRITE setSrOutput NOTIFY settingsChanged)
     // Smart SR (EnhancementSettings::smartSr): render detection for one standard RTX Video SR pass.
+    Q_PROPERTY(int fsrSrSharpness READ fsrSrSharpness WRITE setFsrSrSharpness NOTIFY settingsChanged)
+    Q_PROPERTY(int fsrSrVersion READ fsrSrVersion WRITE setFsrSrVersion NOTIFY settingsChanged)
+    Q_PROPERTY(QString fsrSrProviderText READ fsrSrProviderText NOTIFY snapshotChanged)
     Q_PROPERTY(int vsrStrength READ vsrStrength WRITE setVsrStrength NOTIFY settingsChanged)
     Q_PROPERTY(bool smartSr READ smartSr WRITE setSmartSr NOTIFY settingsChanged)
     Q_PROPERTY(bool protectionEnabled READ protectionEnabled WRITE setProtectionEnabled NOTIFY settingsChanged)
@@ -1200,6 +1203,11 @@ public:
     void setSrPrescale(int value);
     int srOutput() const;
     void setSrOutput(int value);
+    int fsrSrSharpness() const;
+    void setFsrSrSharpness(int value);
+    int fsrSrVersion() const;
+    void setFsrSrVersion(int value);
+    QString fsrSrProviderText() const;
     int vsrStrength() const;
     void setVsrStrength(int value);
     bool smartSr() const;

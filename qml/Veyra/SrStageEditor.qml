@@ -9,6 +9,8 @@ ColumnLayout {
     // Tiers and the supersample shrink belong to the RTX Video SR families
     // (standard / high bitrate / streaming); double SR takes every SR algorithm.
     readonly property bool srAvailable: Support.available(veyra,"sr")
+    readonly property bool fsrSecond: veyra.dualSrEnabled && !deblur && !nis && veyra.dualSrQuality === 5
+    readonly property bool finalFsr: fsrSecond || (veyra.videoSrQuality === 5 && !veyra.dualSrEnabled)
     readonly property bool deblur: veyra.srAlgorithmOf(veyra.videoSrQuality) === "rtx-db"
     readonly property bool supported: veyra.srAlgorithmOf(veyra.videoSrQuality).startsWith("rtx") && srAvailable
     readonly property bool secondRtx: veyra.srAlgorithmOf(veyra.dualSrQuality).startsWith("rtx")
@@ -26,6 +28,35 @@ ColumnLayout {
         label: qsTr("目标尺寸")
         hint: qsTr("基础超分的尺寸；设置缩回时为中间尺寸。")
         VSeg { objectName: editor.namePrefix+"-sr-target"; options: editor.targets; current: String(veyra.srTargetIndex); onPicked: id => veyra.srTargetIndex=Number(id) }
+    }
+    VRow {
+        visible: veyra.videoSrQuality === 5 || editor.fsrSecond
+        enabled: Support.available(veyra, "sr5")
+        label: qsTr("FSR 超分版本")
+        value: veyra.fsrSrProviderText || ""
+        hint: veyra.fsrSrVersion === 2 && !Support.available(veyra, "sr5ml") ? qsTr("需要 AMD RX 9000") :
+              veyra.fsrSrVersion === 2 && (veyra.fsrSrProviderText || "").startsWith("3.") ? qsTr("FSR 4 不可用，已回退到 FSR 3.1") :
+              (veyra.fsrSrProviderText || "").endsWith("*") ? qsTr("* 组件未返回运行版本，显示加载时选择的版本") : ""
+        VSeg {
+            objectName: editor.namePrefix + "-fsr-sr-version"
+            options: [{id:"0",label:qsTr("自动")},{id:"1",label:"FSR 3.1"}].concat(
+                Support.available(veyra,"sr5ml") ? [{id:"2",label:"FSR 4"}] : [])
+            current: String(veyra.fsrSrVersion || 0)
+            onPicked: id => veyra.fsrSrVersion = Number(id)
+        }
+    }
+    VRow {
+        visible: editor.finalFsr
+        enabled: Support.available(veyra, "sr5")
+        label: qsTr("画面锐化（FSR 内置）")
+        value: "RCAS " + veyra.fsrSrSharpness + "%"
+        VSlider {
+            objectName: editor.namePrefix + "-fsr-sr-sharpness"
+            implicitWidth: 150
+            from: 0; to: 100; stepSize: 1; live: false; valueFromModel: true
+            value: veyra.fsrSrSharpness
+            onMoved: v => veyra.fsrSrSharpness = Math.round(v)
+        }
     }
     VRow {
         objectName: editor.namePrefix + "-vsr-strength-row"

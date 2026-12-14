@@ -125,6 +125,28 @@ QString QmlPlayerBridge::srQualityLabel(int quality,bool withFamily) const {
     return (family==engine::VideoSrFamily::Deblur?QStringLiteral("1:1 AI Deblur"):family==engine::VideoSrFamily::HighBitrate?tr("高码率"):family==engine::VideoSrFamily::Streaming?tr("流媒体"):tr("标准"))+QLatin1Char(' ')+tier;
 }
 int QmlPlayerBridge::srOutput() const { return int(settings().srOutput); }
+int QmlPlayerBridge::fsrSrSharpness() const { return int(settings().fsrSrSharpness); }
+void QmlPlayerBridge::setFsrSrSharpness(int value) {
+    if(value<0||value>100)return;
+    auto s=settings();
+    if(s.fsrSrSharpness==unsigned(value))return;
+    s.fsrSrSharpness=unsigned(value);
+    if(impl_->commit(s))emit settingsChanged();
+}
+int QmlPlayerBridge::fsrSrVersion() const { return int(settings().fsrSrVersion); }
+void QmlPlayerBridge::setFsrSrVersion(int value) {
+    if(value<0||value>=int(engine::kFsrSrVersionCount))return;
+    auto s=settings();
+    const auto version=static_cast<engine::FsrSrVersion>(value);
+    if(s.fsrSrVersion==version)return;
+    s.fsrSrVersion=version;
+    if(impl_->commit(std::move(s)))emit settingsChanged();
+}
+QString QmlPlayerBridge::fsrSrProviderText() const {
+    const auto& v=impl_->snapshot.fsrSrProviderVersion;
+    if(!impl_->snapshot.running||!impl_->snapshot.srActive||v.empty()||v=="unknown")return {};
+    return QString::fromStdString(v);
+}
 int QmlPlayerBridge::vsrStrength() const {return int(settings().vsrStrength);}
 void QmlPlayerBridge::setVsrStrength(int value) {
     auto s=settings();

@@ -2094,6 +2094,12 @@ int main() {
             auto native=describeStages(file,xess,d);
             check(d.enableSr&&!d.dualSr&&!native.srApplied&&native.base==native.source&&d.vsrStrength==.5f,
                 "Deblur restores uncompressed video at 1:1 and ignores the saved second pass");
+            xess.videoSrQuality=kVideoSrFsr; xess.dualSrEnabled=false;
+            xess.fsrSrVersion=FsrSrVersion::Fsr31; xess.fsrSrSharpness=25;
+            describeStages(file,xess,d);
+            check(d.fsrSrVersion==FsrSrVersion::Fsr31&&d.fsrSrSharpness==.25f,"FSR version and RCAS are independent from VSR");
+            xess.fsrSrSharpness=101;check(!xess.validate().empty(),"invalid RCAS rejected");
+            xess.fsrSrSharpness=0;
             xess.vsrStrength=101; check(!xess.validate().empty(),"reject VSR strengths over 100 percent");
         }
         s.videoSrQuality=kVideoSrFsr;describeStages(r,s,d);check(d.dualSr&&s.activeVideoSettings().dualSrEnabled&&d.videoSrQuality==kVideoSrFsr&&d.dualSrQuality==1,

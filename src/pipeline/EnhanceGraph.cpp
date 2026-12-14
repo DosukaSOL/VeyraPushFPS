@@ -1652,7 +1652,20 @@ bool EnhanceGraph::initFsrSr()
     const uint32_t renderW=desc_.dualSr?srInW_:srcW_,renderH=desc_.dualSr?srInH_:srcH_;
     const auto create=[&](std::unique_ptr<gfx::FsrSrBackend>& backend,uint32_t inW,uint32_t inH,uint32_t outW,uint32_t outH,const char* pass){
         backend=std::make_unique<gfx::FsrSrBackend>();
-        if(!backend->initialize(context_.device(),inW,inH,outW,outH,hdr)){
+        using Mode = gfx::FsrSrVersionMode;
+        const auto& gpu=context_.adapter();
+        const bool allow4=gpu.vendorId==0x1002&&gpu.description.find(L"RX 90")!=std::wstring::npos;
+        const auto wanted=Mode(uint32_t(desc_.fsrSrVersion));
+        const auto mode=allow4?wanted:Mode::Fsr31;
+        const auto open=[&](Mode m){return backend->initialize(context_.device(),inW,inH,outW,outH,hdr,m);};
+        bool ready=open(mode);
+        if(!ready&&mode==Mode::Fsr4){
+            // An explicit 4.x attempt can fail with an older driver even on RX 9000.
+            veyra::log::warn("fsr-sr","requested 4.x provider not available; retrying 3.1");
+            backend=std::make_unique<gfx::FsrSrBackend>();
+            ready=open(Mode::Fsr31);
+        }
+        if(!ready){
             backend.reset();
             // The engine checks fsrSrRequested() && !fsrSrEnabled() after the graph
             // is created and disables the stage with a user-visible warning, so a
@@ -4152,7 +4165,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // Without motion the pass starts its history again, as without flow.
             const bool fsrReset=reset||(desc_.srUsesFlow()&&motion==fsrSrZeroMotion_.Get());
             readable({color,motion,fsrSrDepth_.Get()});tracker_.transition(list,target,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-            if(!backend.evaluate(list,color,motion,fsrSrDepth_.Get(),target,inW,inH,outW,outH,fsrReset,float(deltaMs))){
+            if(!backend.evaluate(list,color,motion,fsrSrDepth_.Get(),target,inW,inH,outW,outH,fsrReset,float(deltaMs),first?0.f:desc_.fsrSrSharpness)){
                 failedBackend_=engine::FailedBackend::Sr;veyra::log::error("dual-sr","FSR evaluate failed");return false;
             }
             finishTemporalOutput(list,restore,output);
@@ -4247,7 +4260,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         auto* fsrTarget=srHdrRestore_.raw?srHdrRestore_.raw.Get():workRgba_.Get();
         tracker_.transition(list,fsrTarget,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         if(!fsrSrBackend_->evaluate(list,srInput,srMotion,fsrSrDepth_.Get(),fsrTarget,
-                                    srcW_,srcH_,workW_,workH_,reset||(desc_.srUsesFlow()&&!sourceMotion),float(deltaMs))){
+                                    srcW_,srcH_,workW_,workH_,reset||(desc_.srUsesFlow()&&!sourceMotion),float(deltaMs),desc_.fsrSrSharpness)){
             failedBackend_=engine::FailedBackend::Sr;
             return false;
         }
@@ -5201,7 +5214,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
        (desc_.enableFg&&(std::max(2u,s.multiplier)!=desc_.fgMultiplier||s.frameGenerationBackend!=desc_.frameGenerationBackend||
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(s.vfgQuality!=desc_.vfgQuality||s.vfgAutoRegulate!=desc_.vfgAutoRegulate))||
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::PushFlow&&s.vfgQuality!=desc_.vfgQuality)))||
-       (desc_.enableSr&&(s.videoSrQuality!=desc_.videoSrQuality||
+       (desc_.enableSr&&(s.videoSrQuality!=desc_.videoSrQuality||s.fsrSrVersion!=desc_.fsrSrVersion||
          ((desc_.videoSrQuality==0||(desc_.dualSr&&desc_.dualSrQuality==0))&&s.dlssSrModel!=desc_.dlssSrModel)))||
        (dlaaRequested()&&s.dlssSrModel!=desc_.dlssSrModel)||
        (s.multiplier>1&&s.frameGenerationBackend==engine::FrameGenerationBackend::Dlss&&(!fgCapsAvailable_||s.multiplier-1>uint32_t(fgMultiFrameMax_))))return false;
@@ -5258,6 +5271,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         veyra::log::info("hdr-dovi",std::format("Dolby Vision follow {} -> {}",desc_.doviFollow?"on":"off",s.doviFollow?"on":"off"));
     desc_.doviFollow=s.doviFollow;
     desc_.vsrStrength=0.01f*s.vsrStrength;
+    desc_.fsrSrSharpness=0.01f*s.fsrSrSharpness;
     if(!(s.color==desc_.color)){
         desc_.color=s.color;
         if(s.color.enabled){

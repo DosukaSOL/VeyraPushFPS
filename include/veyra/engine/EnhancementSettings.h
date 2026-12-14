@@ -112,6 +112,8 @@ inline constexpr uint32_t kDefaultVideoSrQuality=2;
 // Every family runs the supersample shrink; double SR takes every SR backend
 // (DLSS SR and FSR too, 2026-11-08). Only the standard family restores a source
 // already at the target size.
+enum class FsrSrVersion : uint8_t { Auto = 0, Fsr31 = 1, Fsr4 = 2 };
+inline constexpr uint32_t kFsrSrVersionCount=3;
 enum class VideoSrFamily : uint32_t { Standard = 0, HighBitrate = 1, Streaming = 2, Deblur = 3 };
 inline constexpr uint32_t kVideoSrFamilyCount=4;
 constexpr bool deblurVideoSr(uint32_t q){return q>=12&&q<=15;}
@@ -464,6 +466,8 @@ struct EnhancementSettings {
     // 4K output of a 1080p/1440p game), inverts that upscale and enlarges the
     // render instead. Native frames keep the ordinary SR. Off by default.
     bool smartSr=false;
+    FsrSrVersion fsrSrVersion=FsrSrVersion::Auto;
+    uint32_t fsrSrSharpness=0; // SDK RCAS, final FSR pass only
     uint32_t vsrStrength=100; // VSR.ModelStrength on native 1.8.3 and later.
     bool dualSrEnabled=false;
     pipeline::SrTarget dualSrTarget=pipeline::SrTarget::Uhd4K;
@@ -580,6 +584,9 @@ struct EnhancementSettings {
         if(!sr){active.srTarget=defaults.srTarget;active.videoSrQuality=defaults.videoSrQuality;active.srMotion=defaults.srMotion;}
         // The DLSS SR model serves every DLSS SR pass, the second of a double SR too.
         if(!usesDlaa()&&(!sr||(videoSrQuality!=0&&!(dualSrEnabled&&dualSrQuality==0))))active.dlssSrModel=defaults.dlssSrModel;
+        if(!sr||(videoSrQuality!=kVideoSrFsr&&!(dualSrEnabled&&dualSrQuality==kVideoSrFsr))){
+            active.fsrSrVersion=defaults.fsrSrVersion;active.fsrSrSharpness=0;
+        }
         if(!sr||(!nativeNgxVideoSr(videoSrQuality)&&!(dualSrEnabled&&ngxVideoSr(dualSrQuality))))active.vsrStrength=defaults.vsrStrength;
         if(deblurVideoSr(videoSrQuality))active.srTarget=defaults.srTarget;
         if(!sr||!dualSrEnabled||deblurVideoSr(videoSrQuality)||deblurVideoSr(dualSrQuality)){
@@ -644,6 +651,7 @@ struct EnhancementSettings {
         auto video=activeVideoSettings();const auto target=other.activeVideoSettings();
         video.revision=target.revision;
         video.vsrStrength=target.vsrStrength;
+        video.fsrSrSharpness=target.fsrSrSharpness;
         video.audioSync=target.audioSync;
         video.audioOffsetMs=target.audioOffsetMs;
         // Capture flip is applied per sample on the source's callback thread;
@@ -743,6 +751,8 @@ struct EnhancementSettings {
         if(fsrFrameGeneration(frameGenerationBackend)&&multiplier>2)return "AMD FSR frame generation supports up to 2X";
         if(frameGenerationBackend==FrameGenerationBackend::AmdFrc&&multiplier>2)return "AMD FRC supports 2X only";
         if(frameGenerationBackend==FrameGenerationBackend::PushFlow&&multiplier>4)return "PushFlow supports up to 4X";
+        if(uint32_t(fsrSrVersion)>=kFsrSrVersionCount)return "invalid FSR SR version";
+        if(fsrSrSharpness>100)return "invalid FSR sharpness";
         if(vsrStrength>100)return "invalid VSR strength";
         if(!validVideoSrQuality(videoSrQuality))return "invalid video SR quality";
         if(dlssSrModel>=kDlssSrModelCount)return "invalid DLSS SR model";

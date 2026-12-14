@@ -198,6 +198,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         ngxVideoSr(settings.videoSrQuality);
     desc.enableSr=(plan.srApplied||nativeVideoRestore||nativeDeblur)&&videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter);
     desc.smartSr=smartSr&&desc.enableSr;
+    desc.fsrSrVersion=settings.fsrSrVersion;
+    desc.fsrSrSharpness=0.01f*settings.fsrSrSharpness;
     desc.vsrStrength=0.01f*settings.vsrStrength;
     desc.smartSrNativeCopy=desc.smartSr&&request.uncompressedSource&&!plan.srApplied;
     desc.nrBeforeSr=!request.stillImage&&!request.exportJob&&lowLatency&&desc.enableNr&&desc.enableSr;

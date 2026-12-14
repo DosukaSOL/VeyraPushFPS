@@ -1747,6 +1747,24 @@
    "ru": "(устройство без имени)"
   },
   {
+   "zh": "* 组件未返回运行版本，显示加载时选择的版本",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "* 元件未回報執行版本，顯示載入時選取的版本",
+   "en": "* Runtime version unavailable. Showing the version selected at load time.",
+   "ja": "* 実行バージョンが不明なため、読み込み時に選択されたバージョンを表示します",
+   "ko": "* 실행 버전을 확인할 수 없어 로드 시 선택한 버전을 표시합니다",
+   "nl": "* Actieve versie onbekend. De gekozen versie wordt getoond.",
+   "de": "* Laufzeitversion unbekannt. Angezeigt wird die beim Laden gewählte Version.",
+   "es": "* Versión en uso desconocida. Se muestra la elegida al cargar.",
+   "fr": "* Version active inconnue. La version choisie au chargement est affichée.",
+   "it": "* Versione in uso sconosciuta. È mostrata la versione scelta al caricamento.",
+   "pt-BR": "* Versão em uso desconhecida. Exibindo a versão escolhida ao carregar.",
+   "tr": "* Etkin sürüm bilinmiyor. Yüklemede seçilen sürüm gösteriliyor.",
+   "ar": "* الإصدار النشط غير معروف. يُعرض الإصدار المحدد عند التحميل.",
+   "pl": "* Nieznana aktywna wersja. Wyświetlono wersję wybraną podczas ładowania.",
+   "ru": "* Активная версия неизвестна. Указана версия, выбранная при загрузке."
+  },
+  {
    "zh": "**采集原生 HDR10 时，P010 要配 HDR · PQ。** 主机开启 HDR，采集页「像素格式」选 **P010**，「输入色彩（SDR / HDR）」选 **HDR · PQ**，然后重新连接。**NV12、YUY2 和 RGB 在这套指南里都用 SDR · 709。**",
    "src": "qml/CaptureGuideDialog.qml",
    "zh-TW": "**擷取原生 HDR10 時，P010 要搭配 HDR · PQ。** 在主機開啟 HDR，擷取頁「像素格式」選 **P010**，「輸入色彩（SDR / HDR）」選 **HDR · PQ**，然後重新連線。**本指南的 NV12、YUY2 和 RGB 都使用 SDR · 709。**",
@@ -4501,6 +4519,24 @@
    "ru": "FSR 4 ML нуждается в поддерживаемом RX 9000 и драйвере и переключается на FSR 3.1, когда он недоступен"
   },
   {
+   "zh": "FSR 4 不可用，已回退到 FSR 3.1",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "FSR 4 無法使用，已回退至 FSR 3.1",
+   "en": "FSR 4 unavailable. Using FSR 3.1.",
+   "ja": "FSR 4 を使用できないため FSR 3.1 に切り替えました",
+   "ko": "FSR 4를 사용할 수 없어 FSR 3.1로 전환했어요",
+   "nl": "FSR 4 niet beschikbaar. FSR 3.1 wordt gebruikt.",
+   "de": "FSR 4 nicht verfügbar. FSR 3.1 wird verwendet.",
+   "es": "FSR 4 no disponible. Se usa FSR 3.1.",
+   "fr": "FSR 4 indisponible. Passage à FSR 3.1.",
+   "it": "FSR 4 non disponibile. È in uso FSR 3.1.",
+   "pt-BR": "FSR 4 indisponível. Usando FSR 3.1.",
+   "tr": "FSR 4 kullanılamıyor. FSR 3.1 kullanılıyor.",
+   "ar": "تعذر استخدام FSR 4. تم التبديل إلى FSR 3.1.",
+   "pl": "FSR 4 niedostępne. Włączono FSR 3.1.",
+   "ru": "FSR 4 недоступен. Используется FSR 3.1."
+  },
+  {
    "zh": "FSR 的运动估算可以更省",
    "src": "qml/PushDiagnoseDialog.qml",
    "zh-TW": "FSR 的運動估算可以更省",
@@ -4535,6 +4571,24 @@
    "ar": "قبل أن يولّد FSR إطاراً، يقدّر VeyraPushFPS الحركة من الصورة. التقدير الأخف يستهلك من بطاقة الرسوميات أقل في كل إطار، فيسهل على البطاقات المتوسطة والاقتصادية مواكبة العمل؛ وتصبح حواف الأجسام أخشن قليلاً. تراجع عنه إذا ساءت الصورة",
    "pl": "Zanim FSR wygeneruje klatkę, VeyraPushFPS szacuje ruch na podstawie obrazu. Lżejsze szacowanie mniej obciąża kartę graficzną w każdej klatce, dzięki czemu karty ze średniej i niższej półki łatwiej nadążają; krawędzie obiektów stają się nieco bardziej zgrubne. Cofnij, jeśli obraz wygląda gorzej",
    "ru": "Прежде чем FSR создаст кадр, VeyraPushFPS оценивает движение по изображению. Более лёгкая оценка меньше нагружает видеокарту в каждом кадре, и картам среднего и начального уровня проще успевать; края объектов становятся чуть грубее. Отмените, если картинка стала хуже"
+  },
+  {
+   "zh": "FSR 超分版本",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "FSR 超解析度版本",
+   "en": "FSR Super Resolution Version",
+   "ja": "FSR 超解像バージョン",
+   "ko": "FSR 초해상도 버전",
+   "nl": "FSR-versie",
+   "de": "FSR Super-Resolution-Version",
+   "es": "Versión de superresolución FSR",
+   "fr": "Version de super-résolution FSR",
+   "it": "Versione FSR Super Resolution",
+   "pt-BR": "Versão da super-resolução FSR",
+   "tr": "FSR Süper Çözünürlük Sürümü",
+   "ar": "إصدار دقة FSR الفائقة",
+   "pl": "Wersja FSR Super Resolution",
+   "ru": "Версия суперразрешения FSR"
   },
   {
    "zh": "FXAA：最快，整体略柔",
@@ -61170,6 +61224,24 @@
    "ru": "Недействительное имя канала ввода кадра"
   },
   {
+   "zh": "画面锐化（FSR 内置）",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "畫面銳化（FSR 內建）",
+   "en": "Sharpening (FSR RCAS)",
+   "ja": "シャープネス（FSR 内蔵）",
+   "ko": "선명화 (FSR 내장)",
+   "nl": "Verscherping (FSR RCAS)",
+   "de": "Schärfung (FSR integriert)",
+   "es": "Nitidez (FSR integrado)",
+   "fr": "Netteté (FSR intégré)",
+   "it": "Nitidezza (FSR RCAS)",
+   "pt-BR": "Nitidez (FSR integrado)",
+   "tr": "Keskinleştirme (FSR RCAS)",
+   "ar": "زيادة الحدة (FSR RCAS)",
+   "pl": "Wyostrzanie (FSR RCAS)",
+   "ru": "Резкость (встроенная FSR)"
+  },
+  {
    "zh": "画面风格",
    "src": "qml/PushPicture.qml",
    "zh-TW": "畫面風格",
@@ -80793,7 +80865,7 @@
   },
   {
    "zh": "需要 AMD RX 9000",
-   "src": "src/ui/bridge/Hardware.cpp",
+   "src": "qml/SrStageEditor.qml",
    "zh-TW": "需要 AMD RX 9000",
    "en": "Requires AMD RX 9000",
    "ja": "AMD RX 9000 が必要です",
