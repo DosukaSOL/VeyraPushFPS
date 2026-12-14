@@ -116,6 +116,15 @@ void QmlPlayerBridge::pushApplyKbm() {
     auto& i = *impl_;
     // PushFPS 4.6: the controller's buttons on other buttons (pref pushPadRemap, remoteplay/PushPadRemap.h): read here
     // with the keyboard's settings, since both act on the same controller poll (kbmMix).
+    const auto motion = QJsonDocument::fromJson(i.prefs.value(QStringLiteral("pushPs5Motion")).toString().toUtf8()).object();
+    remoteplay::GyroToStick::Config gyro;
+    gyro.mode = motion.value("mode").toInt();
+    const auto gain = std::clamp(motion.value("gain").toInt(100), 25, 300) / 100.0;
+    gyro.sensitivityX *= gain;
+    gyro.sensitivityY *= gain;
+    gyro.invertY = motion.value("invertY").toBool();
+    gyro.gameDeadzone = std::clamp(motion.value("deadzone").toInt(12), 0, 35) / 100.0;
+    i.controller.setPs5Input(gyro, motion.value("touchSource").toInt(-1), motion.value("clickOnly").toBool());
     i.padRemap = padRemapFromJson(i.prefs.value(QStringLiteral("pushPadRemap")).toString());
     if (!i.kbm) return;
     const kbm::Settings s = settingsFromJson(i.prefs.value(QStringLiteral("pushKbm")).toString());
