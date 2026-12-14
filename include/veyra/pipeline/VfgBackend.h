@@ -38,6 +38,7 @@ public:
     bool generate(unsigned parity,unsigned subframe,unsigned multiplier,bool reset,bool fast=false);
     // A second effect is loaded: a mixed tier's second model, or with fastFallback
     // the next faster model, for pairs the chosen one would finish too late for.
+    int64_t cudaRunStartHost100ns() const;
     bool fastReady() const;
     // Poll after the corresponding consumer fence. A submitted copy is not
     // proof that the SDK accepted the generated frame.

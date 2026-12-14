@@ -1322,3 +1322,8 @@ shader was consulted for the alpha contract; no OBS DLL is bundled here.
 
 Adapted ScanoutTelemetry, FrameRateWindow, the PresentSink observation thread and timing tests. Retain the PushFPS peak trust policy, reset checks and measurement clock. VideoPresenter and EngineController expose independent DXGI rates through the QML bridge and dashboard.
 Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F02 · Veyra integration
+
+Adapted DisplayLockedPacing, CudaSliceGuard, VFG producer and completion observations, and synthetic display-grid tests. VideoPresenter retains one deferred flip. The live scheduler preserves prediction, custom caps, provider-owned presentation and capture hand-offs.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).

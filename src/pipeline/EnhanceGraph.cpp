@@ -4994,6 +4994,7 @@ void EnhanceGraph::setNrEnabled(bool on)
 
 ID3D12Fence* EnhanceGraph::contextFence()const{return context_.fence();}
 uint32_t EnhanceGraph::actualFlowPerf()const{return nvof_?nvof_->caps().actualPerfLevel:0;}
+int64_t EnhanceGraph::vfgCudaRunStartHost100ns() const { return vfgBackend_ ? vfgBackend_->cudaRunStartHost100ns() : 0; }
 bool EnhanceGraph::vfgFastReady() const { return vfgBackend_&&vfgBackend_->fastReady(); }
 bool EnhanceGraph::fgCreated() const
 {

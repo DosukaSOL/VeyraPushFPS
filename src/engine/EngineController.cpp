@@ -1,6 +1,8 @@
 #include "veyra/engine/PushResponse.h"
 #include "veyra/pushflow/PushFlowPredict.h"
 #include "veyra/engine/EngineController.h"
+#include "veyra/engine/DisplayLockedPacing.h"
+#include "veyra/engine/CudaSliceGuard.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/BufferingGate.h"
 #include "veyra/engine/PlaybackRate.h"
@@ -1514,6 +1516,17 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             };
             if(!isImage){liveScheduler=std::make_unique<LiveGpuScheduler>();veyra::log::info("scheduler",std::format("single GPU owner thread={} capacity=2 source={} (bounded enhanced lookahead)",GetCurrentThreadId(),isCapture?"live":"file"));}
             PresentationCadence cadence;
+            DisplayLockedPacing displayLock;
+            LockEarlyAllowance lockAllowance;
+            const auto sliceGuard = CudaSliceGuard::fromEnvironment();
+            uint64_t lockedEpoch = 0, lockedRevision = 0, lockedGeneration = 0;
+            unsigned lockedBatchCount = 0;
+            auto resetDisplayLock = [&] {
+                displayLock.reset();
+                lockAllowance.reset();
+                lockedBatchCount = 0;
+                presenter.discardPreparedFlip();
+            };
             PresentationSettings presentationEffective;
             // presentationPaced: VSync keeps a one-deep display queue (latency
             // object). A failed wait turns pacing off for this configuration.
@@ -1569,7 +1582,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 {std::lock_guard lock(mutex_);snapshot_.presentationEffective=presentationEffective;snapshot_.presentationRevision=revision;snapshot_.presentationStatus=message;snapshot_.presentationProviderOwned=presenter.providerOwnedPresentation();}
                 veyra::log::info("pacing",std::format("revision={} requested={}/{}/{} effective={}/{}/{} displayQueuePaced={} variableRefresh={} vrrLevel={} vrrSync={}",revision,requested.enabled,unsigned(requested.mode),unsigned(requested.display),presentationEffective.enabled,unsigned(presentationEffective.mode),unsigned(presentationEffective.display),presentationPaced,requested.variableRefresh,gfx::vrrLevel(presenter.displayVrr()),presenter.vrrSync()));
             };
-            auto drainLivePresentation=[&]{cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();pairSteadyInterval.reset();deadlineMargin.reset();fgRejectionHold.reset();};
+            auto drainLivePresentation=[&]{resetDisplayLock();cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();pairSteadyInterval.reset();deadlineMargin.reset();fgRejectionHold.reset();};
             const bool preciseDeadlines=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_DEADLINE_WAIT",nullptr,0)==0;
             // A ready frame whose deadline has come goes out before the completion
             // poll: the poll collects GPU timings and FG budget samples, and a frame
@@ -3264,6 +3277,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // when the fence completes (the loop waits on it), not when we look.
                         std::array<bool,pipeline::FrameBatch::Capacity> seenUnfinished{};
                         Clock::time_point readyStart=Clock::now();std::optional<Clock::time_point> deadlineStart,capacityStart;
+                        unsigned prepared = 0, guarded = 0, sliceHolds = 0;
                         double capacityWaitMs=0;
                         double readyMs=0,waitMs=0,presentMs=0,ageMs=0;uint64_t count=0,dropped=0;
                         diagnostics::GpuSample blit;
@@ -3293,6 +3307,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #ifdef VEYRA_ENABLE_XBOX
                         &xb,
 #endif
+                        &displayLock,&lockAllowance,&lockedEpoch,&lockedRevision,&lockedGeneration,&lockedBatchCount,&resetDisplayLock,sliceGuard,pairFgHeld=fgRejectionHold.held(),
                         &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&traceFrame,&traceSubframes,watch,step,timeline,captureArrival,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,sourceIntervalMs,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,captureClockCorrected,driverPts100ns,flow=frameFlow,&deadlineMargin,marginPair,pairExtra](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
@@ -3341,10 +3356,93 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 veyra::log::info("fg-deadline",std::format("revision={} batch={} subframe={} expired={} readyObservedLateMs={:.3f} decisionLateMs={:.3f} observedReadyToDecisionMs={:.3f} batchReady={} (CPU fence observations, not scanout; -1 means readiness unknown)",item.identity.settingsRevision,batch.batch.batchId,item.subframe,generationExpired,ready?double(ready-timeline.deadline(item.pts100ns))/10000:-1,double(decisionTime-timeline.deadline(item.pts100ns))/10000,ready?double(decisionTime-ready)/10000:-1,watch->ready.load()));
                                 veyra::log::info("fg-drops",std::format("revision={} deadline={} capacity={} cap={} graceMs={:.1f} (session totals of frames dropped before Present, by reason)",item.identity.settingsRevision,generatedDropDeadline,generatedDropCapacity,generatedDropCap,double(generatedGrace)/10000));
                             }
-                            if(readiness==PreviewFrameReadiness::Expired){++generatedDropDeadline;predictSuperseded_+=superseded;++s.dropped;++s.handled;++s.next;s.deadlineStart.reset();s.capacityStart.reset();continue;}
+                            if(readiness==PreviewFrameReadiness::Expired){presenter.discardPreparedFlip();++generatedDropDeadline;predictSuperseded_+=superseded;++s.dropped;++s.handled;++s.next;s.deadlineStart.reset();s.capacityStart.reset();continue;}
                             if(!s.deadlineStart)s.deadlineStart=Clock::now();
-                            if(isCapture){if(host100ns()<timeline.deadline(item.pts100ns))return {State::Pending,timeline.deadline(item.pts100ns),timeline.paced()&&!presenter.providerOwnedPresentation()};}
-                            else if(!fileAwaitingVideo){
+                            // Keep the capture timeline in media time. Only the release time moves to a
+                            // measured, non-VRR display slot. Never infer a grid for a custom cap or XeSS.
+                            const auto deadline = isCapture ? timeline.deadline(item.pts100ns) : int64_t(0);
+                            const bool livePair = isCapture && !isImage && options.fg && !pairFgHeld &&
+                                timeline.paced() && item.lease && batch.batch.count > 1 && !batch.fgPredict &&
+                                !presenter.providerOwnedPresentation() && presentationEffective.outputRate != OutputRateMode::Custom;
+                            const auto vrr = presenter.displayVrr();
+                            const bool phaseVrr = livePair && presenter.vrrSync() && !vrr.amd && (vrr.enabled || vrr.inVrrMode);
+                            const auto lockNow = host100ns();
+                            auto release = deadline;
+                            std::optional<DisplayLockedPacing::Decision> lockDecision;
+                            DisplayLockedPacing::Grid lockGrid;
+                            if (livePair && presentationEffective.display == DisplaySync::Automatic && !presenter.vrrSync()) {
+                                const auto grid = presenter.refreshGrid();
+                                DisplayLockedPacing::EligibilityInput in;
+                                in.appFg = in.liveStream = in.timelinePaced = in.hasLease = in.automaticSync = true;
+                                in.batchCount = batch.batch.count;
+                                in.driverVrr = !grid.virtualGrid && (vrr.enabled || vrr.inVrrMode);
+                                in.virtualGrid = grid.virtualGrid;
+                                in.gridMeasured = grid.measured;
+                                in.now100ns = lockNow;
+                                in.lastVblank100ns = grid.lastVblank100ns;
+                                in.period100ns = grid.period100ns;
+                                in.nominalPeriod100ns = grid.nominalPeriod100ns;
+                                in.latch100ns = grid.latch100ns;
+                                in.sourceIntervalMs = sourceIntervalMs;
+                                if (DisplayLockedPacing::eligible(in)) {
+                                    if (lockedEpoch != item.identity.epoch || lockedRevision != item.identity.settingsRevision ||
+                                        lockedGeneration != presenter.generation() || lockedBatchCount != in.batchCount) {
+                                        resetDisplayLock();
+                                        lockedEpoch = item.identity.epoch;
+                                        lockedRevision = item.identity.settingsRevision;
+                                        lockedGeneration = presenter.generation();
+                                        lockedBatchCount = in.batchCount;
+                                    }
+                                    lockGrid = {grid.lastVblank100ns,grid.period100ns,grid.latch100ns};
+                                    if (displayLock.awaitingScanoutConfirmation())
+                                        displayLock.confirmPreviousVblank(presenter.confirmedVblank(),lockGrid);
+                                    const auto nextDeadline = s.next + 1 < batch.batch.count ?
+                                        timeline.deadline(batch.batch.frames[s.next + 1].pts100ns) : int64_t(0);
+                                    const auto step = sourceIntervalMs * 10000.0 / in.batchCount / grid.period100ns;
+                                    const auto cost = s.prepared == s.next + 1 && presenter.hasPreparedFlip() ?
+                                        DisplayLockedPacing::kPreparedFlip100ns : DisplayLockedPacing::kUnpreparedFlip100ns;
+                                    lockDecision = displayLock.decide(lockGrid,deadline,lockNow,generated,cost,
+                                                                      lockAllowance.value(),nextDeadline,step);
+                                    if (lockDecision->drop && generated) {
+                                        presenter.discardPreparedFlip();
+                                        ++generatedDropDeadline; ++s.dropped; ++s.handled; ++s.next;
+                                        s.deadlineStart.reset(); s.capacityStart.reset(); continue;
+                                    }
+                                    release = lockDecision->release;
+                                }
+                            }
+                            if (!lockDecision && lockedBatchCount) resetDisplayLock();
+                            if (phaseVrr) {
+                                const auto interval = std::max<int64_t>(1, int64_t(sourceIntervalMs * 10000.0 / batch.batch.count));
+                                release = cadence.due(deadline, interval, 20);
+                            }
+                            bool prepared = s.prepared == s.next + 1 && presenter.hasPreparedFlip();
+                            if (s.guarded != s.next + 1) { s.guarded = s.next + 1; s.sliceHolds = 0; }
+                            const auto hold = livePair ? sliceGuard.holdUntil(graph->vfgCudaRunStartHost100ns(),lockNow) : 0;
+                            if (isCapture && lockNow < release) {
+                                // Submit the blit once, let the scheduler do other work, then flip that
+                                // very back buffer at the deadline. Recording/prediction keep their own
+                                // hand-off. Never consume a queue slot before its previous frame retires.
+                                if ((lockDecision || phaseVrr) && !prepared && !hold && !batch.creatorReal &&
+                                    !batch.creatorBetween && !comparisonMode_ && presenter.presentationReady()) {
+                                    presenter.reflexFrame(watch->reflexFrame);
+                                    presenter.observeHdrCoverage(hdrCoverageObserved_.load());
+                                    if (!presenter.present(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,
+                                                           comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,
+                                                           previewView(),item.pts100ns,false,true)) return {State::Failed};
+                                    if (presenter.hasPreparedFlip()) {
+                                        item.lease->consumerFence=presenter.consumerFenceValue(ring.lastSignaledValue());
+                                        s.prepared=s.next+1;
+                                    }
+                                }
+                                return {State::Pending,release,timeline.paced()&&!presenter.providerOwnedPresentation()};
+                            }
+                            if (hold > lockNow && s.sliceHolds < 3 &&
+                                (!lockDecision || hold + DisplayLockedPacing::kUnpreparedFlip100ns <= lockDecision->latest)) {
+                                ++s.sliceHolds;
+                                return {State::Pending, hold, true};
+                            }
+                            if(!isCapture&&!fileAwaitingVideo){
                                 if(audioStarted)audioPipe.videoReady(itemPtsMs);
                                 if(nowMs()+.25<itemPtsMs)return {State::Pending,now+std::min<int64_t>(10000,int64_t((itemPtsMs-nowMs())*10000/playbackRate))};
                             }
@@ -3362,7 +3460,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 // added a spacing floor on top; it measured as a
                                 // no-op because production already lands within
                                 // 0.8 ms of media time (b13/pacing-ab).
-                                auto due=mediaDeadline;
+                                auto due=(lockDecision||phaseVrr)?release:mediaDeadline;
                                 if(presentationEffective.outputRate==OutputRateMode::Custom){
                                     capInterval=std::max<int64_t>(1,int64_t(10000000.0/presentationEffective.customFps));
                                     due=std::max(due,cadence.rateDue(optionalNow,capInterval));
@@ -3380,7 +3478,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // frame waits for a bounded interval chosen at the first miss.
                             // A 60->30 / 2X pair can use spare refresh slots if one
                             // full refresh remains for its real frame.
-                            if((!legacyVsyncQueue||presentationEffective.enabled||presentationEffective.outputRate==OutputRateMode::Custom)&&!presenter.presentationReady()){
+                            if(!prepared&&(!legacyVsyncQueue||presentationEffective.enabled||presentationEffective.outputRate==OutputRateMode::Custom)&&!presenter.presentationReady()){
                                 if(generated&&!legacyVsyncQueue){
                                     if(!s.capacityStart){
                                         s.capacityStart=Clock::now();
@@ -3404,13 +3502,23 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const double entryDeviation=deviationValid?nowMs()-itemPtsMs:0;
                             const auto presentBeginHost=host100ns();
                             const auto begin=Clock::now();const auto before=presenter.submittedCount();
-                            presenter.reflexFrame(watch->reflexFrame);
-                            presenter.observeHdrCoverage(hdrCoverageObserved_.load());
+                            if (!prepared) {
+                                presenter.reflexFrame(watch->reflexFrame);
+                                presenter.observeHdrCoverage(hdrCoverageObserved_.load());
+                            }
                             // PushFlow 2's Dual: what recordings and streams take in place of the frame shown
                             // (the real frame before this one; the true in-between frame for the first forecast).
                             auto* const creatorFrame=!generated?batch.creatorReal:(batch.fgPredict&&item.subframe==1?batch.creatorBetween:nullptr);
                             if(creatorFrame){presenter.setNextCaptureCreator(creatorFrame,generated);++(generated?dualBetweenGiven_:dualRealGiven_);}
-                            if(!presenter.present(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,previewView(),item.pts100ns))return {State::Failed};
+                            if (prepared) {
+                                if (!presenter.flipPrepared(lockDecision.has_value())) return {State::Failed};
+                            } else {
+                                const bool ordered = lockDecision.has_value();
+                                if (!presenter.present(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,
+                                                       comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,
+                                                       previewView(),item.pts100ns,false,ordered)) return {State::Failed};
+                                if (ordered && presenter.hasPreparedFlip() && !presenter.flipPrepared(true)) return {State::Failed};
+                            }
                             const auto presentEndHost=host100ns();
                             const double returnDeviation=deviationValid?nowMs()-itemPtsMs:0;
                             item.lease->consumerFence=presenter.consumerFenceValue(ring.lastSignaledValue());const bool didPresent=presenter.submittedCount()>before;s.blit=presenter.blitTiming(ctx.fence());
@@ -3421,6 +3529,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 livePresent.add(elapsed);
                                 // DXGI/driver blocking is backpressure, not GPU blit
                                 // work. The bounded scheduler retains that pressure.
+                            }
+                            if (didPresent && lockDecision) {
+                                displayLock.presented(*lockDecision, deadline,
+                                    presentEndHost + DisplayLockedPacing::kPreparedFlip100ns,lockGrid);
+                                if (generated && watch->frameReadyObserved[s.next])
+                                    lockAllowance.observe(deadline - watch->frameReadyObserved[s.next]);
                             }
                             if(didPresent){
                                 cadence.submitted(optionalNow);

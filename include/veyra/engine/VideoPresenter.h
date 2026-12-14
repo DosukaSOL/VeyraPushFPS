@@ -34,7 +34,11 @@ public:
     // source (file playback). Retained for diagnostics; XeLL low latency must
     // stay enabled or the provider refuses generation (result -15).
     bool open(gfx::D3D12DeviceContext&, HWND, pipeline::EnhanceGraph&, bool captureCompatible=false, bool mediaClockPaced=false);
-    bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false);
+    bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false,bool deferFlip=false);
+    bool hasPreparedFlip() const { return preparedFlip_.has_value(); }
+    void discardPreparedFlip() { preparedFlip_.reset(); }
+    bool flipPrepared(bool ordered);
+    int64_t confirmedVblank() const { return sink_.confirmedOrderedPresentVblank(); }
     void close();
     // Owner-thread graph replacement boundary. Native DXGI remains attached to
     // its HWND; provider-owned presentation must be shut down before its graph.
@@ -209,6 +213,16 @@ private:
         bool operator==(const RetainedFrame&)const=default;
     };
     std::optional<RetainedFrame> retainedFrame_;
+    // The submitted blit owns its resources through the existing consumer fence. No command
+    // list, scheduler job or stack references are retained while waiting for the display slot.
+    struct PreparedFlip {
+        RetainedFrame retained;
+        uint64_t reflexFrame;
+        bool resized;
+        std::chrono::steady_clock::time_point start, resizeEnd, beginEnd;
+        double slotWait;
+    };
+    std::optional<PreparedFlip> preparedFlip_;
     HWND window_=nullptr;
     ID3D12Device* presentationDevice_=nullptr;
     DXGI_FORMAT presentationFormat_=DXGI_FORMAT_UNKNOWN;

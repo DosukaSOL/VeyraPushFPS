@@ -955,6 +955,7 @@ public:
     void setNrEnabled(bool on);
     void setFgEnabled(bool on) { fgEnabled_ = on && !desc_.stillImage; }
     bool fgCreated() const;
+    int64_t vfgCudaRunStartHost100ns() const;
     bool vfgFastReady() const;
     engine::FailedBackend failedBackend() const { return failedBackend_; }
 
