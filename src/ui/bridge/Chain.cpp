@@ -41,6 +41,68 @@ QVariantList QmlPlayerBridge::chain() const {
     return out;
 }
 
+namespace {
+struct FineTuneControl {
+    const char* key;
+    float engine::NrFineTuneSettings::*member;
+};
+constexpr FineTuneControl kFineTuneControls[] = {
+    {"maxBrighten", &engine::NrFineTuneSettings::maxBrighten}, {"maxDarken", &engine::NrFineTuneSettings::maxDarken},
+    {"hue", &engine::NrFineTuneSettings::hue}, {"maxChroma", &engine::NrFineTuneSettings::maxChroma},
+    {"shadows", &engine::NrFineTuneSettings::shadows}, {"midtones", &engine::NrFineTuneSettings::midtones},
+    {"highlights", &engine::NrFineTuneSettings::highlights}, {"tone", &engine::NrFineTuneSettings::tone},
+    {"texture", &engine::NrFineTuneSettings::texture}, {"clarity", &engine::NrFineTuneSettings::clarity},
+    {"radius", &engine::NrFineTuneSettings::radius},
+    {"darkHalo", &engine::NrFineTuneSettings::darkHalo}, {"brightHalo", &engine::NrFineTuneSettings::brightHalo},
+};
+
+QVariantMap nrFineTuneFields(const engine::NrFineTuneSettings& values){
+    QVariantMap result{{"enabled",values.enabled}};
+    for(const auto& control:kFineTuneControls)result.insert(QLatin1String(control.key),values.*(control.member));
+    return result;
+}
+} // namespace
+
+// Recipes only touch post-model residual controls. Runtime/model selection and
+// the performance profile remain specific to the current adapter and layer.
+bool QmlPlayerBridge::applyNrFineTune(int index,const QVariantMap& recipe){
+    if(index<0||uint32_t(index)>=impl_->chain.nodeCount||
+       impl_->chain.nodes[index].type!=engine::EffectType::NrEnhance)return false;
+    engine::NrFineTuneSettings next;
+    next.enabled=recipe.value("enabled",false).toBool();
+    for(const auto& control:kFineTuneControls){
+        const auto key=QLatin1String(control.key);
+        if(!recipe.contains(key))continue; // Older recipes retain neutral defaults.
+        bool ok=false;
+        next.*(control.member)=recipe.value(key).toFloat(&ok);
+        if(!ok)return false;
+    }
+    if(!next.valid())return false;
+    auto& current=impl_->chain.nodes[index].nr.residual.fineTune;
+    if(current==next)return true;
+    const auto before=current;
+    const bool wasValid=chainValid();
+    current=next;
+    const bool accepted=impl_->revalidate(true);
+    if(!accepted){
+        const auto error=impl_->validation.message;
+        current=before;impl_->revalidate();emit notice(uiText(error),true);
+    }
+    emit settingsChanged();emitParameterChanged(&QmlPlayerBridge::nrLayersChanged,wasValid);
+    return accepted;
+}
+
+bool QmlPlayerBridge::saveNrFineTune(int index,int slot){
+    if(slot<0||slot>3||index<0||uint32_t(index)>=impl_->chain.nodeCount||
+       impl_->chain.nodes[index].type!=engine::EffectType::NrEnhance)return false;
+    const auto previous=impl_->prefs;
+    const auto key=QStringLiteral("nrFineTuneRecipe%1").arg(slot);
+    impl_->prefs[key]=nrFineTuneFields(impl_->chain.nodes[index].nr.residual.fineTune);
+    if(!impl_->savePrefs()){impl_->prefs=previous;emit notice(tr("保存失败"),true);return false;}
+    emit preferencesChanged();
+    return true;
+}
+
 QVariantList QmlPlayerBridge::nrLayers() const {
     QVariantList out;
     for(uint32_t i=0;i<impl_->chain.nodeCount;++i){const auto& node=impl_->chain.nodes[i];
@@ -48,9 +110,11 @@ QVariantList QmlPlayerBridge::nrLayers() const {
         const auto& n=node.nr;
         out<<QVariantMap{{"index",int(i)},{"enabled",node.enabled},{"sizePolicy",int(n.sizePolicy)},{"runtime",int(engine::currentNrRuntime(n.runtime))},
             {"manualSize",pipeline::manualNrSizePolicy(n.sizePolicy)},{"sizePercent",int(pipeline::nrSizePercent(n.sizePolicy))},
+            {"fineTune",nrFineTuneFields(n.residual.fineTune)},
             {"intensity",n.model.intensity},{"tone",n.model.tone},{"structure",n.model.structure},
             {"skin",n.model.skin},{"style",n.model.style},{"autoMask",bool(n.model.autoMask)},
-            {"uiCorrection",bool(n.model.uiCorrection)},{"performance",n.model.performance},{"total",n.residual.total},
+            {"uiCorrection",bool(n.model.uiCorrection)},{"performance",n.model.performance},
+            {"hdrHighlightProtection",n.model.hdrHighlightProtection},{"total",n.residual.total},
             {"darken",n.residual.darken},{"brighten",n.residual.brighten},
             {"color",n.residual.color},{"luminance",n.residual.luminance},{"temporal",n.temporal},
             {"antiFlicker",int(n.antiFlicker)},
@@ -79,7 +143,7 @@ QString QmlPlayerBridge::nrAutoSelectionReason(int index) const {
     }
     if(first!=index||count>2||otherAuto)return tr("自动 NR 仅支持一至两层列表的第一层");
     if(impl_->chain.mode!=engine::ChainMode::List||engine::currentNrRuntime(s.nrRuntime)!=engine::NrRuntime::Ampere||s.sr||s.multiplier>1||temporal||
-       s.nrHoldStrength>0||s.color.enabled||s.additionalColorCount||s.antiAlias.enabled||s.additionalAntiAliasCount||s.beautyEnabled()||s.videoHdr.enabled||
+       s.nrHoldStrength>0||s.color.enabled||s.additionalColorCount||s.videoDenoiseEnabled||s.antiAlias.enabled||s.additionalAntiAliasCount||s.beautyEnabled()||s.videoHdr.enabled||
        s.opticalFlowBackend!=engine::OpticalFlowBackend::Nvidia||s.nrMotion!=engine::MotionSource::OpticalFlow||snapshot.capture||snapshot.image||snapshot.sourceHdr||
        (snapshot.sourceWidth&& (snapshot.sourceWidth!=1920||snapshot.sourceHeight!=1080)))
         return tr("需 1080p SDR 文件、SF 和 NVIDIA 光流；关闭超分、补帧、抗闪烁、调色、美颜及 HDR");
@@ -139,6 +203,8 @@ bool QmlPlayerBridge::setNrLayerParameter(int index,const QString& key,double va
         else if(key=="autoMask"&&value<=1)n.model.autoMask=int(value);
         else if(key=="uiCorrection"&&value<=1)n.model.uiCorrection=int(value);
         else if(key=="performance"&&value<=1&&engine::nrUsesPerformanceModel(n.runtime))n.model.performance=value!=0;
+        else if(key=="hdrHighlightProtection" && value<=1 && n.runtime!=engine::NrRuntime::LmxxfAmd)
+            n.model.hdrHighlightProtection=value!=0;
         else if(key=="temporal"&&value<=1)n.temporal=value!=0;
         else if(key=="correctionEnabled"&&value<=1)n.residual.correction.enabled=value!=0;
         else if(key=="correctionAuto"&&value<=1)n.residual.correction.automatic=value!=0;
@@ -219,7 +285,7 @@ void QmlPlayerBridge::emitChainChanged() {
     endExclusionMove(false);
     impl_->exclusionSelected=-1;
     emit chainChanged(); emit nrLayersChanged(); emit videoHdrParamsChanged();
-    emit antiAliasChanged(); emit beautyChanged(); emit colourParamsChanged(); emit protectionChanged();
+    emit videoDenoiseChanged(); emit antiAliasChanged(); emit beautyChanged(); emit colourParamsChanged(); emit protectionChanged();
     emit nrStabilizerChanged();
 }
 // Every chainChanged re-evaluated all chain-bound bindings on every page (the pro
@@ -427,7 +493,7 @@ int QmlPlayerBridge::addEffect(const QString& type) {
             auto projected = std::make_unique<engine::EffectChain>();
             if (oldLayout.project(*before, *projected).accepted) {
                 uint32_t predecessor = 0, next = impl_->layout.inputNext;
-                while (next > 1) {
+                while (next > 1 && info->type!=engine::EffectType::VideoDenoise) {
                     const int at = impl_->layout.indexOf(c, next);
                     const auto t = c.nodes[at].type;
                     if (t == engine::EffectType::FrameGeneration ||
@@ -519,6 +585,7 @@ int QmlPlayerBridge::addEffect(const QString& type) {
                 (c.nodes[i].type==engine::EffectType::Protection||c.nodes[i].type==engine::EffectType::NrStabilizer||c.nodes[i].type==engine::EffectType::VideoHdr))) { insertAt = i; break; }
         }
     }
+    if(wanted==engine::EffectType::VideoDenoise)insertAt=0;
     if(wanted==engine::EffectType::NrStabilizer)
         for(uint32_t i=0;i<c.nodeCount;++i)
             if(c.nodes[i].type==engine::EffectType::NrEnhance||c.nodes[i].type==engine::EffectType::Protection)insertAt=i+1;
@@ -544,7 +611,8 @@ int QmlPlayerBridge::addEffect(const QString& type) {
     c.nodes[insertAt].viewY = 40.0f + float(insertAt / 4) * 200.0f;
     ++c.nodeCount;
 
-    const bool live=c.mode==engine::ChainMode::Node||wanted==engine::EffectType::NrEnhance||wanted==engine::EffectType::Color;
+    const bool live=c.mode==engine::ChainMode::Node||wanted==engine::EffectType::NrEnhance||
+        wanted==engine::EffectType::Color||wanted==engine::EffectType::VideoDenoise;
     if(!impl_->revalidate(live)){
         const auto error=impl_->validation.message;c=before;impl_->selectedNr=selected;
         impl_->selectedColour=colourSelected;
@@ -615,6 +683,10 @@ bool QmlPlayerBridge::resetNode(uint id) {
         impl_->draftGlobals.dlssSrModel = defaults.dlssSrModel;
         impl_->draftGlobals.srPrescale = defaults.srPrescale;
         impl_->draftGlobals.srOutput = defaults.srOutput;
+        impl_->draftGlobals.smartSr = defaults.smartSr;
+        impl_->draftGlobals.vsrStrength = defaults.vsrStrength;
+        impl_->draftGlobals.fsrSrVersion = defaults.fsrSrVersion;
+        impl_->draftGlobals.fsrSrSharpness = defaults.fsrSrSharpness;
         impl_->draftGlobals.dualSrEnabled=false;impl_->draftGlobals.dualSrTarget=defaults.dualSrTarget;impl_->draftGlobals.dualSrQuality=defaults.dualSrQuality;
     }
     if (!impl_->revalidate(true, &previous)) {
@@ -763,6 +835,48 @@ bool QmlPlayerBridge::setEffectEnabled(int index, bool enabled) {
     }
     emitChainChanged();
     emit settingsChanged();
+    return true;
+}
+
+bool QmlPlayerBridge::videoDenoiseEnabled() const {
+    const auto* node=impl_->chain.firstOf(engine::EffectType::VideoDenoise);
+    return node&&node->enabled;
+}
+
+void QmlPlayerBridge::setVideoDenoiseEnabled(bool enabled) {
+    auto& chain=impl_->chain;
+    if(const auto* node=chain.firstOf(engine::EffectType::VideoDenoise))
+        setEffectEnabled(int(node-chain.nodes.data()),enabled);
+    else if(enabled)
+        addEffect(QStringLiteral("video-denoise"));
+}
+
+QVariantMap QmlPlayerBridge::videoDenoiseParams() const {
+    const auto* node=impl_->chain.firstOf(engine::EffectType::VideoDenoise);
+    const auto defaults=engine::VideoDenoiseSettings{};
+    const auto& values=node?node->videoDenoise:defaults;
+    return {{"luma",values.luma},{"chroma",values.chroma}};
+}
+
+bool QmlPlayerBridge::setVideoDenoiseStrength(const QString& channel,double value) {
+    auto* node=impl_->chain.firstOf(engine::EffectType::VideoDenoise);
+    if(!node||!std::isfinite(value)||value<0||value>1)return false;
+    auto& controls=node->videoDenoise;
+    const auto before=controls;
+    if(channel==QLatin1String("luma"))controls.luma=float(value);
+    else if(channel==QLatin1String("chroma"))controls.chroma=float(value);
+    else return false;
+    if(controls==before)return true;
+    const bool wasValid=chainValid();
+    if(!impl_->revalidate(true)){
+        const auto error=impl_->validation.message;
+        controls=before;
+        impl_->revalidate();
+        emit notice(uiText(error),true);
+        return false;
+    }
+    emit settingsChanged();
+    emitParameterChanged(&QmlPlayerBridge::videoDenoiseChanged,wasValid);
     return true;
 }
 

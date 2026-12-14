@@ -32,7 +32,8 @@ public:
                     const char* projectId,
                     const char* engineVersion,
                     Status& status,
-                    const std::wstring& priorityDirectory = {});
+                    const std::wstring& priorityDirectory = {},
+                    const std::wstring& vsrDirectory = {});
     void shutdown();
 
     bool initialized() const { return initialized_; }

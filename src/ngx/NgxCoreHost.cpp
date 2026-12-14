@@ -100,7 +100,8 @@ bool NgxCoreHost::initialize(ID3D12Device* device,
                              const char* projectId,
                              const char* engineVersion,
                              Status& status,
-                             const std::wstring& priorityDirectory)
+                             const std::wstring& priorityDirectory,
+                             const std::wstring& vsrDirectory)
 {
     if (initialized_) {
         status = Status::InvalidArgument;
@@ -114,10 +115,15 @@ bool NgxCoreHost::initialize(ID3D12Device* device,
     }
 
     const bool priority = !priorityDirectory.empty();
-    const wchar_t* featurePaths[] = { priority ? priorityDirectory.c_str() : runtimeDir.c_str(), runtimeDir.c_str() };
+    const wchar_t* featurePaths[3] = {};
+    unsigned pathCount=0;
+    if(priority)featurePaths[pathCount++]=priorityDirectory.c_str();
+    if(!vsrDirectory.empty()&&vsrDirectory!=runtimeDir&&vsrDirectory!=priorityDirectory)
+        featurePaths[pathCount++]=vsrDirectory.c_str();
+    featurePaths[pathCount++]=runtimeDir.c_str();
     NVSDK_NGX_FeatureCommonInfo common{};
     common.PathListInfo.Path = const_cast<const wchar_t**>(featurePaths);
-    common.PathListInfo.Length = priority ? 2 : 1;
+    common.PathListInfo.Length = pathCount;
     if (GetEnvironmentVariableW(L"VEYRA_TEST_NGX_VERBOSE", nullptr, 0)) {
         common.LoggingInfo.LoggingCallback = runtimeLog;
         common.LoggingInfo.MinimumLoggingLevel = NVSDK_NGX_LOGGING_LEVEL_ON;

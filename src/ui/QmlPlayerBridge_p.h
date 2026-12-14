@@ -1026,7 +1026,7 @@ struct QmlPlayerBridge::Impl {
         }
         settings.exportBitrateMbps = exportBitrateMbps;
         if (exportResolutionIndex >= 0) {
-            settings.sr = exportResolutionIndex != 0;
+            if(!engine::deblurVideoSr(settings.videoSrQuality))settings.sr = exportResolutionIndex != 0;
             if (settings.sr) {
                 switch (exportResolutionIndex) {
                 case 1: settings.srTarget = pipeline::SrTarget::Qhd; break;
@@ -1192,6 +1192,9 @@ struct QmlPlayerBridge::Impl {
                 s.srTarget = previous.srTarget; s.videoSrQuality = previous.videoSrQuality;
                 s.dlssSrModel = previous.dlssSrModel;
                 s.srPrescale = previous.srPrescale; s.srOutput = previous.srOutput;
+                s.smartSr = previous.smartSr;
+                s.vsrStrength = previous.vsrStrength;
+                s.fsrSrVersion = previous.fsrSrVersion; s.fsrSrSharpness = previous.fsrSrSharpness;
                 s.dualSrEnabled=previous.dualSrEnabled;s.dualSrTarget=previous.dualSrTarget;s.dualSrQuality=previous.dualSrQuality;
             }
             if (!projected->firstOf(engine::EffectType::FrameGeneration)){

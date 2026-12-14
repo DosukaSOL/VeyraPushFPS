@@ -156,6 +156,54 @@ target_compile_options(veyra_m3u_playlist_tests PRIVATE /utf-8)
 target_link_libraries(veyra_m3u_playlist_tests PRIVATE veyra_base)
 add_test(NAME veyra_m3u_playlist_tests COMMAND veyra_m3u_playlist_tests)
 
+# Custom: CM v2.9 / v4.0 trim decoding and CB1's Adaptive HDR Mapping table. Both
+# are pure arithmetic on values the pipeline already carries, so they can be checked
+# offline without a GPU or a Dolby Vision parser.
+add_executable(veyra_dovi_cm4_trim_tests tests/unit/DoviCm4TrimTests.cpp)
+target_compile_features(veyra_dovi_cm4_trim_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_dovi_cm4_trim_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_dovi_cm4_trim_tests PRIVATE /utf-8)
+
+add_executable(veyra_dovi_enhanced_curve_tests tests/unit/DoviEnhancedCurveTests.cpp)
+target_compile_features(veyra_dovi_enhanced_curve_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_dovi_enhanced_curve_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_dovi_enhanced_curve_tests PRIVATE /utf-8)
+
+# Dolby Vision Profile 7 enhancement-layer upsampling (ETSI GS CCM 001 Annex B).
+# Pure integer arithmetic, no GPU or FFmpeg needed. The expected values in the test
+# are worked out by hand from the spec (weight sums, edge replication, step-wise
+# clipping) rather than copied from the implementation.
+#
+# The test also reads shaders/YuvToLinearRgb.hlsl itself and compares the coefficients
+# written there against the spec text - a .dxil cannot run on the GPU offline, so what
+# can be verified is that "the .hlsl coefficients equal the spec". The path comes from
+# the build system (VEYRA_YUV_SHADER) instead of the test guessing a relative path.
+set(VEYRA_YUV_SHADER_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/YuvToLinearRgb.hlsl")
+add_executable(veyra_dovi_el_upsample_tests tests/unit/DoviElUpsampleTests.cpp)
+target_compile_features(veyra_dovi_el_upsample_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_dovi_el_upsample_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_dovi_el_upsample_tests PRIVATE /utf-8)
+target_compile_definitions(veyra_dovi_el_upsample_tests PRIVATE
+  "VEYRA_YUV_SHADER=\"${VEYRA_YUV_SHADER_SOURCE}\"")
+# Recompile the test when the shader changes, otherwise it reads stale logic.
+set_property(SOURCE tests/unit/DoviElUpsampleTests.cpp APPEND PROPERTY
+  OBJECT_DEPENDS "${VEYRA_YUV_SHADER_SOURCE}")
+
+# Content peak detection (mpv's hdr-compute-peak). Header-only arithmetic: the
+# detector is fed luminance samples and returns a percentile, so the whole thing is
+# checkable offline without a GPU. Assertions are written against the libplacebo
+# semantics the implementation mirrors (percentile, smoothing period, black cutoff,
+# scene-change window), not against the implementation itself.
+add_executable(veyra_content_peak_tests tests/unit/ContentPeakDetectTests.cpp)
+target_compile_features(veyra_content_peak_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_content_peak_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_content_peak_tests PRIVATE /utf-8)
+
+add_executable(veyra_ffx_version_select_tests tests/unit/FfxVersionSelectTests.cpp)
+target_compile_features(veyra_ffx_version_select_tests PRIVATE cxx_std_20)
+target_link_libraries(veyra_ffx_version_select_tests PRIVATE veyra_base)
+veyra_apply_warnings(veyra_ffx_version_select_tests)
+
 add_executable(veyra_logger_tests tests/unit/LoggerTests.cpp)
 target_compile_features(veyra_logger_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_logger_tests PRIVATE veyra_base)
@@ -176,8 +224,10 @@ add_library(veyra_gfx STATIC
   src/gfx/XessMfgUnlock.cpp
   src/gfx/XessPacing.cpp
   src/gfx/FsrFgPresenter.cpp
+  src/gfx/AmfVideoSrBackend.cpp
   src/gfx/AmfFrcBackend.cpp
   src/gfx/FsrSrBackend.cpp
+  src/gfx/XessSrBackend.cpp
 )
 veyra_apply_warnings(veyra_gfx)
 target_compile_features(veyra_gfx PUBLIC cxx_std_20)
@@ -193,11 +243,18 @@ if(EXISTS "${VEYRA_XESS_ROOT}/inc/xess_fg/xefg_swapchain_d3d12.h")
   target_include_directories(veyra_gfx PRIVATE "${VEYRA_XESS_ROOT}/inc")
   target_compile_definitions(veyra_gfx PRIVATE VEYRA_HAS_XESS=1)
 endif()
+if(EXISTS "${VEYRA_XESS_ROOT}/inc/xess/xess_d3d12.h")
+  target_include_directories(veyra_gfx PRIVATE "${VEYRA_XESS_ROOT}/inc")
+  target_compile_definitions(veyra_gfx PRIVATE VEYRA_HAS_XESS_SR=1)
+endif()
 # AMD AMF SDK headers (MIT) for AMD FRC; the runtime comes with the AMD driver.
 set(VEYRA_AMF_SDK_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party_local/amd/AMF-SDK-1.5.3" CACHE PATH "AMD AMF SDK (include/core, include/components)")
 if(EXISTS "${VEYRA_AMF_SDK_ROOT}/include/components/FRC.h")
   target_include_directories(veyra_gfx PRIVATE "${VEYRA_AMF_SDK_ROOT}/include")
   target_compile_definitions(veyra_gfx PRIVATE VEYRA_HAS_AMF=1)
+  if(EXISTS "${VEYRA_AMF_SDK_ROOT}/include/components/HQScaler.h")
+    target_compile_definitions(veyra_gfx PRIVATE VEYRA_HAS_AMF_HQ_SCALER=1)
+  endif()
   target_link_libraries(veyra_gfx PRIVATE ole32)
 else()
   message(STATUS "AMF SDK headers not found at ${VEYRA_AMF_SDK_ROOT}; AMD FRC is unavailable in this build")
@@ -314,6 +371,7 @@ veyra_add_compute_shader(veyra_shader_parity_decode ParityDecode)
 veyra_add_compute_shader(veyra_shader_rdna3_nr_decode Rdna3NrDecode)
 veyra_add_compute_shader(veyra_shader_hdr_video_sr HdrVideoSrRestore)
 veyra_add_compute_shader(veyra_shader_sr_resolve SrResolve)
+veyra_add_compute_shader_variant(veyra_shader_sr_resolve_2x SrResolve SrResolve2x VEYRA_RESOLVE_2X)
 veyra_add_compute_shader(veyra_shader_hdr_amd_nr_encode HdrAmdNrEncode)
 veyra_add_compute_shader(veyra_shader_hdr_amd_nr_restore HdrAmdNrRestore)
 if(VEYRA_ENABLE_EXPERIMENTAL_DLSSNR)
@@ -383,6 +441,10 @@ veyra_add_compute_shader_variant(veyra_shader_y210_input PackedCaptureToLinear Y
 add_dependencies(veyra_shader_rgb_to_linear veyra_shader_yuy2_to_linear)
 # ScaleBlit: working frame -> swapchain backbuffer (Phase 6 present path).
 veyra_add_compute_shader(veyra_shader_scale_blit ScaleBlit)
+# Smart SR: descale (inverse of a source's own bilinear upscale) and render detection probes.
+veyra_add_compute_shader(veyra_shader_smart_sr_reduce SmartSrReduce)
+veyra_add_compute_shader(veyra_shader_smart_sr_probe_reduce SmartSrProbeReduce)
+veyra_add_compute_shader(veyra_shader_smart_sr_probe_residual SmartSrProbeResidual)
 enable_testing()
 add_subdirectory(tests/screenshot-alpha)
 veyra_add_compute_shader(veyra_shader_effect_exclusion EffectExclusion)
@@ -431,6 +493,17 @@ veyra_add_compute_shader(veyra_shader_hdr_coverage HdrCurveCoverage)
 # NvofDensify: SHORT2 S10.5 raw flow -> workingExtent float2 + confidence.
 veyra_add_compute_shader(veyra_shader_nvof_densify NvofDensify)
 veyra_add_compute_shader(veyra_shader_nr_downsample NrDownsample)
+veyra_add_compute_shader(veyra_shader_amd_pyr_luma AmdPyrLuma)
+veyra_add_compute_shader(veyra_shader_amd_pyr_down AmdPyrDown)
+veyra_add_compute_shader(veyra_shader_amd_phase_fft AmdPhaseFft)
+veyra_add_compute_shader(veyra_shader_amd_phase_cross AmdPhaseCross)
+veyra_add_compute_shader(veyra_shader_amd_phase_argmax AmdPhaseArgmax)
+veyra_add_compute_shader(veyra_shader_amd_object_win_search AmdObjectWinSearch)
+veyra_add_compute_shader(veyra_shader_amd_object_flow_final AmdObjectFlowFinal)
+veyra_add_compute_shader(veyra_shader_amd_object_plane_fit AmdObjectPlaneFit)
+veyra_add_compute_shader(veyra_shader_amd_object_plane_expand AmdObjectPlaneExpand)
+veyra_add_compute_shader(veyra_shader_amd_thin_grow AmdThinGrow)
+veyra_add_compute_shader(veyra_shader_amd_motion_blur AmdMotionBlur)
 veyra_add_compute_shader(veyra_shader_nr_residual NrResidualComposite)
 veyra_add_compute_shader(veyra_shader_nr_temporal NrTemporal)
 # Stage-5 output stabiliser (anti-flicker, default off).
@@ -617,6 +690,8 @@ add_dependencies(veyra_pipeline veyra_shader_color_grade veyra_shader_color_deta
 # Spatial anti-aliasing (#53): FXAA / SMAA / MLAA ported from SAOG0721/Magpie
 # d687997 (sources and notices: THIRD_PARTY_NOTICES.md). Quality tiers of one
 # source are separate .dxil variants.
+veyra_add_compute_shader(veyra_shader_video_denoise VideoDenoise)
+add_dependencies(veyra_pipeline veyra_shader_video_denoise)
 veyra_add_compute_shader(veyra_shader_aa_luma AaLuma)
 veyra_add_compute_shader_variant(veyra_shader_aa_fxaa3 AaFxaa AaFxaa3 FXAA_PRESET=3)
 veyra_add_compute_shader_variant(veyra_shader_aa_fxaa4 AaFxaa AaFxaa4 FXAA_PRESET=4)
@@ -778,12 +853,12 @@ endif()
 # EnhanceGraph (the real GPU chain) needs the NGX + NVOF backends; wire it
 # into veyra_pipeline only when both exist so bare contract builds still work.
 if(TARGET veyra_ngx AND TARGET veyra_nvof AND VEYRA_FFMPEG_ROOT)
-  target_sources(veyra_pipeline PRIVATE src/pipeline/EnhanceGraph.cpp src/pipeline/NrTemporalPass.cpp src/pipeline/NrHoldPass.cpp src/pipeline/NrReusePass.cpp src/core/SceneCadenceAnalyzer.cpp)
+  target_sources(veyra_pipeline PRIVATE src/pipeline/EnhanceGraph.cpp src/pipeline/AmdFlowPyramid.cpp src/pipeline/NrTemporalPass.cpp src/pipeline/NrHoldPass.cpp src/pipeline/NrReusePass.cpp src/core/SceneCadenceAnalyzer.cpp)
   target_include_directories(veyra_pipeline PRIVATE ${FFMPEG_INCLUDE_DIRS})
   target_link_libraries(veyra_pipeline PRIVATE veyra_ngx veyra_nvof ${FFMPEG_LIBRARIES})
   add_dependencies(veyra_pipeline
     veyra_shader_yuv_to_rgb veyra_shader_rgb_to_linear veyra_shader_parity_encode
-    veyra_shader_parity_decode veyra_shader_scale_blit
+    veyra_shader_parity_decode veyra_shader_scale_blit veyra_shader_smart_sr_reduce veyra_shader_smart_sr_probe_reduce veyra_shader_smart_sr_probe_residual
     veyra_shader_hdr_amd_nr_encode veyra_shader_hdr_amd_nr_restore
     veyra_shader_nv12_upload veyra_shader_nvof_densify veyra_shader_packed_capture veyra_shader_p210_input veyra_shader_y210_input)
 endif()
@@ -895,7 +970,8 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
 
   # veyra_sources: product input sources (Playbook R3/R7). MediaFileSource
   # composes veyra_media; no second decode implementation exists.
-  add_dependencies(veyra_pipeline veyra_shader_push_overlay veyra_shader_push_overlay_fill veyra_shader_push_overlay_compose veyra_shader_push_hud_lock_update veyra_shader_push_hud_lock_compose veyra_shader_push_hud_still veyra_shader_push_compare_sbs veyra_shader_push_compare_vertical veyra_shader_push_compare_raw veyra_shader_push_compare_overlay veyra_shader_push_layer_blend veyra_shader_push_canvas_convert veyra_shader_push_ambient_down veyra_shader_push_ambient_blur veyra_shader_effect_exclusion veyra_shader_sr_resolve veyra_shader_nr_downsample veyra_shader_nr_residual veyra_shader_nr_temporal veyra_shader_nr_hold veyra_shader_nr_reuse_compose veyra_shader_nr_reuse_warp veyra_shader_flow_adapt veyra_shader_flow_refine veyra_shader_flow_fill veyra_shader_flow_claim veyra_shader_vfg_shot_change)
+  add_dependencies(veyra_pipeline veyra_shader_amd_pyr_luma veyra_shader_amd_pyr_down veyra_shader_amd_phase_fft veyra_shader_amd_phase_cross veyra_shader_amd_phase_argmax veyra_shader_amd_object_win_search veyra_shader_amd_object_flow_final veyra_shader_amd_object_plane_fit veyra_shader_amd_object_plane_expand veyra_shader_amd_thin_grow veyra_shader_amd_motion_blur)
+  add_dependencies(veyra_pipeline veyra_shader_push_overlay veyra_shader_push_overlay_fill veyra_shader_push_overlay_compose veyra_shader_push_hud_lock_update veyra_shader_push_hud_lock_compose veyra_shader_push_hud_still veyra_shader_push_compare_sbs veyra_shader_push_compare_vertical veyra_shader_push_compare_raw veyra_shader_push_compare_overlay veyra_shader_push_layer_blend veyra_shader_push_canvas_convert veyra_shader_push_ambient_down veyra_shader_push_ambient_blur veyra_shader_effect_exclusion veyra_shader_sr_resolve veyra_shader_sr_resolve_2x veyra_shader_nr_downsample veyra_shader_nr_residual veyra_shader_nr_temporal veyra_shader_nr_hold veyra_shader_nr_reuse_compose veyra_shader_nr_reuse_warp veyra_shader_flow_adapt veyra_shader_flow_refine veyra_shader_flow_fill veyra_shader_flow_claim veyra_shader_vfg_shot_change)
   add_library(veyra_sources STATIC
     src/source/NativeCaptureSink.cpp
     src/source/MediaFileSource.cpp
@@ -2139,7 +2215,7 @@ add_executable(veyra_sr_reconstruction_tests tests/integration/SrReconstructionT
   target_link_libraries(veyra_repair_fg_tests PRIVATE veyra_pipeline veyra_sinks veyra_nvof)
 
   # Headless quality-core runner (Playbook R3.3): the phase5 gate's quality
-  add_library(veyra_engine STATIC src/engine/CaptureDriverWorker.cpp src/engine/EngineController.cpp src/engine/CaptureGraphPreparation.cpp src/engine/EngineWatchdog.cpp src/engine/PreviewGpuSession.cpp src/engine/EngineControllerImage.cpp src/engine/PosterFrame.cpp src/engine/EffectChain.cpp src/engine/PresetLibrary.cpp src/ui/PlayerUiFacade.cpp src/engine/TiledImageProcessor.cpp src/engine/PresetStore.cpp src/engine/VideoPresenter.cpp src/engine/PushMeasureClockDraw.cpp src/engine/DisplayStateService.cpp src/engine/VideoExportJob.cpp src/engine/ExportStreams.cpp src/engine/ExportQueue.cpp src/engine/ExportJobManager.cpp src/engine/Subtitles.cpp src/engine/FgCompatibilityProbe.cpp src/engine/LiveRecorder.cpp src/engine/PushPartWriter.cpp src/engine/ReplayBuffer.cpp src/engine/MicrophoneCapture.cpp src/engine/PushHud.cpp src/engine/PushHudSampler.cpp src/engine/RecordingCompare.cpp src/engine/RecordingComparePlan.cpp src/engine/LiveStream.cpp src/engine/Mp4Finalize.cpp src/engine/PushAudioMix.cpp src/engine/PushStreamOverlay.cpp src/engine/PushLayerSources.cpp src/engine/PushLayerSourcesShape.cpp src/engine/PushAuxAudio.cpp src/engine/PushAuxFifo.cpp src/engine/PushQuality.cpp src/engine/PushQualityProbe.cpp src/engine/PushInputLatency.cpp src/engine/PushInputLatencyProbe.cpp)
+  add_library(veyra_engine STATIC src/engine/CaptureDriverWorker.cpp src/engine/LiveScreenshot.cpp src/engine/EngineController.cpp src/engine/CaptureGraphPreparation.cpp src/engine/EngineWatchdog.cpp src/engine/PreviewGpuSession.cpp src/engine/EngineControllerImage.cpp src/engine/PosterFrame.cpp src/engine/EffectChain.cpp src/engine/PresetLibrary.cpp src/ui/PlayerUiFacade.cpp src/engine/TiledImageProcessor.cpp src/engine/PresetStore.cpp src/engine/VideoPresenter.cpp src/engine/PushMeasureClockDraw.cpp src/engine/DisplayStateService.cpp src/engine/VideoExportJob.cpp src/engine/ExportStreams.cpp src/engine/ExportQueue.cpp src/engine/ExportJobManager.cpp src/engine/Subtitles.cpp src/engine/FgCompatibilityProbe.cpp src/engine/LiveRecorder.cpp src/engine/PushPartWriter.cpp src/engine/ReplayBuffer.cpp src/engine/MicrophoneCapture.cpp src/engine/PushHud.cpp src/engine/PushHudSampler.cpp src/engine/RecordingCompare.cpp src/engine/RecordingComparePlan.cpp src/engine/LiveStream.cpp src/engine/Mp4Finalize.cpp src/engine/PushAudioMix.cpp src/engine/PushStreamOverlay.cpp src/engine/PushLayerSources.cpp src/engine/PushLayerSourcesShape.cpp src/engine/PushAuxAudio.cpp src/engine/PushAuxFifo.cpp src/engine/PushQuality.cpp src/engine/PushQualityProbe.cpp src/engine/PushInputLatency.cpp src/engine/PushInputLatencyProbe.cpp)
   target_sources(veyra_pipeline PRIVATE src/guidance/AmdOpticalFlow.cpp
     src/guidance/GpuDisOpticalFlow.cpp third_party/gpu-dis/src/gpu/native_strict_dis_provider.cpp)
   target_include_directories(veyra_pipeline PRIVATE third_party/gpu-dis/src/gpu)
@@ -2461,7 +2537,7 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
     ${FFMPEG_LIBRARIES} psapi dxgi shell32)
   add_dependencies(veyra_quality_probe
     veyra_shader_yuv_to_rgb veyra_shader_parity_encode
-    veyra_shader_parity_decode veyra_shader_scale_blit
+    veyra_shader_parity_decode veyra_shader_scale_blit veyra_shader_smart_sr_reduce veyra_shader_smart_sr_probe_reduce veyra_shader_smart_sr_probe_residual
     veyra_shader_nv12_upload veyra_shader_nvof_densify)
 
   # UI migration guard: per-frame output hashes for fixed stage configurations.
@@ -2503,7 +2579,7 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
       ${FFMPEG_LIBRARIES} psapi ole32 mmdevapi avrt)
     add_dependencies(veyra_player_probe
       veyra_shader_yuv_to_rgb veyra_shader_parity_encode
-      veyra_shader_parity_decode veyra_shader_scale_blit veyra_shader_nv12_upload
+      veyra_shader_parity_decode veyra_shader_scale_blit veyra_shader_smart_sr_reduce veyra_shader_smart_sr_probe_reduce veyra_shader_smart_sr_probe_residual veyra_shader_nv12_upload
       veyra_shader_present_blit veyra_shader_nvof_densify)
   endif()
 endif()

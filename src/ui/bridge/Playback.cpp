@@ -317,8 +317,9 @@ void QmlPlayerBridge::openDirectPath(const QString& path) {
     options.network.autoReconnect=impl_->prefBool("networkAutoReconnect",true);
     options.network.timeshiftSeconds=impl_->prefInt("networkTimeshift",0);
     options.network.corrupt=media::corruptPolicyFromId(impl_->prefString("networkCorrupt").toStdString());
-    // "HLG auto-detect", read at open like the options above.
-    options.iptvHlgCompatibility = impl_->prefBool("iptvHlgCompatibility", false);
+    // "HLG auto-detect", read at open like the options above. Stored as an int
+    // preference; older builds wrote a bool, which prefInt maps to 0/1, clamped 0..2.
+    options.iptvHlgMode = static_cast<source::IptvHlgMode>(iptvHlgMode());
     impl_->engine.open(impl_->videoWindow, wide, options);
     impl_->openingSessionId = impl_->engine.snapshot().sessionId;
     impl_->playlistSession = network && !impl_->playlist->containsPath(path) ? 0 : impl_->openingSessionId;
@@ -485,7 +486,11 @@ bool QmlPlayerBridge::takeScreenshot() {
     const QString name = QStringLiteral("pushfps-%1.png")
                              .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")));
     const QString path = QDir(folder).filePath(name);
-    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)));
+    const QString modeStr = hdrScreenshotMode();
+    const auto hdrMode = modeStr == QLatin1String("both") ? sink::HdrScreenshotMode::Both
+        : modeStr == QLatin1String("hdr") ? sink::HdrScreenshotMode::HdrOnly
+        : sink::HdrScreenshotMode::AutoSdr;
+    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),hdrMode);
     impl_->pendingScreenshot=path;
     impl_->pendingScreenshotDeadline=QDateTime::currentMSecsSinceEpoch()+30000;
     impl_->lastScreenshot.clear();

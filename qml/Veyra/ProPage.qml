@@ -120,6 +120,17 @@ VPage {
     }
     Connections { target: Theme; function onModernChanged() { root.followDesign() } }
     property int selectedEffect: -1
+    // The list cards in processing order. Smart SR runs anti-aliasing behind the
+    // SR / NR / beauty group instead of in front of SR (compileChainExecutionPlan).
+    readonly property bool smartSrOrder: veyra.smartSrRunning === true && veyra.nodeMode !== 1
+    function processingOrder(chain, smartSr) {
+        if (!smartSr) return chain
+        const last = ["video-hdr", "exclusion", "frame-generation"]
+        const rest = chain.filter(n => n.type !== "aa")
+        let at = rest.findIndex(n => last.indexOf(n.type) >= 0)
+        if (at < 0) at = rest.length
+        return rest.slice(0, at).concat(chain.filter(n => n.type === "aa"), rest.slice(at))
+    }
     // 处理顺序 "点击定位": switch to the chip's tab, open its card and scroll
     // the inspector so the card sits at the top.
     function locateNode(chip) {
@@ -131,6 +142,7 @@ VPage {
             tab = "quality"
             if (chip.type === "sr") target = "list-sr"
             else if (chip.type === "aa") target = "list-anti-alias"
+            else if (chip.type === "video-denoise") target = "list-video-denoise"
             else if (chip.type === "video-hdr") target = "list-video-hdr"
             else if (chip.type === "protection") { nrStage.open = true; target = "list-global-protection" }
             else if (chip.type === "beauty") {
@@ -1498,7 +1510,7 @@ VPage {
                             }
                         }
                         Repeater {
-                            model: veyra.chain
+                            model: root.processingOrder(veyra.chain, root.smartSrOrder)
                             delegate: Row {
                                 required property var modelData
                                 spacing: 2
@@ -1575,6 +1587,24 @@ VPage {
                         // The design builds the inspector from accordion cards, not
                         // flat rows: an icon, a title, a live summary line, a switch
                         // and a chevron, with nested groups inside.
+                        VAccordion {
+                            objectName: "list-video-denoise"
+                            Layout.fillWidth: true
+                            glyph: "sparkles"
+                            hue: "#62CDB7"
+                            title: qsTr("视频降噪")
+                            summary: veyra.videoDenoiseEnabled ? qsTr("已开启") : qsTr("已关闭")
+                            on: !!veyra.videoDenoiseEnabled
+                            onToggled: checked => veyra.videoDenoiseEnabled = checked
+
+                            VideoDenoiseEditor {
+                                Layout.fillWidth: true
+                                namePrefix: "list-denoise"
+                                params: veyra.videoDenoiseParams || ({})
+                                enabled: !!veyra.videoDenoiseEnabled
+                                onEdited: (channel, amount) => veyra.setVideoDenoiseStrength(channel, amount)
+                            }
+                        }
                         // Spatial anti-aliasing (#53) runs at source size right after the
                         // input conversion, in front of SR, so jaggies are never enlarged.
                         VAccordion {
@@ -1611,9 +1641,10 @@ VPage {
                             // Base target, then the supersample shrink (RTX Video SR), or the double SR
                             // reduction and second target while double SR is on (any algorithm), then the
                             // tier and the second algorithm. Each kept value is hidden while its mode is off.
+                            readonly property bool deblur: veyra.srAlgorithmOf(veyra.videoSrQuality) === "rtx-db"
                             readonly property bool rtxVideoSr: veyra.srAlgorithmOf(veyra.videoSrQuality).startsWith("rtx")
-                            readonly property bool supersampleShown: !veyra.dualSrEnabled && veyra.srOutput > 0 && rtxVideoSr
-                            readonly property bool dualShown: veyra.dualSrEnabled && veyra.srPrescale > 0
+                            readonly property bool supersampleShown: !deblur && !veyra.dualSrEnabled && veyra.srOutput > 0 && rtxVideoSr
+                            readonly property bool dualShown: !deblur && veyra.dualSrEnabled && veyra.srPrescale > 0
                             // "高码率 超高" for an RTX family, the algorithm name for DLSS SR / FSR.
                             readonly property string secondLabel: veyra.srQualityLabel(veyra.dualSrQuality, true)
                                 || veyra.srBackendChoices?.find(o => o.id === veyra.srAlgorithmOf(veyra.dualSrQuality))?.label || ""
@@ -1636,7 +1667,7 @@ VPage {
                                 label: qsTr("DLSS 模型")
                                 hint: qsTr("K 保留原有模型；M、L 为 DLSS 4.5。L 针对较低输入分辨率，实际画质与耗时取决于片源。")
                                 // Also the model of a DLSS SR second pass under double SR.
-                                visible: veyra.videoSrQuality === 0 || (veyra.dualSrEnabled && veyra.dualSrQuality === 0)
+                                visible: veyra.videoSrQuality === 0 || (veyra.srAlgorithmOf(veyra.videoSrQuality) !== "rtx-db" && veyra.dualSrEnabled && veyra.dualSrQuality === 0)
                                 enabled: Support.available(veyra, "sr0")
                                 VSelect {
                                     objectName: "list-dlss-sr-model"
@@ -2482,6 +2513,25 @@ VPage {
                                         objectName: "list-amd-half"
                                         checked: veyra.amdFlowHalf
                                         onToggled: checked => veyra.amdFlowHalf = checked
+                                    }
+                                }
+                                VRow {
+                                    visible: veyra.opticalFlowChoice === 0
+                                    label: qsTr("NVIDIA 光流网格")
+                                    VSeg {
+                                        objectName: "list-nvof-grid"
+                                        options: [4,2,1].map(n => ({id:String(n),label:n+"×"+n}))
+                                        current: String(veyra.nvidiaFlowGrid || 4)
+                                        onPicked: id => veyra.nvidiaFlowGrid = Number(id)
+                                    }
+                                }
+                                VRow {
+                                    visible: veyra.opticalFlowChoice === 1
+                                    label: qsTr("AMD 前景稳流（实验）")
+                                    VSwitch {
+                                        objectName: "list-amd-foreground"
+                                        checked: veyra.amdFlowObject
+                                        onToggled: checked => veyra.amdFlowObject = checked
                                     }
                                 }
                                 VRow {

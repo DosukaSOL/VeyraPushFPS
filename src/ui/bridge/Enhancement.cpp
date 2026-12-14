@@ -47,13 +47,15 @@ bool QmlPlayerBridge::dualSrEnabled() const { return settings().dualSrEnabled; }
 void QmlPlayerBridge::setDualSrEnabled(bool enabled){
     auto s=settings();if(s.dualSrEnabled==enabled)return;
     // PushFPS: NVIDIA Image Scaling is a single SR pass.
+    if(enabled&&engine::deblurVideoSr(s.videoSrQuality)){emit settingsChanged();return;}
     if(enabled&&s.videoSrQuality==engine::kVideoSrNis){emit notice(tr("NVIDIA Image Scaling 只能单次超分，请先换用其他超分算法"),true);emit settingsChanged();return;}
     s.dualSrEnabled=enabled;
     if(enabled){
         // A kept second algorithm this adapter cannot run follows the base
         // (an AMD card starts FSR -> FSR instead of a dead RTX choice).
         const auto cap=effectCapabilities().value("sr"+QString::number(s.dualSrQuality)).toMap();
-        if(!cap.value("available").toBool())s.dualSrQuality=s.videoSrQuality;
+        if(!cap.value("available").toBool()||engine::deblurVideoSr(s.dualSrQuality)||s.dualSrQuality==engine::kVideoSrNis)
+            s.dualSrQuality=s.videoSrQuality;
         // A kept supersample shrink is inactive under double SR and returns when it is off.
         if(s.srPrescale==pipeline::SrPrescale::Off)s.srPrescale=pipeline::SrPrescale::P1080;
     }
@@ -72,6 +74,7 @@ int QmlPlayerBridge::dualSrQuality() const {return int(settings().dualSrQuality)
 // tier, or FSR - independent of the base.
 void QmlPlayerBridge::setDualSrQuality(int quality){
     if(quality<0||!engine::validVideoSrQuality(unsigned(quality)))return;
+    if(engine::deblurVideoSr(unsigned(quality)))return;
     if(unsigned(quality)==engine::kVideoSrNis){emit notice(tr("NVIDIA Image Scaling 只能单次超分，请先换用其他超分算法"),true);return;}
     const auto cap=effectCapabilities().value("sr"+QString::number(quality)).toMap();
     if(!cap.value("available").toBool()){emit notice(cap.value("reason").toString(),true);return;}
@@ -84,6 +87,7 @@ void QmlPlayerBridge::setDualSrQuality(int quality){
 QString QmlPlayerBridge::srAlgorithmOf(int quality) const {
     if(quality<0||!engine::rtxVideoSr(unsigned(quality)))return QString::number(quality);
     switch(engine::videoSrFamily(unsigned(quality))){
+    case engine::VideoSrFamily::Deblur:return QStringLiteral("rtx-db");
     case engine::VideoSrFamily::HighBitrate:return QStringLiteral("rtx-hb");
     case engine::VideoSrFamily::Streaming:return QStringLiteral("rtx-st");
     default:return QStringLiteral("rtx");
@@ -96,6 +100,7 @@ int QmlPlayerBridge::srTierOf(int quality) const {
 // there is no tier yet, so an RTX family starts at the default medium tier.
 int QmlPlayerBridge::srQualityFor(const QString& algorithm,int tier) const {
     const auto family=algorithm==QLatin1String("rtx")?std::optional(engine::VideoSrFamily::Standard):
+        algorithm==QLatin1String("rtx-db")?std::optional(engine::VideoSrFamily::Deblur):
         algorithm==QLatin1String("rtx-hb")?std::optional(engine::VideoSrFamily::HighBitrate):
         algorithm==QLatin1String("rtx-st")?std::optional(engine::VideoSrFamily::Streaming):std::nullopt;
     if(family)return int(engine::videoSrQualityFor(*family,tier>=1&&tier<=4?unsigned(tier):engine::kDefaultVideoSrQuality));
@@ -117,9 +122,48 @@ QString QmlPlayerBridge::srQualityLabel(int quality,bool withFamily) const {
     const QString tier=tiers[engine::videoSrTier(unsigned(quality))-1];
     if(!withFamily)return tier;
     const auto family=engine::videoSrFamily(unsigned(quality));
-    return (family==engine::VideoSrFamily::HighBitrate?tr("高码率"):family==engine::VideoSrFamily::Streaming?tr("流媒体"):tr("标准"))+QLatin1Char(' ')+tier;
+    return (family==engine::VideoSrFamily::Deblur?QStringLiteral("1:1 AI Deblur"):family==engine::VideoSrFamily::HighBitrate?tr("高码率"):family==engine::VideoSrFamily::Streaming?tr("流媒体"):tr("标准"))+QLatin1Char(' ')+tier;
 }
 int QmlPlayerBridge::srOutput() const { return int(settings().srOutput); }
+int QmlPlayerBridge::fsrSrSharpness() const { return int(settings().fsrSrSharpness); }
+void QmlPlayerBridge::setFsrSrSharpness(int value) {
+    if(value<0||value>100)return;
+    auto s=settings();
+    if(s.fsrSrSharpness==unsigned(value))return;
+    s.fsrSrSharpness=unsigned(value);
+    if(impl_->commit(s))emit settingsChanged();
+}
+int QmlPlayerBridge::fsrSrVersion() const { return int(settings().fsrSrVersion); }
+void QmlPlayerBridge::setFsrSrVersion(int value) {
+    if(value<0||value>=int(engine::kFsrSrVersionCount))return;
+    auto s=settings();
+    const auto version=static_cast<engine::FsrSrVersion>(value);
+    if(s.fsrSrVersion==version)return;
+    s.fsrSrVersion=version;
+    if(impl_->commit(std::move(s)))emit settingsChanged();
+}
+QString QmlPlayerBridge::fsrSrProviderText() const {
+    const auto& v=impl_->snapshot.fsrSrProviderVersion;
+    if(!impl_->snapshot.running||!impl_->snapshot.srActive||v.empty()||v=="unknown")return {};
+    return QString::fromStdString(v);
+}
+int QmlPlayerBridge::vsrStrength() const {return int(settings().vsrStrength);}
+void QmlPlayerBridge::setVsrStrength(int value) {
+    auto s=settings();
+    const auto strength=unsigned(std::clamp(value,0,100));
+    if(strength==s.vsrStrength)return;
+    s.vsrStrength=strength;
+    if(impl_->commit(s))emit settingsChanged();
+}
+bool QmlPlayerBridge::smartSr() const { return settings().smartSr; }
+// Smart SR descales and enlarges with the standard RTX Video SR family (NGX) only.
+void QmlPlayerBridge::setSmartSr(bool enabled) {
+    auto s = settings();
+    if (s.smartSr == enabled) return;
+    if (enabled && !engine::ngxVideoSr(s.videoSrQuality)) { emit notice(tr("智能超分目前仅支持 RTX 视频超分（标准）"), true); return; }
+    s.smartSr = enabled;
+    if (impl_->commit(s)) emit settingsChanged();
+}
 // The double SR reduction works with every SR backend; the supersample shrink
 // runs on RTX Video SR (every family) only.
 void QmlPlayerBridge::setSrPrescale(int value) {
@@ -826,7 +870,8 @@ bool QmlPlayerBridge::setAntiAliasParameter(const QString& key, double value) {
     if (c.mode != engine::ChainMode::List) { emit notice(tr("请先添加抗锯齿节点"), true); return false; }
     // The list card's instance exists once it is used, stored after the grades
     // where toChain() puts it; the list order (compileChainExecutionPlan) runs it
-    // behind the NR group when NR is on and in front of SR otherwise.
+    // behind the NR group when NR is on and in front of SR otherwise (behind it
+    // for smart SR).
     engine::ChainNode node; node.type = engine::EffectType::AntiAliasing;
     bool enabled = false;
     if (!applyAntiAliasKey(node.aa, enabled, key, value)) return false;

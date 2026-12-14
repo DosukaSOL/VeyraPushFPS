@@ -396,6 +396,13 @@ never committed to source control and is not endorsed by NVIDIA.
 
 ## AMD FidelityFX Optical Flow
 
+The optional foreground refinement in `src/pipeline/AmdFlowPyramid.cpp`, its
+header and the AmdPyr, AmdPhase, AmdObject, AmdThinGrow and AmdMotionBlur
+shaders is adapted from elefterian's [Veyra issue 391](https://github.com/Likely7/Veyra-NRVideo/issues/391)
+object-8 patch `32bd05cbbfbe2454e6bc5a488d5e147394e0d90e` under GPL-3.0-only.
+The PushFPS integration uses fixed previous/current slots and preserves
+the original optical flow path when refinement is off or unavailable.
+
 FidelityFX SDK 1.1.4, upstream commit `c6efa6bf7f2027b3ec94f28578bb5965eabb9e55`, https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK . The optical-flow and DX12 backend libraries are statically linked. Copyright (C) 2024 Advanced Micro Devices, Inc.; MIT license, reproduced in the package's `licenses/AMD_FIDELITYFX_LICENSE.txt`. This is optical flow, not AMD NR or AMD super resolution.
 
 ## Microsoft Visual C++ Runtime
@@ -1438,3 +1445,21 @@ licenses/xbox/veyra-xbox-player.js.LICENSE.txt for the player, events and three.
 - S08 (`085056bbdfaf7293f6023ba013680af7a8ff05e9`, `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`, `f0c2d62795e9501af1b54d1b45078ee83718ad4c`, `079b7f622e81f2e395743eef20647235c1aaa4e2`). Add the optional WebView2 host, MIT XStreaming-player script, HQ requests and stream selection. Adapt V2 to the PushFPS decoder, 4 ms controller mixer and 1440p request. Use native V1 for HDMI controls and when the WebView2 SDK or runtime is absent. The SDK stays outside Git.
 
 - S09 (`9a5e50abaf24755755bb4617998cf487b75696eb`, `4bd4dcad9595b0a8236420c595909b5e47e925a2`). Keep four-channel audio on the unique DualSense endpoint. Route haptics to rate-limited motor envelopes after endpoint loss or a failed write, defer to legacy rumble, and retry native audio after device changes. Keep PushFPS pad selection, focus and calibration behavior, and update the boundary fixture to exercise its ControllerQueue.
+
+## Picture enhancements from Veyra
+
+Ported from [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo) under GPL-3.0. The per-change commit records list the adapted files. No runtime or model is included.
+
+- Filter presentation and graph reductions with Lanczos-2 AA (`f5c56a58`).
+- Offer opt-in 8-bit IPTV HLG detection through the decoded first frame (`12dbba2e`).
+- Support dual SDR and HDR screenshots with live-frame readback (`afed5ec5`, `96e9ae74`, `d488ec2e`).
+- Upsample Dolby Vision EL and guard HDR expansion with measured peaks (`87eb513f`, `d9db3fb9`, `20f6d31c`, `30130287`).
+- Guard shared motion and GPU context lifetimes during effect changes (`b1ef63aa`).
+- Add per-frame bilateral luma and chroma denoising to both editors (`72616fa3`, `cc20d5d3`).
+- Detect and reverse one or two scaling passes before RTX Video SR (`85c0f3e0`, `b243d8f5`, `1858b020`, `0ef42163`).
+- Integrate Intel XeSS upscaling without changing NIS preset IDs (`cf68fcaa`, `1daf4093`).
+- Run AMF HQ video scaling on AMD in either SR pass (`41373ef1`, `b9a63401`, `2f8125de`).
+- Expose 1:1 RTX Deblur and native model strength when VSR supports it (`5fc96216`, `28348abe`, `a5934c85`, `bef12e38`).
+- Select FidelityFX SR providers and expose optional SDK RCAS (`df8af568`, `e2da5a4c`).
+- Add per-layer NR residual controls with switchable recipes and undo (`dbb1ed8e`).
+- Negotiate NVOF grids and opt into AMD foreground motion refinement (`2f8125de`, `54f1fc41`, `dbb1ed8e`).

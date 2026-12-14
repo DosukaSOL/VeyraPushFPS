@@ -65,6 +65,25 @@ std::wstring VfgBackend::runtimeDirectory(const std::wstring& root){
     for(const auto& directory:choices)if(regularFile(directory/L"NVVideoEffects.dll"))return directory.lexically_normal().wstring();
     return choices[0].lexically_normal().wstring();
 }
+// Detect the optional model-strength API without loading a module on the UI thread.
+std::wstring VfgBackend::nativeVsrDirectory(const std::wstring& root){
+    for(const auto& directory:{runtimeDirectory(root),root}){
+        if(!fs::path(directory).is_absolute())continue;
+        const auto dll=fs::path(directory)/L"nvngx_vsr.dll";
+        DWORD ignored=0;
+        const auto bytes=GetFileVersionInfoSizeW(dll.c_str(),&ignored);
+        if(!bytes)continue;
+        std::vector<uint8_t> data(bytes);
+        if(!GetFileVersionInfoW(dll.c_str(),0,bytes,data.data()))continue;
+        VS_FIXEDFILEINFO* info=nullptr;
+        UINT size=0;
+        if(!VerQueryValueW(data.data(),L"\\",reinterpret_cast<void**>(&info),&size)||
+           !info||size<sizeof(*info)||info->dwSignature!=VS_FFI_SIGNATURE)continue;
+        const auto version=(uint64_t(info->dwFileVersionMS)<<32)|info->dwFileVersionLS;
+        if(version>=0x0001000800030000ULL)return directory;
+    }
+    return {};
+}
 bool VfgBackend::runtimeAvailable(const std::wstring& root){
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
     const auto directory=runtimeDirectory(root);

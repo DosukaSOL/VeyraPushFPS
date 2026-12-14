@@ -20,6 +20,12 @@ bool NvOfSession::builtWithSdk() { return false; }
 
 NvOfSession::~NvOfSession() = default;
 
+bool NvOfSession::prepare(ID3D12Device*, uint32_t, uint32_t, uint32_t, Status& status, bool)
+{
+    status=Status::LoadLibraryFailure;
+    return false;
+}
+
 bool NvOfSession::initialize(ID3D12Device*, ID3D12Resource*, ID3D12Resource*, ID3D12Resource*, ID3D12Resource*,
                              const Desc&, Status& status)
 {
@@ -29,7 +35,7 @@ bool NvOfSession::initialize(ID3D12Device*, ID3D12Resource*, ID3D12Resource*, ID
     return false;
 }
 
-bool NvOfSession::execute(uint64_t, Status& status)
+bool NvOfSession::execute(uint64_t, Status& status, bool)
 {
     status = Status::DeviceFailure;
     return false;

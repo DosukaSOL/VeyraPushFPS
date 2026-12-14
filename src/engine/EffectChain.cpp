@@ -19,6 +19,7 @@ constexpr std::array<EffectInfo, effectTypeCount> kCatalog{{
     {EffectType::Beauty, effectTypeName(EffectType::Beauty), "美颜", kMaxBeautyInstances, true, false, false, false, false, false},
     {EffectType::NrStabilizer, effectTypeName(EffectType::NrStabilizer), "NR 输出稳定器", 1, false, false, false, false, false},
     {EffectType::Exclusion, effectTypeName(EffectType::Exclusion), "全效果剔除", 1, false, false, true, false, false},
+    {EffectType::VideoDenoise, effectTypeName(EffectType::VideoDenoise), "视频降噪"},
 }};
 } // namespace
 
@@ -248,6 +249,8 @@ ChainValidation validateChain(const EffectChain& chain) {
         if(node.type==EffectType::NrStabilizer&&(!std::isfinite(node.holdStrength)||node.holdStrength<0||node.holdStrength>1||
            !std::isfinite(node.holdTolerance)||node.holdTolerance<0||node.holdTolerance>1))
             return {false,"稳定器参数超出范围"};
+        if(node.type==EffectType::VideoDenoise&&!node.videoDenoise.valid())
+            return {false, "降噪强度超出范围"};
         if(node.type==EffectType::Beauty&&!node.beauty.validate().empty())
             return {false, "美颜参数超出范围"};
         ++seen[index];
@@ -328,9 +331,9 @@ EffectChain toChain(const EnhancementSettings& settings) {
         node.enabled = enabled;
         return node;
     };
-    // List order is the product order: colour (fused into the ingest shader),
-    // anti-aliasing (source size), SR, NR layers, protection, the beauty group,
-    // Video HDR, frame generation.
+    // Optional source-size denoising precedes the grade and enhancement stages.
+    if(settings.videoDenoiseEnabled||settings.videoDenoise!=VideoDenoiseSettings{})
+        append(EffectType::VideoDenoise,settings.videoDenoiseEnabled).videoDenoise=settings.videoDenoise;
     append(EffectType::Color, settings.color.enabled).color = settings.color;
     for(uint32_t i=0;i<std::min(settings.additionalColorCount,kMaxColorInstances-1);++i)
         append(EffectType::Color,settings.additionalColors[i].enabled).color=settings.additionalColors[i];
@@ -407,7 +410,8 @@ ChainValidation restoreRuntimeOrder(const EnhancementSettings& settings, const C
         uint32_t index = 0;
         while (index < source.nodeCount && (used[index] || source.nodes[index].type != order.types[i])) ++index;
         if (index == source.nodeCount) {
-            if(order.types[i]==EffectType::NrStabilizer||order.types[i]==EffectType::Exclusion){
+            if(order.types[i]==EffectType::NrStabilizer||order.types[i]==EffectType::Exclusion||
+               order.types[i]==EffectType::VideoDenoise){
                 restored.nodes[i]=ChainNode{};
                 restored.nodes[i].type=order.types[i];restored.nodes[i].enabled=false;
                 continue;
@@ -469,6 +473,8 @@ void fromChain(const EffectChain& chain, EnhancementSettings& settings) {
     settings.exclusion = ProtectionSettings{};
     if(chain.mode==ChainMode::Node)settings.nrHoldStrength=0;
     settings.videoHdr = VideoHdrSettings{};
+    settings.videoDenoiseEnabled = false;
+    settings.videoDenoise = {};
     settings.multiplier = 1;
     settings.fgStrictAdmission = chain.fgStrictAdmission;
     settings.fgAutoMultiplier = chain.fgAutoMultiplier;
@@ -547,6 +553,10 @@ void fromChain(const EffectChain& chain, EnhancementSettings& settings) {
             settings.exclusion=node.protection;
             settings.exclusion.enabled=node.enabled;
             break;
+        case EffectType::VideoDenoise:
+            settings.videoDenoiseEnabled = node.enabled;
+            settings.videoDenoise = node.videoDenoise;
+            break;
         case EffectType::Count:
             break;
         }
@@ -579,7 +589,7 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
     nrFirst = nrFirst && !request.stillImage && !request.exportJob;
     // SR processing is its evaluated size; a supersample shrink makes the step
     // output smaller than that.
-    const auto resolved = pipeline::ResolutionPlan::make(request.source,true,pipeline::NrSizePolicy::Native,true,0,
+    const auto resolved = pipeline::ResolutionPlan::make(request.source,!request.nativeDeblur,pipeline::NrSizePolicy::Native,true,0,
         request.srTarget,false,0,request.srPrescale,request.srOutput,request.dualSrEnabled,request.dualSrTarget);
     const pipeline::SrStageExtents srStage{resolved.srInput,resolved.srOutput,resolved.base};
     ChainExecutionPlan plan;
@@ -587,7 +597,7 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
     const auto append = [&](uint32_t index) {
         const auto& node = chain.nodes[index];
         if (!node.enabled) return;
-        if (node.type == EffectType::SuperResolution && !srStage.enlarges() && cursor == srStage.output) return;
+        if (node.type == EffectType::SuperResolution && !srStage.enlarges() && cursor == srStage.output && !request.smartSr && !request.nativeDeblur) return;
         ChainExecutionStep step;
         step.type = node.type; step.nodeIndex = index;
         step.parameterIndex = parameterIndices[index];
@@ -611,17 +621,18 @@ ChainValidation compileChainExecutionPlan(const EffectChain& chain, const ChainE
         // goes first. Anti-aliasing follows it too: NR redraws edges and its change
         // gain sharpens them again, which undid an earlier pass (user 2026-10-26).
         // Behind SR that is the output size. Without enabled NR it stays at source
-        // size, ahead of any enlargement.
+        // size, ahead of any enlargement, except for smart SR: an earlier pass would
+        // change the scaled picture whose render size is detected and restored.
         bool nrActive = false;
         for (uint32_t i = 0; i < chain.nodeCount; ++i)
             if (chain.nodes[i].enabled && chain.nodes[i].type == EffectType::NrEnhance) nrActive = true;
         const std::array<EffectType, effectTypeCount> order = nrFirst
-            ? std::array{EffectType::Color, EffectType::NrEnhance, EffectType::Protection, EffectType::NrStabilizer, EffectType::Beauty,
+            ? std::array{EffectType::VideoDenoise, EffectType::Color, EffectType::NrEnhance, EffectType::Protection, EffectType::NrStabilizer, EffectType::Beauty,
                 EffectType::AntiAliasing, EffectType::SuperResolution, EffectType::VideoHdr, EffectType::Exclusion, EffectType::FrameGeneration}
-            : nrActive
-            ? std::array{EffectType::Color, EffectType::SuperResolution, EffectType::NrEnhance, EffectType::Protection, EffectType::NrStabilizer,
+            : nrActive || request.smartSr
+            ? std::array{EffectType::VideoDenoise, EffectType::Color, EffectType::SuperResolution, EffectType::NrEnhance, EffectType::Protection, EffectType::NrStabilizer,
                 EffectType::Beauty, EffectType::AntiAliasing, EffectType::VideoHdr, EffectType::Exclusion, EffectType::FrameGeneration}
-            : std::array{EffectType::Color, EffectType::AntiAliasing, EffectType::SuperResolution, EffectType::NrEnhance,
+            : std::array{EffectType::VideoDenoise, EffectType::Color, EffectType::AntiAliasing, EffectType::SuperResolution, EffectType::NrEnhance,
                 EffectType::Protection, EffectType::NrStabilizer, EffectType::Beauty, EffectType::VideoHdr, EffectType::Exclusion, EffectType::FrameGeneration};
         for (const auto type : order)
             for (uint32_t i = 0; i < chain.nodeCount; ++i)
@@ -636,6 +647,10 @@ ChainGlobalSettings ChainGlobalSettings::capture(const EnhancementSettings& s) {
     ChainGlobalSettings c;
     c.srTarget = s.srTarget; c.videoSrQuality = s.videoSrQuality; c.dlssSrModel = s.dlssSrModel;
     c.srPrescale = s.srPrescale; c.srOutput = s.srOutput;
+    c.smartSr = s.smartSr;
+    c.vsrStrength = s.vsrStrength;
+    c.nvidiaFlowGrid=s.nvidiaFlowGrid; c.amdFlowObject=s.amdFlowObject;
+    c.fsrSrVersion = s.fsrSrVersion; c.fsrSrSharpness = s.fsrSrSharpness;
     c.dualSrEnabled=s.dualSrEnabled;c.dualSrTarget=s.dualSrTarget;c.dualSrQuality=s.dualSrQuality;
     c.fgBackend = s.frameGenerationBackend; c.flow = s.flow;
     c.vfgQuality=s.vfgQuality;
@@ -652,6 +667,10 @@ void ChainGlobalSettings::apply(EnhancementSettings& s) const {
     s.hdrCurve=hdrCurve;s.hdrMetadata=hdrMetadata;
     s.srTarget = srTarget; s.videoSrQuality = videoSrQuality; s.dlssSrModel = dlssSrModel;
     s.srPrescale = srPrescale; s.srOutput = srOutput;
+    s.smartSr = smartSr;
+    s.vsrStrength = vsrStrength;
+    s.nvidiaFlowGrid=nvidiaFlowGrid; s.amdFlowObject=amdFlowObject;
+    s.fsrSrVersion = fsrSrVersion; s.fsrSrSharpness = fsrSrSharpness;
     s.dualSrEnabled=dualSrEnabled;s.dualSrTarget=dualSrTarget;s.dualSrQuality=dualSrQuality;
     s.frameGenerationBackend = fgBackend; s.flow = flow;
     s.vfgQuality=vfgQuality;
@@ -673,10 +692,12 @@ void ChainConfiguration::apply(EnhancementSettings& s) const {
 
 bool ChainConfiguration::operator==(const ChainConfiguration& other) const {
     return chain == other.chain && srTarget == other.srTarget && videoSrQuality == other.videoSrQuality && dlssSrModel == other.dlssSrModel &&
-        srPrescale == other.srPrescale && srOutput == other.srOutput &&
+        srPrescale == other.srPrescale && srOutput == other.srOutput && smartSr == other.smartSr && vsrStrength == other.vsrStrength &&
+        fsrSrVersion == other.fsrSrVersion && fsrSrSharpness == other.fsrSrSharpness &&
         dualSrEnabled==other.dualSrEnabled&&dualSrTarget==other.dualSrTarget&&dualSrQuality==other.dualSrQuality&&
         fgBackend == other.fgBackend && vfgQuality == other.vfgQuality && flow == other.flow && opticalFlowBackend == other.opticalFlowBackend &&
-        amdFlowHalfResolution == other.amdFlowHalfResolution && nrPolicy == other.nrPolicy &&
+        amdFlowHalfResolution == other.amdFlowHalfResolution &&
+        nvidiaFlowGrid==other.nvidiaFlowGrid && amdFlowObject==other.amdFlowObject && nrPolicy == other.nrPolicy &&
         // The author's own rendering globals had the same blind spot: a change to
         // the HDR output mode or to a motion source compared equal, so
         // persistSession() took its early return and the choice was lost on the
@@ -768,6 +789,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (planOf(previous) != planOf(next)) return true;
     if (previous.lowLatency != next.lowLatency) return true;
     if(previous.exclusion.enabled!=next.exclusion.enabled)return true;
+    if(previous.videoDenoiseEnabled!=next.videoDenoiseEnabled)return true;
     // PushFPS Live HUD Lock owns its mask and compose passes (pipeline/PushHudLock.h).
     if(previous.multiplier>1&&next.multiplier>1&&previous.hudLock!=next.hudLock)return true;
     // The output stabiliser's pass exists only when it is on (EnhanceGraph::createNrHoldPass).
@@ -779,6 +801,9 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.srTarget != next.srTarget) return true;
     // The double SR reduction and the supersample shrink change what SR reads and writes.
     if (previous.srPrescale != next.srPrescale || previous.srOutput != next.srOutput) return true;
+    // Smart SR adds the detection probe and the descale resources.
+    if (previous.smartSr != next.smartSr) return true;
+    if (previous.fsrSrVersion != next.fsrSrVersion) return true;
     if(previous.dualSrEnabled!=next.dualSrEnabled||previous.dualSrTarget!=next.dualSrTarget||previous.dualSrQuality!=next.dualSrQuality)return true;
     // A different DLSS SR model (render preset) needs a new SR feature.
     if (previous.dlssSrModel != next.dlssSrModel) return true;
@@ -787,6 +812,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.vfgFlowResolution != next.vfgFlowResolution && vfgUsesMedium(next.vfgQuality)) return true;
     if (previous.opticalFlowBackend != next.opticalFlowBackend) return true;
     if (previous.amdFlowHalfResolution != next.amdFlowHalfResolution) return true;
+    if(previous.nvidiaFlowGrid!=next.nvidiaFlowGrid||previous.amdFlowObject!=next.amdFlowObject)return true;
     if (previous.fgMotionRefine != next.fgMotionRefine) return true;
     if (previous.dlssgLite != next.dlssgLite) return true;
     if (previous.vfgAutoRegulate != next.vfgAutoRegulate) return true;

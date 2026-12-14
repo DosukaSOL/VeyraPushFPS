@@ -521,7 +521,7 @@ QtObject {
     // PushFPS Discord status (bridge/PushDiscord.cpp): the connection's state.
     property var pushDiscord: ({on: false, state: "off", showing: false, picture: false})
     property bool launchAtLogin: false
-    property bool iptvHlgCompatibility: false
+    property int iptvHlgMode: 0
     property string fileColorSource: ""
     function setLaunchAtLogin(v) { launchAtLogin = v }
     // PushFPS 4.7 Native mode (tst_push_native.qml): ui/PushNativeMode.h, every call kept in `calls`.

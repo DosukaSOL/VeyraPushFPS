@@ -10,7 +10,12 @@ cbuffer Params:register(b0){
     float localCompression;float temporalStability;float correctionAutomatic;float correctionPad;
     float neutralProtection;float colorRetention;float luminanceRetention;float shadowProtection;
     float4 correctionReserved;
+    float fineEnabled;float fineMaxBrighten;float fineMaxDarken;float fineHue;
+    float fineMaxChroma;float fineShadows;float fineMidtones;float fineHighlights;
+    float fineTone;float fineTexture;float fineClarity;float fineRadius;
+    float fineDarkHalo;float fineBrightHalo;
 }
+#include "NrFineTune.hlsli"
 // Extrapolating a negative linear-light residual can cross zero even when
 // both input images contain shadow detail. Continue below the unboosted
 // endpoint with a positive, tangent-matched curve instead of hard clipping.
@@ -118,8 +123,18 @@ float3 PushCapDelta(float3 base,float3 delta,uint more,bool hdr){
     float3 result=float3(shadowSafe(base.r,rawDelta.r,delta.r),
                          shadowSafe(base.g,rawDelta.g,delta.g),
                          shadowSafe(base.b,rawDelta.b,delta.b));
+    [branch] if(fineEnabled>0.5){
+        const int2 last=int2(nw-1,nh-1);
+        const int2 center=clamp(int2(floor(pos+0.5)),0,last);
+        result=NrShapeLook(base.rgb,result,unused>0.5,center,last,dot(delta,kNrFineTuneLuma),
+                           total*luminance*(1-protection),false);
+        // Respect the original global cap if the per-layer gains boosted the change.
+        if(pushShape&&(pushMore>>8)!=0)result=base.rgb+PushCapDelta(base.rgb,result-base.rgb,pushMore,unused>0.5);
+    }
     if(correctionEnabled>0.5)
         result=NrApplyCorrection(base.rgb,result,unused>0.5,hueProtection,chromaProtection,highlightProtection,localCompression,
             neutralProtection,colorRetention,luminanceRetention,shadowProtection);
+    [branch] if(fineEnabled>0.5)
+        result=NrLimitLook(base.rgb,result,unused>0.5,fineMaxBrighten,fineMaxDarken,fineMaxChroma);
     outputTex[id.xy]=float4(unused>0.5?result:max(0,result),base.a);
 }

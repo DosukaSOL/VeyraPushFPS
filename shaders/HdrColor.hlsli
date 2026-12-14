@@ -20,13 +20,13 @@ float3 HdrProxy(float3 hdr) {
     float3 c=max(hdr*(80.0/203.0),0);
     return select(c<=.75,c,.75+.25*(1-exp(-5.778*max(c-.75,0))));
 }
-float3 HdrRestore(float3 base,float3 proxy,float3 enhanced) {
+float3 HdrRestore(float3 base,float3 proxy,float3 enhanced,bool protectHighlights=true) {
     float3 delta=enhanced-proxy;
     float y=max(dot(base,float3(.212639,.715169,.072192)),0);
     float peak=max(max(proxy.r,proxy.g),proxy.b);
     // Preserve compressed highlights and near-black; never divide by proxy
     // luminance. Zero delta is an exact identity including wide-gamut colors.
-    float gate=smoothstep(0,.02,y)*(1-smoothstep(.75,.995,peak));
+    float gate=smoothstep(0,.02,y)*(protectHighlights ? 1-smoothstep(.75,.995,peak) : 1.0);
     return base+clamp(delta,-.5,.5)*(203.0/80.0)*gate;
 }
 

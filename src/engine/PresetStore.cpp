@@ -1,5 +1,6 @@
 #include "veyra/engine/PresetStore.h"
 #include "veyra/engine/NrCorrectionCodec.h"
+#include "veyra/engine/NrFineTuneCodec.h"
 #include "veyra/engine/ProtectionCodec.h"
 #include <windows.h>
 #include <fstream>
@@ -58,7 +59,11 @@ std::string PresetStore::serialize()const{
     // v35 reject a second value outside RTX Video SR, so it gets its own version
     // (implying the v35 layout).
     // v37 carries the final mask and the shape bit for either kind of mask.
-    const bool exclusion=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){
+    const bool picture=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){const auto& s=p.settings;
+        if(s.residual.fineTune!=NrFineTuneSettings{}||s.model.hdrHighlightProtection)return true;
+        for(unsigned i=0;i<s.nrLayerCount;++i)if(s.nrLayers[i].residual.fineTune!=NrFineTuneSettings{}||s.nrLayers[i].model.hdrHighlightProtection)return true;
+        return deblurVideoSr(p.settings.videoSrQuality)||deblurVideoSr(p.settings.dualSrQuality)||p.settings.nvidiaFlowGrid!=kDefaultNvidiaFlowGrid||p.settings.amdFlowObject||p.settings.fsrSrVersion!=FsrSrVersion::Auto||p.settings.fsrSrSharpness!=0||p.settings.vsrStrength!=100||p.settings.smartSr||amdVideoSr(p.settings.videoSrQuality)||amdVideoSr(p.settings.dualSrQuality)||p.settings.videoSrQuality==kVideoSrXess||p.settings.dualSrQuality==kVideoSrXess;});
+    const bool exclusion=picture||std::any_of(entries_.begin(),entries_.end(),[](const auto& p){
         return p.settings.exclusion!=ProtectionSettings{}||std::any_of(p.settings.protection.regions.begin(),
             p.settings.protection.regions.end(),[](const auto& region){return region.ellipse;});
     });
@@ -71,7 +76,7 @@ std::string PresetStore::serialize()const{
         for(unsigned i=0;i<p.settings.nrLayerCount;++i)if(p.settings.nrLayers[i].residual.correction.extendedControls())return true;
         return false;});
     // v26 introduces appended resolution IDs; old readers reject this schema.
-    std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(std::numeric_limits<float>::max_digits10)<<"VEYRA_PRESETS "<<(exclusion?37:anySr?36:videoAi?35:dual?34:srStage?33:nrModel?32:dlss?31:correctionExtended?30:correction?29:vfg?28:rendering?27:higher?26:fsr4?25:hold?24:stack?23:multi?22:21)<<'\n'<<std::quoted(utf8(default_))<<' '<<entries_.size()<<'\n';
+    std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(std::numeric_limits<float>::max_digits10)<<"VEYRA_PRESETS "<<(picture?38:exclusion?37:anySr?36:videoAi?35:dual?34:srStage?33:nrModel?32:dlss?31:correctionExtended?30:correction?29:vfg?28:rendering?27:higher?26:fsr4?25:hold?24:stack?23:multi?22:21)<<'\n'<<std::quoted(utf8(default_))<<' '<<entries_.size()<<'\n';
     for(auto& p:entries_){const auto& s=p.settings;const auto& m=s.model;const auto& r=s.residual;o<<std::quoted(utf8(p.name))<<' '<<m.intensity<<' '<<m.tone<<' '<<m.structure<<' '<<m.skin<<' '<<m.style<<' '<<m.autoMask<<' '<<m.uiCorrection<<' '<<r.total<<' '<<r.darken<<' '<<r.brighten<<' '<<r.color<<' '<<r.luminance<<' '<<s.nr<<' '<<s.sr<<' '<<s.multiplier<<' '<<int(s.nrPolicy)<<' '<<int(s.flow)<<' '<<int(s.content)<<' '<<s.protection.enabled<<' '<<s.protection.featherPixels;for(auto q:s.protection.regions){const auto box=protectionConstants(q);for(float coordinate:box)o<<' '<<coordinate;}o<<' '<<s.videoSrQuality<<' '<<int(s.frameGenerationBackend)<<' '<<int(s.srTarget)<<' '<<int(s.opticalFlowBackend)<<' '<<s.amdFlowHalfResolution<<' '<<int(s.audioSync)<<' '<<s.audioOffsetMs<<' '<<int(s.nrRuntime)<<' '<<s.captureCompatible<<' '<<s.lowLatency<<' '<<s.forceSdrPreview<<' '<<int(s.captureAudio)<<' '<<s.exportBitrateMbps<<' '<<s.captureFlipVertical<<' '<<int(s.captureBuffer)<<' ';writeColorSettings(o,s.color,utf8(s.color.lutNameString()));o<<' '<<s.videoHdr.enabled<<' '<<s.videoHdr.contrast<<' '<<s.videoHdr.saturation<<' '<<s.videoHdr.middleGray<<' '<<s.videoHdr.peakNits<<' '<<s.nrTemporal;
         if(multi||fullSchema){o<<' '<<s.additionalColorCount;for(unsigned i=0;i<s.additionalColorCount;++i){o<<' ';writeColorSettings(o,s.additionalColors[i],utf8(s.additionalColors[i].lutNameString()));}}
         if(stack||fullSchema){
@@ -102,12 +107,19 @@ std::string PresetStore::serialize()const{
         if(srStage||dual||exclusion)o<<' '<<uint32_t(s.srPrescale)<<' '<<uint32_t(s.srOutput);
         if(dual||exclusion)o<<' '<<s.dualSrEnabled<<' '<<uint32_t(s.dualSrTarget)<<' '<<s.dualSrQuality;
         if(exclusion){o<<' ';writeProtection(o,s.exclusion);}
+        if(picture){
+            o<<' '<<s.model.hdrHighlightProtection;writeNrFineTune(o,s.residual.fineTune);
+            for(unsigned i=0;i<s.nrLayerCount;++i){
+                o<<' '<<s.nrLayers[i].model.hdrHighlightProtection;writeNrFineTune(o,s.nrLayers[i].residual.fineTune);
+            }
+        }
+        if(picture)o<<' '<<s.nvidiaFlowGrid<<' '<<s.amdFlowObject<<' '<<uint32_t(s.fsrSrVersion)<<' '<<s.fsrSrSharpness<<' '<<s.vsrStrength<<' '<<s.smartSr;
         o<<'\n';
     }return o.str();
 }
 bool PresetStore::parse(const std::string& data,std::vector<UserPreset>& out,std::wstring& def){
     if(data.size()>kMaxPresetBytes)return false;std::istringstream in(data);in.imbue(std::locale::classic());std::string magic,d;int version=0;size_t count=0;
-    if(!(in>>magic>>version)||magic!="VEYRA_PRESETS"||(version<1||version>37)||!(in>>std::quoted(d)>>count)||count>64)return false;def=wide(d);if(!d.empty()&&def.empty())return false;
+    if(!(in>>magic>>version)||magic!="VEYRA_PRESETS"||(version<1||version>38)||!(in>>std::quoted(d)>>count)||count>64)return false;def=wide(d);if(!d.empty()&&def.empty())return false;
     for(size_t i=0;i<count;++i){UserPreset p;std::string n;int policy,flow,content,nr,sr;auto& s=p.settings;auto& m=s.model;auto& r=s.residual;
         if(!(in>>std::quoted(n)>>m.intensity>>m.tone>>m.structure>>m.skin>>m.style>>m.autoMask>>m.uiCorrection>>r.total>>r.darken>>r.brighten>>r.color>>r.luminance>>nr>>sr>>s.multiplier>>policy>>flow>>content))return false;
         if(version>=2){int enabled;if(!(in>>enabled>>s.protection.featherPixels)||enabled<0||enabled>1)return false;s.protection.enabled=enabled!=0;
@@ -185,12 +197,18 @@ bool PresetStore::parse(const std::string& data,std::vector<UserPreset>& out,std
         p.name=wide(n);if(!nameOk(p.name)||std::any_of(out.begin(),out.end(),[&](auto& a){return a.name==p.name;})||nr<0||nr>1||sr<0||sr>1)return false;
         s.nr=nr;s.sr=sr;s.nrPolicy=static_cast<pipeline::NrSizePolicy>(policy);s.flow=static_cast<FlowQuality>(flow);s.content=static_cast<ContentRate>(content);
         if(version>=37&&!readProtection(in,s.exclusion))return false;
+        if(version>=38){
+            if(!(in>>s.model.hdrHighlightProtection)||!readNrFineTune(in,s.residual.fineTune))return false;
+            for(unsigned j=0;j<s.nrLayerCount;++j)if(!(in>>s.nrLayers[j].model.hdrHighlightProtection)||!readNrFineTune(in,s.nrLayers[j].residual.fineTune))return false;
+        }
+        if(version>=38){uint32_t fsr=0;int smart=0;if(!(in>>s.nvidiaFlowGrid>>s.amdFlowObject>>fsr>>s.fsrSrSharpness>>s.vsrStrength>>smart)||!validNvidiaFlowGrid(s.nvidiaFlowGrid)||fsr>=kFsrSrVersionCount||s.fsrSrSharpness>100||s.vsrStrength>100||smart<0||smart>1)return false;s.fsrSrVersion=FsrSrVersion(fsr);s.smartSr=smart!=0;}
         if(!s.validate().empty())return false;out.push_back(std::move(p));
     }
     in>>std::ws;if(!in.eof())return false;
     return def.empty()||std::any_of(out.begin(),out.end(),[&](auto& a){return a.name==def;});
 }
 bool PresetStore::load(){
+    if(std::filesystem::exists(picturePath_))path_=picturePath_;
     error_.clear();if(!std::filesystem::exists(path_))return true;if(std::filesystem::file_size(path_)>kMaxPresetBytes){corrupt_=true;error_=L"预设文件超过2MiB，原文件保留";return false;}std::ifstream f(path_,std::ios::binary);std::string data((std::istreambuf_iterator<char>(f)),{});std::vector<UserPreset> loaded;std::wstring def;
     if(!f||!parse(data,loaded,def)){corrupt_=true;error_=L"预设文件损坏或版本不支持；原文件已保留，禁止覆盖。当前使用内建设置。";return false;}
     entries_=std::move(loaded);default_=std::move(def);corrupt_=false;return true;
@@ -199,6 +217,7 @@ bool PresetStore::save(){
     if(corrupt_){error_=L"损坏原文件受保护，未写入任何设置；请先备份并移走该文件";return false;}
     const auto data=serialize();std::vector<UserPreset> check;std::wstring def;if(!parse(data,check,def)){error_=L"预设校验失败";return false;}
     std::error_code ec;std::filesystem::create_directories(path_.parent_path(),ec);if(ec){error_=L"无法创建预设目录";return false;}
+    if(data.starts_with("VEYRA_PRESETS 38\n"))path_=picturePath_;
     auto tmp=path_;tmp+=L".tmp-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64());
     HANDLE h=CreateFileW(tmp.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);if(h==INVALID_HANDLE_VALUE){error_=L"无法创建预设临时文件";return false;}
     DWORD written=0;bool ok=WriteFile(h,data.data(),DWORD(data.size()),&written,nullptr)&&written==data.size()&&FlushFileBuffers(h);CloseHandle(h);

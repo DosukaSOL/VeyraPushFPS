@@ -1,4 +1,6 @@
+#include "veyra/engine/NrFineTuneSettings.h"
 #include "veyra/pipeline/EnhanceGraph.h"
+#include "veyra/pipeline/Lanczos2Reduce.h"
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/GraphDescription.h"
 #include "veyra/source/MediaFileSource.h"
@@ -252,7 +254,7 @@ int wmain(int argc,wchar_t** argv){
     if(featherStack){
         std::vector<uint8_t> shader;
         protectionExpected=pipeline::makeTexture(ctx.device(),info.width,info.height,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
-        if(!protectionExpected||!protectionOracle.loadShader("NrResidualComposite.dxil",shader)||!protectionOracle.create(ctx.device(),shader,4,3,1,40))return 2;
+        if(!protectionExpected||!protectionOracle.loadShader("NrResidualComposite.dxil",shader)||!protectionOracle.create(ctx.device(),shader,4,3,1,veyra::engine::kNrResidualConstantCount))return 2;
         pipeline::DescriptorStager staging;if(!staging.initialize(ctx.device(),3))return 2;
         staging.stageSrv(graph.diagnosticNrBase(),nullptr,protectionOracle.heap.Get(),0);
         staging.stageSrv(graph.diagnosticNrBase(),nullptr,protectionOracle.heap.Get(),1);
@@ -301,7 +303,7 @@ int wmain(int argc,wchar_t** argv){
             unsigned slot=0;auto* list=ring.acquireNext(slot,status);if(!list)return 2;
             expectedStates.transition(list,protectionExpected.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             // Protect the complete stack, preserving signed residuals outside it.
-            float constants[40]={1,1,1,1,1,1,32,1};
+            float constants[veyra::engine::kNrResidualConstantCount]={1,1,1,1,1,1,32,1};
             constants[8]=.45f;constants[9]=.3f;constants[10]=.8f;constants[11]=.7f;
             protectionOracle.bind(list,constants,pipeline::gpuHandleOf(protectionOracle,0).ptr,pipeline::gpuHandleOf(protectionOracle,3).ptr);
             list->Dispatch((info.width+15)/16,(info.height+15)/16,1);
@@ -327,9 +329,8 @@ int wmain(int argc,wchar_t** argv){
             expectedStates.transition(list,expected,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             const auto upstreamDesc=graph.diagnosticNrLayerOutput(layer-1)->GetDesc();
             const auto extent=expected->GetDesc();
-            const float dims[8]={std::bit_cast<float>(uint32_t(upstreamDesc.Width)),std::bit_cast<float>(upstreamDesc.Height),std::bit_cast<float>(uint32_t(extent.Width)),std::bit_cast<float>(extent.Height),0,0,0,0};
-            pass.bind(list,dims,pipeline::gpuHandleOf(pass,0).ptr,pipeline::gpuHandleOf(pass,1).ptr);
-            list->Dispatch((UINT(extent.Width)+15)/16,(extent.Height+15)/16,1);
+            pipeline::recordLanczos2Reduce(list,pass,UINT(upstreamDesc.Width),upstreamDesc.Height,
+                                           UINT(extent.Width),extent.Height,settings.hdrWorking(),0,1);
             expectedStates.uavBarrier(list,expected);expectedStates.transition(list,expected,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             if(!ring.submitAndSignal(slot)||!ring.waitIdle()){ok=false;break;}
             std::ostringstream upstream,downstream;

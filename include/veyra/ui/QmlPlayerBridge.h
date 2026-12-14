@@ -63,6 +63,10 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString outputSummary READ outputSummary NOTIFY snapshotChanged)
     Q_PROPERTY(QString srStageSummary READ srStageSummary NOTIFY snapshotChanged)
     Q_PROPERTY(QString srStageNote READ srStageNote NOTIFY snapshotChanged)
+    // Smart SR: what the running graph detected (empty when it does not run).
+    Q_PROPERTY(QString smartSrStatus READ smartSrStatus NOTIFY snapshotChanged)
+    // The running graph detects render extents: list-mode anti-aliasing is behind SR.
+    Q_PROPERTY(bool smartSrRunning READ smartSrRunning NOTIFY snapshotChanged)
     Q_PROPERTY(bool fullscreenMemorySafe READ fullscreenMemorySafe NOTIFY snapshotChanged)
     Q_PROPERTY(double queuedFrames READ queuedFrames NOTIFY snapshotChanged)
     Q_PROPERTY(bool queuedFramesKnown READ queuedFramesKnown NOTIFY snapshotChanged)
@@ -175,8 +179,8 @@ class QmlPlayerBridge : public QObject {
     // What the running source's transfer resolved to (vui / fallback / iptv-hlg /
     // manual), shown in the colour panel.
     Q_PROPERTY(QString fileColorSource READ fileColorSource NOTIFY snapshotChanged)
-    // "HLG auto-detect". Off by default; read at open.
-    Q_PROPERTY(bool iptvHlgCompatibility READ iptvHlgCompatibility WRITE setIptvHlgCompatibility NOTIFY captureChanged)
+    // "HLG auto-detect". 0 = off, 1 = on, 2 = on with 8-bit compatibility. Read at open.
+    Q_PROPERTY(int iptvHlgMode READ iptvHlgMode WRITE setIptvHlgMode NOTIFY captureChanged)
     Q_PROPERTY(double captureRequestedFps READ captureRequestedFps WRITE setCaptureRequestedFps NOTIFY captureChanged)
     Q_PROPERTY(int captureAudioIngress READ captureAudioIngress WRITE setCaptureAudioIngress NOTIFY settingsChanged)
     Q_PROPERTY(int captureBufferMode READ captureBufferMode WRITE setCaptureBufferMode NOTIFY settingsChanged)
@@ -265,6 +269,7 @@ class QmlPlayerBridge : public QObject {
     // preferences.language holds the choice itself.
     Q_PROPERTY(QString uiLanguage READ uiLanguage NOTIFY preferencesChanged)
     Q_PROPERTY(QString screenshotDirectory READ screenshotDirectory NOTIFY preferencesChanged)
+    Q_PROPERTY(QString hdrScreenshotMode READ hdrScreenshotMode NOTIFY preferencesChanged)
     Q_PROPERTY(QString lastScreenshot READ lastScreenshot NOTIFY preferencesChanged)
     // Live recording of the processed picture: the engine owns the encoder and
     // the file, the interface shows the state and starts or stops it.
@@ -403,6 +408,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantMap beautyDetection READ beautyDetection NOTIFY beautyChanged)
     Q_PROPERTY(QString beautyStatus READ beautyStatus NOTIFY snapshotChanged)
     Q_PROPERTY(bool beautyAnyEnabled READ beautyAnyEnabled NOTIFY beautyChanged)
+    Q_PROPERTY(bool videoDenoiseEnabled READ videoDenoiseEnabled WRITE setVideoDenoiseEnabled NOTIFY videoDenoiseChanged)
+    Q_PROPERTY(QVariantMap videoDenoiseParams READ videoDenoiseParams NOTIFY videoDenoiseChanged)
     Q_PROPERTY(bool antiAliasEnabled READ antiAliasEnabled WRITE setAntiAliasEnabled NOTIFY antiAliasChanged)
     Q_PROPERTY(QVariantMap antiAliasParams READ antiAliasParams NOTIFY antiAliasChanged)
     // Custom: static HDR output tuning (globals, every field live).
@@ -470,6 +477,12 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int dualSrTargetIndex READ dualSrTargetIndex WRITE setDualSrTargetIndex NOTIFY settingsChanged)
     Q_PROPERTY(int dualSrQuality READ dualSrQuality WRITE setDualSrQuality NOTIFY settingsChanged)
     Q_PROPERTY(int srOutput READ srOutput WRITE setSrOutput NOTIFY settingsChanged)
+    // Smart SR (EnhancementSettings::smartSr): render detection for one standard RTX Video SR pass.
+    Q_PROPERTY(int fsrSrSharpness READ fsrSrSharpness WRITE setFsrSrSharpness NOTIFY settingsChanged)
+    Q_PROPERTY(int fsrSrVersion READ fsrSrVersion WRITE setFsrSrVersion NOTIFY settingsChanged)
+    Q_PROPERTY(QString fsrSrProviderText READ fsrSrProviderText NOTIFY snapshotChanged)
+    Q_PROPERTY(int vsrStrength READ vsrStrength WRITE setVsrStrength NOTIFY settingsChanged)
+    Q_PROPERTY(bool smartSr READ smartSr WRITE setSmartSr NOTIFY settingsChanged)
     Q_PROPERTY(bool protectionEnabled READ protectionEnabled WRITE setProtectionEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap protectionState READ protectionState NOTIFY protectionChanged)
     Q_PROPERTY(bool exclusionOverlayVisible READ exclusionOverlayVisible WRITE setExclusionOverlayVisible NOTIFY protectionChanged)
@@ -499,6 +512,8 @@ class QmlPlayerBridge : public QObject {
     // 补帧 / 光流 (design gap A1-A5): motion estimation quality 0 性能 1 平衡 2 质量,
     // AMD half-resolution flow, content cadence (engine::ContentRate order).
     Q_PROPERTY(int flowQuality READ flowQuality WRITE setFlowQuality NOTIFY settingsChanged)
+    Q_PROPERTY(bool amdFlowObject READ amdFlowObject WRITE setAmdFlowObject NOTIFY settingsChanged)
+    Q_PROPERTY(int nvidiaFlowGrid READ nvidiaFlowGrid WRITE setNvidiaFlowGrid NOTIFY settingsChanged)
     Q_PROPERTY(bool amdFlowHalf READ amdFlowHalf WRITE setAmdFlowHalf NOTIFY settingsChanged)
     // 边缘神盾: refined optical-flow motion for XeSS (EnhancementSettings::fgMotionRefine).
     Q_PROPERTY(bool edgeAegis READ edgeAegis WRITE setEdgeAegis NOTIFY settingsChanged)
@@ -732,6 +747,8 @@ public:
     QString outputSummary() const;
     QString srStageSummary() const;
     QString srStageNote() const;
+    QString smartSrStatus() const;
+    bool smartSrRunning() const;
     double queuedFrames() const;
     bool queuedFramesKnown() const;
     int skippedFrames() const;
@@ -837,8 +854,8 @@ public:
     int captureColorRange() const;
     // Resolved colour source of the running source, and the "HLG auto-detect" switch.
     QString fileColorSource() const;
-    bool iptvHlgCompatibility() const;
-    void setIptvHlgCompatibility(bool on);
+    int iptvHlgMode() const;
+    void setIptvHlgMode(int mode);
     void setCaptureColorRange(int value);
     double captureRequestedFps() const;
     void setCaptureRequestedFps(double value);
@@ -973,6 +990,7 @@ public:
     Q_INVOKABLE QRect screenAvailableAt(int x, int y) const;
     Q_INVOKABLE QRect launchScreenAvailable() const;
     QString screenshotDirectory() const;
+    QString hdrScreenshotMode() const;
     QString lastScreenshot() const;
     QString dataDirectory() const;
     QString logFile() const;
@@ -1161,6 +1179,10 @@ public:
     void syncHdrDisplayProfile();
     QVariantMap videoHdrParams() const;
     Q_INVOKABLE bool setVideoHdrParameter(const QString& key, double value);
+    bool videoDenoiseEnabled() const;
+    void setVideoDenoiseEnabled(bool enabled);
+    QVariantMap videoDenoiseParams() const;
+    Q_INVOKABLE bool setVideoDenoiseStrength(const QString& channel, double value);
     bool antiAliasEnabled() const;
     void setAntiAliasEnabled(bool enabled);
     QVariantMap antiAliasParams() const;
@@ -1213,6 +1235,15 @@ public:
     void setSrPrescale(int value);
     int srOutput() const;
     void setSrOutput(int value);
+    int fsrSrSharpness() const;
+    void setFsrSrSharpness(int value);
+    int fsrSrVersion() const;
+    void setFsrSrVersion(int value);
+    QString fsrSrProviderText() const;
+    int vsrStrength() const;
+    void setVsrStrength(int value);
+    bool smartSr() const;
+    void setSmartSr(bool enabled);
     bool protectionEnabled() const;
     void setProtectionEnabled(bool value);
     QVariantMap protectionState() const;
@@ -1258,6 +1289,10 @@ public:
     int nrMotionSource() const;
     void setNrMotionSource(int value);
     void setFlowQuality(int value);
+    int nvidiaFlowGrid() const;
+    void setNvidiaFlowGrid(int value);
+    bool amdFlowObject() const;
+    void setAmdFlowObject(bool value);
     bool amdFlowHalf() const;
     void setAmdFlowHalf(bool value);
     bool edgeAegis() const;
@@ -1370,6 +1405,8 @@ public:
     QVariantList chain() const;
     QVariantList nodeConnections() const;
     QVariantList nrLayers() const;
+    Q_INVOKABLE bool applyNrFineTune(int index, const QVariantMap& recipe);
+    Q_INVOKABLE bool saveNrFineTune(int index, int slot);
     Q_INVOKABLE bool setNrLayerParameter(int index, const QString& key, double value);
     Q_INVOKABLE QString nrAutoSelectionReason(int index) const;
     QVariantList effectCatalog() const;
@@ -1810,6 +1847,7 @@ signals:
     // labels or positions; only that group notifies (audit 2026-10-15 B1).
     void nrLayersChanged();
     void videoHdrParamsChanged();
+    void videoDenoiseChanged();
     void antiAliasChanged();
     void beautyChanged();
     void colourParamsChanged();

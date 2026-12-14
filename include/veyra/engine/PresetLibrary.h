@@ -130,6 +130,7 @@ private:
     static std::string encodeEntries(const std::vector<PresetEntry>& entries, const std::wstring& defaultName, int minimumVersion = 1);
     void addBuiltins();
     std::filesystem::path path_;
+    std::filesystem::path picturePath_=std::filesystem::path(path_).concat(L".picture");
     std::vector<PresetEntry> entries_;
     std::wstring defaultName_, error_;
     bool corrupt_ = false;
@@ -149,6 +150,7 @@ private:
     static std::string encode(const ChainSession&);
     static bool decode(const std::string&, ChainSession&, bool* migrated = nullptr);
     std::filesystem::path path_;
+    std::filesystem::path picturePath_=std::filesystem::path(path_).concat(L".picture");
     std::wstring error_;
     bool corrupt_ = false;
 };

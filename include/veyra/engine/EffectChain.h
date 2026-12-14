@@ -34,6 +34,7 @@ enum class EffectType : uint8_t {
     Beauty,             // face restore + skin smoothing: same size, repeatable, before RTX Video HDR
     NrStabilizer,       // one output hold pass after the NR stack
     Exclusion,          // raw-source restoration, including generated frames
+    VideoDenoise,       // spatial, same-size, no temporal reference frames
     Count
 };
 constexpr uint32_t effectTypeCount = uint32_t(EffectType::Count);
@@ -49,6 +50,7 @@ constexpr std::string_view effectTypeName(EffectType type) {
     case EffectType::Beauty: return "beauty";
     case EffectType::NrStabilizer: return "nr-stabilizer";
     case EffectType::Exclusion: return "exclusion";
+    case EffectType::VideoDenoise: return "video-denoise";
     case EffectType::Count: break;
     }
     return "unknown";
@@ -84,6 +86,7 @@ struct ChainNode {
     VideoHdrSettings videoHdr{};
     AntiAliasSettings aa{};
     BeautySettings beauty{};
+    VideoDenoiseSettings videoDenoise{};
     bool operator==(const ChainNode&) const = default;
 };
 
@@ -192,6 +195,10 @@ struct ChainExecutionRequest {
     pipeline::SrOutput srOutput = pipeline::SrOutput::Target;
     bool dualSrEnabled = false;
     pipeline::SrTarget dualSrTarget = pipeline::SrTarget::Uhd4K;
+    // Smart SR: SR has its step at the same size too, and the list order runs
+    // anti-aliasing behind it (SR reads the source's own scaled picture).
+    bool smartSr = false;
+    bool nativeDeblur = false;
 };
 struct ChainExecutionStep {
     EffectType type = EffectType::NrEnhance;
@@ -210,7 +217,8 @@ struct ChainExecutionPlan {
 };
 // Node mode preserves inter-effect order; list mode uses the existing fixed
 // default/NR-first schedules. Each NR size is relative to its actual input,
-// not a global nrBeforeSr flag. Disabled nodes and identity SR need no step.
+// not a global nrBeforeSr flag. Disabled nodes and identity SR need no step
+// (smart SR keeps its identity step: it bounds what runs ahead of SR).
 // Failure is atomic. Hardware admission and port connectivity are not inferred
 // here: callers must establish those before allocating/executing this plan.
 ChainValidation compileChainExecutionPlan(const EffectChain&, const ChainExecutionRequest&, ChainExecutionPlan&);
@@ -223,6 +231,10 @@ struct ChainGlobalSettings {
     uint32_t dlssSrModel = 0;   // EnhancementSettings::dlssSrModel
     pipeline::SrPrescale srPrescale = pipeline::SrPrescale::Off;   // EnhancementSettings::srPrescale
     pipeline::SrOutput srOutput = pipeline::SrOutput::Target;      // EnhancementSettings::srOutput
+    FsrSrVersion fsrSrVersion = FsrSrVersion::Auto;
+    uint32_t fsrSrSharpness = 0;
+    uint32_t vsrStrength = 100;
+    bool smartSr = false;                                           // EnhancementSettings::smartSr
     bool dualSrEnabled = false;
     pipeline::SrTarget dualSrTarget = pipeline::SrTarget::Uhd4K;
     uint32_t dualSrQuality = kDefaultVideoSrQuality;
@@ -231,6 +243,8 @@ struct ChainGlobalSettings {
     FlowQuality flow = FlowQuality::Balanced;
     OpticalFlowBackend opticalFlowBackend = OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution = false;
+    uint32_t nvidiaFlowGrid = kDefaultNvidiaFlowGrid;
+    bool amdFlowObject = false;
     pipeline::NrSizePolicy nrPolicy = pipeline::NrSizePolicy::Realtime;
     HdrOutputMode hdrOutputMode=HdrOutputMode::Hdr10;
     MotionSource fgMotion=MotionSource::Automatic,srMotion=MotionSource::OpticalFlow,nrMotion=MotionSource::OpticalFlow;

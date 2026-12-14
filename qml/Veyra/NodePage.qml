@@ -96,6 +96,7 @@ VPage {
         case "color": return "#E0C341"
         case "sr": return "#4F7BFF"
         case "aa": return "#7FD4FF"
+        case "video-denoise": return "#62CDB7"
         case "beauty": return "#FF8FBF"
         case "nr": return "#FF8A3D"
         case "protection": return "#8A8A96"
@@ -766,6 +767,27 @@ VPage {
                             NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 性能档（宽高减半）") }
                             VSwitch { objectName: "node-amd-half"; checked: veyra.amdFlowHalf; onToggled: checked => veyra.amdFlowHalf = checked }
                         }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 0
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("NVIDIA 光流网格") }
+                            VSeg {
+                                objectName: "node-nvof-grid"
+                                options: [4,2,1].map(n => ({id:String(n),label:n+"×"+n}))
+                                current: String(veyra.nvidiaFlowGrid || 4)
+                                onPicked: id => veyra.nvidiaFlowGrid = Number(id)
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 1
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 前景稳流（实验）") }
+                            VSwitch {
+                                objectName: "node-amd-foreground"
+                                checked: veyra.amdFlowObject
+                                onToggled: checked => veyra.amdFlowObject = checked
+                            }
+                        }
                         DedupModeRow { backend: veyra; namePrefix: "node"; showHelp: false }
                         Text {
                             Layout.fillWidth: true
@@ -1124,7 +1146,7 @@ VPage {
                 radius: 5
                 color: Theme.shade(10, 10, 13, 0.85)
                 visible: segments.length > 0 && (!root.shortLayout || root.overlay)
-                readonly property var hues: ({ sr: "#6EA8FF", nr: "#FF8A3D", color: "#A8A8B8", "video-hdr": "#E58BD9", aa: "#7FD4FF",
+                readonly property var hues: ({ sr: "#6EA8FF", nr: "#FF8A3D", color: "#A8A8B8", "video-hdr": "#E58BD9", "video-denoise": "#62CDB7", aa: "#7FD4FF",
                                                "frame-generation": "#3DDC84", protection: "#E7B868" })
                 readonly property var segments: {
                     const timings = veyra.nodeTimings, chain = veyra.chain
@@ -1525,6 +1547,7 @@ VPage {
                                : card.node.type === "color" ? colourEditor
                                : card.node.type === "sr" ? srEditor
                                : card.node.type === "aa" ? aaEditor
+                               : card.node.type === "video-denoise" ? denoiseEditor
                                : card.node.type === "beauty" ? beautyEditor
                                : card.node.type === "video-hdr" ? hdrEditor
                                : card.node.type === "protection" ? protectionEditor
@@ -1611,7 +1634,7 @@ VPage {
                     label: qsTr("DLSS 模型")
                     hint: qsTr("K 保留原有模型；M、L 为 DLSS 4.5。L 针对较低输入分辨率，实际画质与耗时取决于片源。")
                     // Also the model of a DLSS SR second pass under double SR.
-                    visible: veyra.videoSrQuality === 0 || (veyra.dualSrEnabled && veyra.dualSrQuality === 0)
+                    visible: veyra.videoSrQuality === 0 || (veyra.srAlgorithmOf(veyra.videoSrQuality) !== "rtx-db" && veyra.dualSrEnabled && veyra.dualSrQuality === 0)
                     enabled: Support.available(veyra, "sr0")
                     VSelect {
                         objectName: "node-dlss-sr-model"
@@ -1632,6 +1655,15 @@ VPage {
                 namePrefix: "node-aa-" + card.node.id
                 params: (veyra.chain, veyra.antiAliasParams, veyra.antiAliasParamsAt(card.node.index))
                 onEdited: (key, amount) => veyra.setAntiAliasParameterAt(card.node.index, key, amount)
+            }
+        }
+        Component {
+            id: denoiseEditor
+            VideoDenoiseEditor {
+                namePrefix: "node-denoise"
+                params: veyra.videoDenoiseParams || ({})
+                enabled: !!card.node.enabled
+                onEdited: (channel, amount) => veyra.setVideoDenoiseStrength(channel, amount)
             }
         }
         Component {
