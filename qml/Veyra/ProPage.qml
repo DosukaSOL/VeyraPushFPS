@@ -2390,6 +2390,17 @@ VPage {
                                 }
                             }
                             VRow {
+                                label: qsTr("VFG 渲染分辨率")
+                                visible: veyra.fgBackendName === "vfg" && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                                hint: qsTr("中档和含中档的混合模式使用此内部运动分辨率。默认 540p，较高设置可能增加耗时。加载失败会重试原档。")
+                                VSelect {
+                                    objectName: "list-vfg-flow-resolution"
+                                    options: [{id:"540",label:"540p"},{id:"720",label:"720p"},{id:"864",label:"864p"},{id:"1080",label:"1080p"}]
+                                    value: String(veyra.vfgFlowResolution || 540) + "p"
+                                    onPicked: id => veyra.vfgFlowResolution = Number(id)
+                                }
+                            }
+                            VRow {
                                 objectName: "list-fg-smooth"
                                 visible: veyra.fgBackendName === "vfg"
                                 enabled: veyra.fgMultiplier === 2
@@ -2405,9 +2416,9 @@ VPage {
                             VRow {
                                 label: qsTr("VFG 自动调控")
                                 visible: veyra.fgBackendName === "vfg"
-                                enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2
+                                enabled: (veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2) || (veyra.vfgQuality === 2 && veyra.fgMultiplier === 3)
                                 opacity: enabled ? 1 : 0.5
-                                hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效")
+                                hint: veyra.fgMultiplier === 3 ? qsTr("3X 高档超出预算时改用高+中，稳定后重试高档。需要额外显存。") : qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效")
                                 VSwitch {
                                     objectName: "list-vfg-auto-regulate"
                                     checked: veyra.vfgAutoRegulate

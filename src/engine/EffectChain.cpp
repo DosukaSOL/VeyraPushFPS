@@ -784,6 +784,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.dlssSrModel != next.dlssSrModel) return true;
     if (previous.frameGenerationBackend != next.frameGenerationBackend) return true;
     if (previous.vfgQuality != next.vfgQuality) return true;
+    if (previous.vfgFlowResolution != next.vfgFlowResolution && vfgUsesMedium(next.vfgQuality)) return true;
     if (previous.opticalFlowBackend != next.opticalFlowBackend) return true;
     if (previous.amdFlowHalfResolution != next.amdFlowHalfResolution) return true;
     if (previous.fgMotionRefine != next.fgMotionRefine) return true;

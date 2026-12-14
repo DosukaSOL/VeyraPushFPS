@@ -1386,3 +1386,18 @@ Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (
 - U07 — Forward media launches to the current PushFPS profile. Adapt the profile mutex and bounded Win32 message handoff to PushFPS. Keep isolated data directories, protocol and worker modes, decline a busy owner with exit 3 and avoid any new control listener or process termination. Source revisions: 28e54b332ab3eccefbeb2f9364317579b7db5e55, 72cc016119cd57d9193d82a74784c6e3e9e20af0, 260f562aedc422be787ee514d207ab47015d4b9f.
 
 - X02 — Import IPTV playlists and browse channels in the PushFPS player. Adapt the local Veyra main M3U parser, channel groups, refresh, stream-header handling and Windows DPAPI storage to PushFPS. Preserve local control slots and partner playback controls. Keep subscription paths out of generated titles and network errors. Source revisions: 7a2919b6d18f4f66aed8e5c1376a0cb1ee10f8ab.
+
+### F04 · Veyra integration
+
+Adapted CaptureGraphPreparation, private D3D12 initialization fences, the pre-input ring handoff and the exact settings gate. Keep PushFPS in charge of queue choice, synchronous rollback and presenter opening. Skip background creation when two graphs would compete for NGX, the swapchain format would change or the device budget is low.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F05 · Veyra integration
+
+Ported the High + Medium 3X budget decision and bounded recovery probes to PushFPS. The secondary model uses the existing memory check. Auto-regulation stays opt-in and the status reports the tier used.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F07 · Veyra integration
+
+Adapted the native Medium model motion-resolution selector only. Scope the process and UCRT values to model creation, serialize concurrent loads, restore the previous values, and retry with the original configuration. High is unchanged.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).

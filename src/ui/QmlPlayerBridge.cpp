@@ -381,6 +381,13 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("dlssgPerformance")).toBool();
             if (s.dlssgLite != on) { s.dlssgLite = on; changed = true; }
         }
+        if (p.contains(QStringLiteral("vfgFlowResolution"))) {
+            const uint32_t r=p.value(QStringLiteral("vfgFlowResolution")).toUInt();
+            if (engine::validVfgMediumFlowResolution(r) && s.vfgFlowResolution!=r) {
+                s.vfgFlowResolution=r;
+                changed=true;
+            }
+        }
         if (p.contains(QStringLiteral("vfgAutoRegulate"))) {
             const bool on = p.value(QStringLiteral("vfgAutoRegulate")).toBool();
             if (s.vfgAutoRegulate != on) { s.vfgAutoRegulate = on; changed = true; }

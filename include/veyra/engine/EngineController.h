@@ -226,6 +226,7 @@ struct PlayerSnapshot {
     double playbackRate=1; // requested file-preview transport rate; separate from measurement
     bool fgBudgetLimited=false,xessGenerationSuppressed=false;
     unsigned previewFgMultiplier=0;
+    bool vfgMixedFallback=false;
     // Live FG output hint (DisplayFgBudget.h), never applied automatically:
     // 0 = the output fits the panel, 1 = suggest turning generation off,
     // otherwise the suggested lower multiplier. Refresh and content rate are
@@ -279,7 +280,7 @@ public:
     bool idle()const;
     bool prewarmEnhancement(EnhancementSettings,unsigned width=1920,unsigned height=1080);
     void setEnhancementPrewarmEnabled(bool);
-    bool requestSettings(EnhancementSettings,std::optional<ChainRuntimeOrder> = std::nullopt,uint64_t* acceptedRevision=nullptr);
+    bool requestSettings(EnhancementSettings,std::optional<ChainRuntimeOrder> = std::nullopt,uint64_t* acceptedRevision=nullptr,bool* changed=nullptr);
     // PushFPS: something outside the settings that shapes the graph has changed (PushFlow's motion size,
     // pushflow/PushFlowMotion.h). The current settings get a new revision, so the run loop describes the
     // graph again and rebuilds it if the description differs, exactly as after a settings change.

@@ -160,6 +160,7 @@ struct EnhanceGraphDesc {
     uint32_t fgMultiplier=2;
     engine::FrameGenerationBackend frameGenerationBackend=engine::FrameGenerationBackend::Dlss;
     uint32_t vfgQuality=1;
+    uint32_t vfgFlowResolution=540;
     // PushFlow only: the motion size chosen apart from the tier (0 = the tier's own; pushflow/PushFlowMotion.h).
     // The engine rebuilds the graph when it changes.
     int pushFlowMotion=0;
@@ -620,7 +621,7 @@ public:
     struct FrameOutputs {
         FrameBatch batch;
         uint32_t fgCandidates=0,fgEvaluated=0,fgSkippedBeforeEval=0,fgSkippedForReset=0;
-        bool historyReset=false,fgRecovery=false,fgBudgetSeed=false,fgReduced=false,fgFast=false,fgFastForBudget=false;
+        bool historyReset=false,fgRecovery=false,fgBudgetSeed=false,fgReduced=false,fgFast=false,fgFastForBudget=false,fgMixedFallback=false;
         // PushFlow 2's Predict made this batch: the real frame is first, the generated frames are forecasts after it.
         bool fgPredict=false;
         // PushFlow 2's Dual: what a recording takes in place of this batch's real frame (a copy of the
@@ -659,7 +660,7 @@ public:
     // number of outputs changes, and it is reported as previewFgMultiplier.
     // Fast: the faster VFG model for this pair, its frame would miss the refresh.
     // FastForBudget: the same because the budget rejected the chosen model.
-    enum class FgDecision { Skip, Evaluate, Seed, Reduced, Fast, FastForBudget };
+    enum class FgDecision { Skip, Evaluate, Seed, Reduced, Fast, FastForBudget, MixedForBudget };
     using FgAdmission=std::function<FgDecision(const FrameBatch&,bool warmingHistory)>;
     // `hardwareSurface` carries the decoded texture for paths whose surface
     // does not travel inside the AVFrame (D3D11VA). It must be provided exactly
@@ -731,6 +732,9 @@ public:
     const std::string& mvecSource() const { return mvecSource_; }
     bool nrCreated() const { return !nrInstances_.empty() && (nrInstances_.front()->handle() != nullptr || (nrInstances_.front()->amd && nrInstances_.front()->amd->ready())); }
     bool initialized() const { return initialized_; }
+    // A fresh, idle graph may move from its private allocator ring to the render
+    // ring on the same queue before its first input. Never migrate live history.
+    bool useRenderRing(gfx::CommandSlotRing& ring);
     uint32_t sourceWidth() const { return srcW_; }
     uint32_t sourceHeight() const { return srcH_; }
     uint32_t workWidth() const { return workW_; }
@@ -989,7 +993,7 @@ private:
     bool createComputePasses();
 
     gfx::D3D12DeviceContext& context_;
-    gfx::CommandSlotRing& ring_;
+    gfx::CommandSlotRing* ring_;
     ngx::NgxCoreCache* coreCache_ = nullptr; // non-owning; device session outlives graph
     EnhanceGraphDesc desc_{};
     bool initialized_ = false;

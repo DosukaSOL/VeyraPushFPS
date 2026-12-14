@@ -1,4 +1,5 @@
 #include "veyra/pipeline/VfgBackend.h"
+#include "VfgMediumFlow.h"
 #include "veyra/pipeline/VfgAmpereCompat.h"
 #include "veyra/pipeline/FrameBatch.h"
 #include "veyra/pipeline/GpuPassUtils.h"
@@ -562,7 +563,7 @@ struct VfgBackend::Impl {
 VfgBackend::VfgBackend():impl_(std::make_unique<Impl>()){}
 VfgBackend::~VfgBackend(){shutdown();}
 
-bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring& root,unsigned width,unsigned height,DXGI_FORMAT format,unsigned multiplier,unsigned quality,bool asynchronousSubmission,bool fastFallback){
+bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring& root,unsigned width,unsigned height,DXGI_FORMAT format,unsigned multiplier,unsigned quality,bool asynchronousSubmission,bool fastFallback,unsigned mediumFlowResolution){
     shutdown();
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
     auto& p=*impl_;
@@ -682,7 +683,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     // NvVFX_Run wait on the GPU (measured 2026-10-11: host 3.5 ms -> 0.13 ms per
     // 4K Run) and repeated per subframe (+0.2 ms GPU each).
     const unsigned automaticShotChange=p.gpuShotChange?0u:1u;
-    const auto createEffect=[&](Impl::Effect& e,const char* loadName){
+    const auto loadModel=[&](Impl::Effect& e,const char* loadName){
         if(!p.cv(p.create("VideoFrameGeneration",&e.handle),"NvVFX_CreateEffect")||
            !p.cv(p.setStream(e.handle,"CudaStream",p.stream),"SetCudaStream")||
            !p.cv(p.setU32(e.handle,"InputWidth",width),"InputWidth")||!p.cv(p.setU32(e.handle,"InputHeight",height),"InputHeight")||
@@ -691,6 +692,16 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
            !p.cv(p.loadEffect(e.handle),loadName)||!p.cv(p.setImage(e.handle,"DstImage0",p.outputs[0].image),"initial output")||
            !p.cv(p.setU32(e.handle,"FrameMultiplier",multiplier),"initial multiplier"))return false;
         e.boundMultiplier=multiplier;return true;
+    };
+    const auto createEffect=[&](Impl::Effect& e,const char* loadName){
+        // Only Mode 1 consumes this setting. No changes to the High model or to SDK files.
+        const auto requested=e.mode==1&&engine::vfgUsesMedium(quality)?mediumFlowResolution:540u;
+        return withVfgMediumFlow(requested,[&](unsigned resolution){
+            if(e.handle){p.destroy(e.handle);e.handle=nullptr;e.boundMultiplier=0;}
+            const bool ok=loadModel(e,loadName);
+            if(e.mode==1)log::info("vfg",std::format("Medium requestedFlow={} loadFlow={} loaded={}",requested,resolution,ok));
+            return ok;
+        });
     };
     for(unsigned i=0;i<(p.mixed?2u:1u);++i)if(!createEffect(p.effects[i],i?"NvVFX_Load second model":"NvVFX_Load"))return false;
     // Live 2X: the next faster model, for the pairs the engine picks (LivePresentationTiming.h).
@@ -726,7 +737,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     log::info("vfg",std::format("SDK submission={} capacity={} (CUDA work remains serial)",p.asynchronous?"bounded worker":"graph owner",kOutputs));
     p.ready=true;log::info("vfg","native VFG initialized; GPU-only D3D12 buffer/fence bridge");return true;
 #else
-    (void)context;(void)root;(void)width;(void)height;(void)format;(void)multiplier;(void)quality;(void)asynchronousSubmission;(void)fastFallback;
+    (void)context;(void)root;(void)width;(void)height;(void)format;(void)multiplier;(void)quality;(void)asynchronousSubmission;(void)fastFallback;(void)mediumFlowResolution;
     log::error("vfg","VFG unavailable: configure VEYRA_CUDA_DRIVER_INCLUDE_DIR");return false;
 #endif
 }

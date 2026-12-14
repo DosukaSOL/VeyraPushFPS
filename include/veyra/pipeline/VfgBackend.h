@@ -21,7 +21,7 @@ public:
     // loads a second effect with the second model on the same CUDA stream.
     bool initialize(gfx::D3D12DeviceContext&,const std::wstring& runtimeRoot,
                     unsigned width,unsigned height,DXGI_FORMAT,unsigned multiplier,unsigned quality,
-                    bool asynchronousSubmission=false,bool fastFallback=false);
+                    bool asynchronousSubmission=false,bool fastFallback=false,unsigned mediumFlowResolution=540);
     bool created() const;
     // Caller transitions encoded texture to COPY_SOURCE and back to COMMON.
     // Submit this list before generate(). Normal frames never CPU-wait here;
