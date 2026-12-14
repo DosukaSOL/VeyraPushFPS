@@ -1762,6 +1762,12 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   # piece of the old shell worth keeping, and its own dialog is what users
   # expect from a desktop app. No QWidget UI is created.
   target_link_libraries(veyra_qml_bridge PUBLIC veyra_engine Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Widgets Qt6::Network PRIVATE shell32 ole32 oleaut32 uiautomationcore iphlpapi ws2_32)
+  add_executable(veyra_capture_query_bridge_tests tests/integration/CaptureQueryBridgeTests.cpp)
+  target_compile_features(veyra_capture_query_bridge_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_capture_query_bridge_tests PRIVATE /utf-8)
+  target_link_options(veyra_capture_query_bridge_tests PRIVATE /STACK:8388608)
+  target_include_directories(veyra_capture_query_bridge_tests PRIVATE ${FFMPEG_INCLUDE_DIRS} apps/veyra/ui)
+  target_link_libraries(veyra_capture_query_bridge_tests PRIVATE veyra_qml_bridge)
   add_executable(veyra_capture_probe_tests tests/integration/CaptureProbeTests.cpp)
   target_compile_features(veyra_capture_probe_tests PRIVATE cxx_std_20)
   target_compile_definitions(veyra_capture_probe_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

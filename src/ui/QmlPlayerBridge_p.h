@@ -547,6 +547,14 @@ struct QmlPlayerBridge::Impl {
     double captureFps = 0;
     QString captureStatus;
     ui::CapturePreferences capturePrefs;
+    QString loadingCaptureProfile;
+    bool writeCaptureProfiles(const QVariantMap& profiles) {
+        const auto previous = prefs;
+        prefs.insert(QStringLiteral("captureProfiles"), profiles);
+        if (savePrefs()) return true;
+        prefs = previous;
+        return false;
+    }
     // --- PS5 Remote Play ---
     QVariantMap ps5Form;
     QString ps5Status;
