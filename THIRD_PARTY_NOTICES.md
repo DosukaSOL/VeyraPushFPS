@@ -1323,3 +1323,4 @@ shader was consulted for the alpha contract; no OBS DLL is bundled here.
 Ported from [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo) under GPL-3.0. The per-change commit records list the adapted files. No runtime or model is included.
 
 - Filter presentation and graph reductions with Lanczos-2 AA (`f5c56a58`).
+- Offer opt-in 8-bit IPTV HLG detection through the decoded first frame (`12dbba2e`).
