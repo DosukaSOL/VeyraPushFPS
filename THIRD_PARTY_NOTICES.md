@@ -1322,3 +1322,8 @@ shader was consulted for the alpha contract; no OBS DLL is bundled here.
 
 Adapted HudLockWeight.hlsli and HudLockUpdate.hlsl for the PushHudLock shaders. Motion proof occupies w, leaving z for the independent still rule. PushGpuTests covers stationary scenery, resumed movement and reset.
 Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### H02 · Veyra integration
+
+Adapted the HudLock CPU pass, bounded StateTracker barriers, six HudLock shaders and HudLockGpuTests. EnhanceGraph now shares pre-generation textures with Crosshair Hold and Subtitle Hold, retaining the PushFPS still rule and the copy fallback for prediction or unsupported formats.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).

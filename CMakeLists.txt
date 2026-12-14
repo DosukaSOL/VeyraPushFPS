@@ -369,6 +369,12 @@ enable_testing()
 add_subdirectory(tests/screenshot-alpha)
 veyra_add_compute_shader(veyra_shader_effect_exclusion EffectExclusion)
 # PushFPS Live HUD Lock: per-pixel stillness state and the generated-frame compose.
+veyra_add_compute_shader(veyra_shader_hud_lock_update HudLockUpdate)
+veyra_add_compute_shader(veyra_shader_hud_lock_mask HudLockMask)
+veyra_add_compute_shader(veyra_shader_hud_lock_inpaint HudLockInpaint)
+veyra_add_compute_shader(veyra_shader_hud_lock_dynamic HudLockDynamic)
+veyra_add_compute_shader(veyra_shader_hud_lock_fill HudLockFill)
+veyra_add_compute_shader(veyra_shader_hud_lock_compose HudLockCompose)
 veyra_add_compute_shader(veyra_shader_push_hud_lock_update PushHudLockUpdate)
 veyra_add_compute_shader(veyra_shader_push_hud_lock_compose PushHudLockCompose)
 # PushFPS still rule (pipeline/PushHudStill.h): how much of each pixel's surrounding stands still.
@@ -485,6 +491,7 @@ add_library(veyra_pipeline STATIC
   src/pipeline/ColorDetailPass.cpp
   src/pipeline/AntiAliasPass.cpp
   src/pipeline/NisPass.cpp
+  src/pipeline/HudLock.cpp
   src/pipeline/PushHudLock.cpp
   src/pipeline/PushOverlayPass.cpp
   src/pipeline/PushAmbientPass.cpp
@@ -622,6 +629,16 @@ target_compile_options(veyra_nis_gpu_tests PRIVATE /utf-8)
 target_link_libraries(veyra_nis_gpu_tests PRIVATE veyra_pipeline)
 add_dependencies(veyra_nis_gpu_tests veyra_shader_nis_color veyra_shader_nis_scaler_sdr veyra_shader_nis_scaler_pq)
 # PushFPS comparison clips and HUD frame sampling on a real D3D12 device (hardware or WARP), run in CI.
+add_dependencies(veyra_pipeline
+  veyra_shader_hud_lock_update veyra_shader_hud_lock_mask veyra_shader_hud_lock_inpaint
+  veyra_shader_hud_lock_dynamic veyra_shader_hud_lock_fill veyra_shader_hud_lock_compose)
+add_executable(veyra_hud_lock_gpu_tests tests/integration/HudLockGpuTests.cpp)
+target_compile_features(veyra_hud_lock_gpu_tests PRIVATE cxx_std_20)
+target_compile_options(veyra_hud_lock_gpu_tests PRIVATE /utf-8)
+target_compile_definitions(veyra_hud_lock_gpu_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(veyra_hud_lock_gpu_tests PRIVATE veyra_pipeline d3d12 dxgi)
+add_dependencies(veyra_hud_lock_gpu_tests veyra_shader_hud_lock_update veyra_shader_hud_lock_mask veyra_shader_hud_lock_inpaint veyra_shader_hud_lock_dynamic veyra_shader_hud_lock_fill veyra_shader_hud_lock_compose)
+
 add_executable(veyra_push_gpu_tests tests/integration/PushGpuTests.cpp src/engine/PushHud.cpp src/engine/PushHudSampler.cpp src/engine/RecordingCompare.cpp src/engine/RecordingComparePlan.cpp src/engine/PushStreamOverlay.cpp src/engine/PushLayerSourcesShape.cpp)
 target_compile_features(veyra_push_gpu_tests PRIVATE cxx_std_20)
 target_compile_options(veyra_push_gpu_tests PRIVATE /utf-8)
