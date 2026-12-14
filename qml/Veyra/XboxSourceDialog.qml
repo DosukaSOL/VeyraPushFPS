@@ -50,7 +50,7 @@ DialogLayer {
                 spacing: 6
                 VSpinner { visible: xbDialog.st.busy === true; Layout.alignment: Qt.AlignVCenter }
                 VButton { objectName: "xbox-signin"; visible: !xbDialog.st.signedIn; text: qsTr("登录"); primary: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.xb.signIn() }
-                VButton { visible: !!xbDialog.st.signedIn; text: qsTr("退出登录"); ghost: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.xb.signOut() }
+                VButton { visible: !!xbDialog.st.signedIn; text: qsTr("退出登录"); ghost: true; enabled: !xbDialog.st.busy && !xbDialog.st.controlActive; onClicked: xbDialog.xb.signOut() }
             }
         }
     }
@@ -156,6 +156,21 @@ DialogLayer {
                 options: [{ id: "0", label: qsTr("自动") }, { id: "1080", label: "1080p" }, { id: "1440", label: "1440p" }]
                 current: String(Number(xbDialog.st.streamSize || 0))
                 onPicked: id => xbDialog.xb.set("streamSize", Number(id))
+            }
+        }
+    }
+    DialogGroup {
+        visible: !!xbDialog.st.signedIn && !xbDialog.st.streaming
+        VRow {
+            objectName: "xbox-control-row"
+            label: qsTr("Xbox 手柄控制")
+            hint: xbDialog.st.controlActive ? String(xbDialog.st.controlDetail || "")
+                : qsTr("请先开始采集并关闭 PS5 手柄控制。画面和声音来自采集卡，Xbox 仍会传输视频，本机收到即丢弃。")
+            VSwitch {
+                objectName: "xbox-control"
+                checked: !!xbDialog.st.controlActive
+                enabled: checked || (!!xbDialog.st.controlAvailable && !xbDialog.st.busy && (xbDialog.st.selected || "").length > 0)
+                onToggled: checked => veyra.xboxControl(checked)
             }
         }
     }

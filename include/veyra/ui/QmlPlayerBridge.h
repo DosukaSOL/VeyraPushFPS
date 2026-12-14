@@ -893,6 +893,7 @@ public:
     QObject* xboxModel() const;
     Q_INVOKABLE void openXboxDialog();
     Q_INVOKABLE void xboxDisconnect();
+    Q_INVOKABLE void xboxControl(bool enable);
     Q_INVOKABLE void ps5Load();
     Q_INVOKABLE bool ps5Set(const QString& key, const QVariant& value);
     Q_INVOKABLE void ps5SelectProfile(const QString& id);
@@ -1905,6 +1906,7 @@ private:
     void tickPlaylist();
 #ifdef VEYRA_ENABLE_XBOX
     void setupXbox();
+    void setXboxPad(bool pad, bool control, uint64_t session);
 #endif
 #ifdef VEYRA_ENABLE_MOONLIGHT
     void setupMoonlight();

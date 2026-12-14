@@ -85,7 +85,7 @@ void protocolTests() {
     check(r[26] == 0xFF && r[27] == 0xFF && r[28] == 0x01 && r[29] == 0x01, "triggers 0..65535");
     const uint32_t phys = PhysA | PhysMenu | PhysNexus | PhysLeftTrigger | PhysRightTrigger |
                           PhysLeftThumbX | PhysLeftThumbY | PhysRightThumbX | PhysRightThumbY;
-    check(r[30] == uint8_t(phys) && r[31] == uint8_t(phys >> 8) && r[32] == uint8_t(phys >> 16) && r[33] == uint8_t(phys >> 24),
+    check(r[30] == uint8_t(phys & 0xffu) && r[31] == uint8_t((phys >> 8) & 0xffu) && r[32] == uint8_t((phys >> 16) & 0xffu) && r[33] == uint8_t((phys >> 24) & 0xffu),
           "physicality: little-endian bits for every button, trigger and stick in use");
     check(r[34] == 0 && r[35] == 0 && r[36] == 0 && r[37] == 0, "virtual physicality 0");
     check(gamepadPhysicality(GamepadFrame{}) == 0, "an idle pad reports no physicality");
@@ -143,6 +143,11 @@ void apiTests() {
     }
     http->add(host, "/v5/sessions/home/ABC-123/state", 200, R"({"state":"Failed","errorDetails":{"code":"WNSError","message":"WaitingForServerToRegister"}})");
     const auto st = api.state("ABC-123");
+    http->add(host, "/v5/sessions/home/play", 200, R"({"sessionPath":"v5/sessions/home/PAD","state":"Provisioning"})");
+    check(api.play("F1", "zh-CN", PushStreamSize::Controller) == "PAD", "controller session is provisioned");
+    const auto extent = json::parse(http->seen.back().headers.at("X-MS-Device-Info"))["dev"]["displayInfo"]["dimensions"];
+    check(extent["widthInPixels"] == 1280 && extent["heightInPixels"] == 720 &&
+          pushStreamSizeFrom(720) == PushStreamSize::Auto, "keepalive requests 720p without changing picture preferences");
     check(st.state == "Failed" && st.errorCode == "WNSError" && st.errorMessage == "WaitingForServerToRegister", "state with error details");
     http->add(host, "/v5/sessions/home/ABC-123/sdp", 202, "");
     http->add(host, "/v5/sessions/home/ABC-123/sdp", 204, "");
@@ -399,7 +404,7 @@ std::vector<uint8_t> nal(uint8_t header, size_t size, uint8_t seed) {
     return out;
 }
 
-void webrtcTests() {
+void webrtcTests(bool controlOnly) {
     FakeConsole console;
     WebRtcSession session;
     session.setBindAddress("127.0.0.1");
@@ -410,6 +415,10 @@ void webrtcTests() {
     std::string endedReason;
     uint32_t serverW = 0, serverH = 0;
     WebRtcCallbacks callbacks;
+    if (controlOnly) callbacks.videoKeepalive = [&](uint32_t, int64_t arrival) {
+        std::lock_guard l(m);
+        if (arrival > 0) units.emplace_back();
+    };
     callbacks.video = [&](std::vector<uint8_t>&& unit, uint32_t, int64_t arrival) { std::lock_guard l(m); if (arrival > 0) units.push_back(std::move(unit)); };
     callbacks.audio = [&](const uint8_t* d, size_t n, uint32_t) { std::lock_guard l(m); opus.emplace_back(d, d + n); };
     callbacks.vibration = [&](const Vibration& v) { std::lock_guard l(m); vibration = v; };
@@ -517,8 +526,13 @@ void webrtcTests() {
     {
         std::lock_guard l(m);
         check(units.size() >= 2, "access units arrive");
-        check(units.size() >= 2 && units[0] == sent[0], "the fragmented IDR access unit (SPS, PPS, IDR) arrives byte for byte, Annex-B");
-        check(units.size() >= 2 && units[1] == sent[1], "the P frame arrives byte for byte");
+        if (controlOnly) {
+            check(units.size() >= 2 && units[0].empty() && units[1].empty(),
+                  "controller session receives timing and bypasses the payload callback");
+        } else {
+            check(units.size() >= 2 && units[0] == sent[0], "the fragmented IDR access unit (SPS, PPS, IDR) arrives byte for byte, Annex-B");
+            check(units.size() >= 2 && units[1] == sent[1], "the P frame arrives byte for byte");
+        }
         check(opus.size() >= 2 && opus[0] == opus1 && opus[1] == opus2, "Opus packets arrive unchanged");
         check(vibration && vibration->leftMotor == 60 && vibration->rightMotor == 40 && vibration->durationMs == 100, "vibration reaches the callback");
         check(serverW == 1920 && serverH == 1080, "server video size reaches the callback");
@@ -625,7 +639,8 @@ int main(int argc, char** argv) {
     protocolTests();
     apiTests();
     accountTests();
-    webrtcTests();
+    webrtcTests(false);
+    webrtcTests(true);
     std::printf("xbox tests: %d checks, %d failures\n", g_checks, g_failures);
     rtc::Cleanup();
     return g_failures == 0 ? 0 : 1;

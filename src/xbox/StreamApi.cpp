@@ -59,6 +59,7 @@ HttpsResponse StreamApi::call(const std::string& method, const std::string& path
                               const std::map<std::string, std::string>& extraHeaders) {
     HttpsRequest r;
     r.method = method;
+    if (method == "DELETE") r.timeoutMs = 3500;
     r.host = host_;
     r.path = path;
     r.headers["Content-Type"] = "application/json";

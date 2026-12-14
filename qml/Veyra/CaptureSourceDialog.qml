@@ -519,6 +519,17 @@ DialogLayer {
             lineHeight: 1.3
         }
     }
+    DialogGroup {
+        visible: !!veyra.xbox
+        VRow {
+            objectName: "capture-xbox-control"
+            label: qsTr("Xbox 手柄控制")
+            hint: veyra.xbox && veyra.xbox.state.controlActive
+                ? String(veyra.xbox.state.controlDetail || "")
+                : qsTr("请先开始采集并关闭 PS5 手柄控制。画面和声音来自采集卡，Xbox 仍会传输视频，本机收到即丢弃。")
+            VButton { text: qsTr("打开"); ghost: true; onClicked: dialogHost.open("xbox") }
+        }
+    }
     // PS5 手柄控制: the capture card stays the picture and the sound; PS5 Remote
     // Play only carries the pad (also from a handheld this picture is re-streamed to).
     DialogSection { visible: captureDialog.pc.available === true; text: qsTr("PS5 手柄控制") }

@@ -81,6 +81,7 @@ QVariantMap XboxModel::state() const {
     return QVariantMap{
         {"signedIn", account_->signedIn()}, {"busy", busy_}, {"status", status_}, {"code", code_},
         {"verificationUri", verificationUri_}, {"signingIn", signingIn_}, {"selected", selected_}, {"gamepad", gamepad_},
+        {"controlAvailable", controlAvailable_}, {"controlActive", controlActive_}, {"controlDetail", controlDetail_},
         {"streaming", streamActive_}, {"stream", stream_}, {"lastLabel", lastName_}, {"softwareDecode", softwareDecode_}, {"streamSize", streamSize_},
     };
 }
@@ -172,12 +173,15 @@ void XboxModel::openSignInPage() {
 }
 
 void XboxModel::signOut() {
-    if (busy_) return;
-    account_->signOut();
-    consoles_.clear();
-    selected_.clear();
-    status_ = tr("已退出登录，本机保存的登录信息已删除。");
-    emit changed();
+    if (busy_ || controlActive_) return;
+    startJob(tr("退出登录"), [this](const std::atomic<bool>&) -> std::function<void()> {
+        account_->signOut();
+        return [this] {
+            consoles_.clear();
+            selected_.clear();
+            status_ = tr("已退出登录，本机保存的登录信息已删除。");
+        };
+    });
 }
 
 void XboxModel::refresh() {
@@ -243,11 +247,31 @@ bool XboxModel::connectStream() {
     for (const QVariant& c : std::as_const(consoles_)) if (c.toMap().value("id").toString() == selected_) name = c.toMap().value("name").toString();
     return launchConsole(selected_, name);
 }
+std::optional<source::XboxConnectDesc> XboxModel::controlRequest(const QString& host) const {
+    if (!account_->signedIn() || host.isEmpty()) return std::nullopt;
+    source::XboxConnectDesc request;
+    request.account = account_;
+    request.serverId = host.toStdString();
+    request.controlOnly = true;
+    for (const auto& console : consoles_) {
+        const auto fields = console.toMap();
+        if (fields.value("id").toString() == host) request.consoleName = fields.value("name").toString().toStdString();
+    }
+    return request;
+}
 
 bool XboxModel::resumeLast() {
     if (!loaded_) { loadSettings(); loaded_ = true; }
     if (lastId_.isEmpty()) return false;
     return launchConsole(lastId_, lastName_);
+}
+
+void XboxModel::updateControl(bool available, bool requested, const QString& detail) {
+    if (controlAvailable_ == available && controlActive_ == requested && controlDetail_ == detail) return;
+    controlAvailable_ = available;
+    controlActive_ = requested;
+    controlDetail_ = detail;
+    emit changed();
 }
 
 void XboxModel::updateStream(bool active, const source::XboxStats& s) {

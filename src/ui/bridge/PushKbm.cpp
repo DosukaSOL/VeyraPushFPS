@@ -173,7 +173,8 @@ void QmlPlayerBridge::tickKbm() {
     else if (!s.remotePlay && i.ps5ControlTimer && i.ps5ControlTimer->isActive() &&
              i.ps5ControlState.value(QStringLiteral("state")).toString() == QLatin1String("connected")) target = T::Ps5Control;
 #ifdef VEYRA_ENABLE_XBOX
-    else if (s.xboxActive && i.xboxTimer && i.xboxTimer->isActive()) target = T::Xbox;
+    else if ((s.xboxActive || (i.xboxPadControl && i.engine.xboxControlTarget())) &&
+             i.xboxTimer && i.xboxTimer->isActive()) target = T::Xbox;
 #endif
     if (target != i.kbmTarget) {
         // Whatever the old session was given is let go of before another one is served.
@@ -227,7 +228,7 @@ QString QmlPlayerBridge::kbmWaitingText() const {
     case W::ViewOnly: return tr("这个 PS5 串流是“仅观看”，电脑的输入已关闭：关掉“仅观看”后重新连接");
     case W::XboxNoPad: return tr("这个 Xbox 串流没有打开手柄：在 Xbox 窗口打开“手柄”后重新连接");
     case W::CaptureOff: return tr("采集卡只把画面和声音传进来，按键要经 PS5 远程游玩发给主机：打开“用远程游玩控制 PS5”");
-    case W::CaptureXbox: return tr("鼠标和键盘无法经采集卡发给 Xbox：用「Xbox 串流」连接这台 Xbox，就能用鼠标和键盘");
+    case W::CaptureXbox: return tr("Xbox 串流") + QStringLiteral(" → ") + tr("Xbox 手柄控制");
     case W::CapturePair: return tr("先配对 PS5：在「PS5 串流」里配对一次，采集卡就能经远程游玩控制 PS5");
     case W::CaptureStarting: return tr("正在连接 PS5 手柄控制，连上后就能用鼠标和键盘");
     case W::CapturePin: return tr("PS5 要求输入登录 PIN：在采集卡面板「PS5 手柄控制」里填写");
@@ -279,7 +280,7 @@ void QmlPlayerBridge::kbmSend(bool movement) {
     case T::Ps5Control: i.engine.remotePlayController(i.kbm->apply(pad, kbm::Console::Ps5)); break;
     case T::Xbox:
 #ifdef VEYRA_ENABLE_XBOX
-        i.engine.xboxController(i.kbm->apply(pad, kbm::Console::Xbox));
+        i.engine.xboxController(i.kbm->apply(pad, kbm::Console::Xbox), i.xboxPadGeneration);
 #endif
         break;
     case T::None: break;

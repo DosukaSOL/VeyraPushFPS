@@ -93,7 +93,58 @@ void QmlPlayerBridge::xboxDisconnect() {
 #endif
 }
 
+void QmlPlayerBridge::xboxControl(bool enable) {
+#if defined(VEYRA_ENABLE_XBOX) && defined(VEYRA_ENABLE_REMOTEPLAY)
+    auto& i = *impl_;
+    if (!i.xbox) return;
+    if (!enable) {
+        i.engine.stopXboxControl();
+    } else {
+        const auto state = i.xbox->state();
+        if (!captureCardLive() || i.prefBool("ps5CaptureControl", false) || state.value("busy").toBool()) return;
+        auto request = i.xbox->controlRequest(state.value("selected").toString());
+        if (!request || !i.engine.startXboxControl(std::move(*request))) return;
+    }
+    tickXbox();
+#else
+    (void)enable;
+#endif
+}
+
 #ifdef VEYRA_ENABLE_XBOX
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+void QmlPlayerBridge::setXboxPad(bool pad, bool control, uint64_t session) {
+    auto& k = *impl_;
+    if ((k.xboxPadControl || control) && k.kbm && k.kbmTarget == Impl::KbmTarget::Xbox)
+        k.kbm->capture(false);
+    k.xboxPadControl = control;
+    k.xboxPadGeneration = control ? k.engine.xboxControlTarget() : 0;
+    // The pad is polled on the UI thread at 250 Hz; the session sends changes and a 33 ms heartbeat.
+    // PushFPS 4.5.9: the timer no longer stops itself. It judged the bridge's copy of the engine's
+    // state, which is refreshed every 16 ms, and its first tick 4 ms after the open usually read the
+    // copy from before it: no Xbox session, so it stopped for good and the stream had no controller and
+    // no keyboard and mouse. tickXbox stops it after the poll (remoteplay/PushStreamPad.h).
+    if (pad) {
+        if (!k.acquirePad(Impl::PadXbox)) veyra::log::warn("xbox-input", "SDL gamepad initialization failed");
+        if (!k.xboxTimer) {
+            k.xboxTimer = new QTimer(this);
+            k.xboxTimer->setTimerType(Qt::PreciseTimer);
+            connect(k.xboxTimer, &QTimer::timeout, this, [this] {
+                auto& m = *impl_;
+                const bool focused = QGuiApplication::focusWindow() != nullptr;
+                m.engine.xboxController(m.kbmMix(m.controller.poll(focused), Impl::KbmTarget::Xbox), m.xboxPadGeneration);
+                m.controller.feedback(m.engine.xboxFeedback(m.xboxPadGeneration), focused);
+            });
+        }
+        k.xboxPadSession = session;
+        k.xboxTimer->start(4);
+        veyra::log::info("xbox-input", std::format("controller polling started session={}", k.xboxPadSession));
+    } else {
+        if (k.xboxTimer) k.xboxTimer->stop();
+        k.releasePad(Impl::PadXbox);
+    }
+}
+#endif
 void QmlPlayerBridge::setupXbox() {
     auto& i = *impl_;
     i.xbox = std::make_unique<ui::XboxModel>();
@@ -119,30 +170,7 @@ void QmlPlayerBridge::setupXbox() {
             k.openingSessionId = k.engine.snapshot().sessionId;
             refreshSubtitles({});
 #ifdef VEYRA_ENABLE_REMOTEPLAY
-            // The pad is polled on the UI thread at 250 Hz; the session sends changes and a 33 ms heartbeat.
-            // PushFPS 4.5.9: the timer no longer stops itself. It judged the bridge's copy of the engine's
-            // state, which is refreshed every 16 ms, and its first tick 4 ms after the open usually read the
-            // copy from before it: no Xbox session, so it stopped for good and the stream had no controller and
-            // no keyboard and mouse. tickXbox stops it after the poll (remoteplay/PushStreamPad.h).
-            if (pad) {
-                if (!k.acquirePad(Impl::PadXbox)) veyra::log::warn("xbox-input", "SDL gamepad initialization failed");
-                if (!k.xboxTimer) {
-                    k.xboxTimer = new QTimer(this);
-                    k.xboxTimer->setTimerType(Qt::PreciseTimer);
-                    connect(k.xboxTimer, &QTimer::timeout, this, [this] {
-                        auto& m = *impl_;
-                        const bool focused = QGuiApplication::focusWindow() != nullptr;
-                        m.engine.xboxController(m.kbmMix(m.controller.poll(focused), Impl::KbmTarget::Xbox));
-                        m.controller.feedback(m.engine.xboxFeedback(), focused);
-                    });
-                }
-                k.xboxPadSession = k.openingSessionId;
-                k.xboxTimer->start(4);
-                veyra::log::info("xbox-input", std::format("controller polling started session={}", k.xboxPadSession));
-            } else {
-                if (k.xboxTimer) k.xboxTimer->stop();
-                k.releasePad(Impl::PadXbox);
-            }
+            setXboxPad(pad, false, k.openingSessionId);
 #else
             (void)pad;
 #endif
@@ -158,8 +186,30 @@ void QmlPlayerBridge::tickXbox() {
     const auto& s = i.snapshot;
     const bool active = s.xboxActive;
 #ifdef VEYRA_ENABLE_REMOTEPLAY
+    const bool available = captureCardLive() && !i.prefBool("ps5CaptureControl", false);
+    auto ctrl = i.engine.xboxControlStatus();
+    if (ctrl.requested && !available) {
+        i.engine.stopXboxControl();
+        ctrl = {};
+    }
+    QString detail;
+    if (ctrl.requested) {
+        using State = source::XboxStats::State;
+        if (ctrl.reconnecting) detail = tr("重连");
+        else if (ctrl.stream.state == State::Streaming)
+            detail = tr("已连接") + QStringLiteral(" · %1 Mbps").arg(ctrl.stream.videoMbps, 0, 'f', 1);
+        else if (ctrl.stream.state == State::Failed || ctrl.stream.state == State::Ended)
+            detail = ctrl.stream.message.empty() ? tr("连接失败") : veyra::ui::i18n::text(ctrl.stream.message);
+        else detail = tr("正在连接");
+    }
+    i.xbox->updateControl(available, ctrl.requested, detail);
+    // A reconnect gets a new generation. Clear fire/steering state before
+    // any new pad can see it, including during a switch to video streaming.
+    const auto generation = i.engine.xboxControlTarget();
+    if (generation != i.xboxPadGeneration || (i.xboxPadControl && !ctrl.requested))
+        setXboxPad(generation != 0, generation != 0, s.sessionId);
     // PushFPS 4.5.9: the controller timer stops here, after the poll has refreshed the copy (see setupXbox).
-    if (i.xboxTimer && i.xboxTimer->isActive() &&
+    if (!i.xboxPadControl && i.xboxTimer && i.xboxTimer->isActive() &&
         remoteplay::xboxPadStops({s.sessionId, i.xboxPadSession, s.xboxActive, s.running,
                                   s.transport == engine::TransportState::Opening})) {
         i.xboxTimer->stop();
@@ -999,7 +1049,10 @@ void QmlPlayerBridge::ps5ControlSet(const QString& key, const QVariant& value) {
     if (key == QLatin1String("enabled")) {
         impl_->ps5ControlNoPair = false;
         if (!on) stopPs5Control();
-        else if (captureCardLive()) startPs5Control(false);
+        else if (captureCardLive()) {
+            xboxControl(false);
+            startPs5Control(false);
+        }
         tickPs5Control(true);
     }
     emit ps5ControlChanged();

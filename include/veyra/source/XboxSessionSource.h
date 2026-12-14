@@ -31,6 +31,7 @@ struct XboxConnectDesc {
     std::shared_ptr<xbox::Account> account;
     std::string serverId;            // the console
     std::string consoleName;         // for messages
+    bool controlOnly = false;
     bool gamepad = true;             // forward the PC's controller
     bool softwareDecode = false;    // opt-in workaround for silent hardware decode corruption
     xbox::PushStreamSize streamSize = xbox::PushStreamSize::Auto;   // PushFPS 4.5.3: the size asked for
@@ -46,6 +47,8 @@ struct XboxStats {
     std::wstring message;           // progress while starting; the reason when Ended or Failed
     std::string disconnectReason;
     bool reconnectable = false;
+    bool controlOnly = false;
+    uint64_t audioPacketsDiscarded = 0;
     uint32_t width = 0, height = 0;
     bool hardwareDecode = false;
     uint64_t units = 0, decoded = 0, dropped = 0, decodeErrors = 0, keyframeRequests = 0;
@@ -91,7 +94,7 @@ private:
     void publish(std::shared_ptr<AVFrame> frame, const pipeline::FramePacket& packet, const SourceInfo& info);
     void setState(XboxStats::State state, std::wstring message);
 
-    std::unique_ptr<Impl> p_;
+    std::atomic<std::shared_ptr<Impl>> p_;
     mutable std::mutex mutex_;
     std::condition_variable ready_;
     std::atomic<bool> cancel_{false};

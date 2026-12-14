@@ -1335,3 +1335,5 @@ Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3
 - S04 (`6f371e48b055f463b0a29772fda12c61129cd2d0`). Adapt PRs #527 and #516 to PushPadRemap. Bind a paddle to touchpad click, optionally omit touch positions, and map calibrated gyro data to the right stick on PS5-only polls. Preserve normal remapping, focus loss, pad choice and Xbox input.
 
 - S05 (`3fe5d2ae0069cab55fb449d872dbe0b0ce9de9f0`, `d020bdcc6904585398ff1a291b8862d27f4e15a9`, `4dc25b559522612c3c7eb4e4833ded6cfe7d1ebe`, `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`). Preserve both key slots and existing PushFPS walk profiles. Add opt-in driving controls, manual F6 switching, debounced PS5 trigger detection and hold-to-calibrate F7 with focus-loss cleanup.
+
+- S06 (`1c498d49a782c8e9dee448f2e5ed672dce5ff92d`, `0be0a3520734177054454a45f5724ee4f843b35f`, `905eb1baf420e0d79f18a6d8f4ef4a4be2e1553c`). Attach a cancellable, generation-scoped native control session only on request from a running capture. Skip copying access units, decoding and playing Xbox media. Keep PushFPS registration, physicality, input mixing and video size choices, and mask protocol test bytes for MSVC.
