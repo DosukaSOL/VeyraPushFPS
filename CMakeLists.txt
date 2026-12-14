@@ -140,6 +140,49 @@ target_compile_definitions(veyra_base PUBLIC
 target_include_directories(veyra_base PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(veyra_base PUBLIC bcrypt wintrust crypt32 version)
 
+# Custom: CM v2.9 / v4.0 trim decoding and CB1's Adaptive HDR Mapping table. Both
+# are pure arithmetic on values the pipeline already carries, so they can be checked
+# offline without a GPU or a Dolby Vision parser.
+add_executable(veyra_dovi_cm4_trim_tests tests/unit/DoviCm4TrimTests.cpp)
+target_compile_features(veyra_dovi_cm4_trim_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_dovi_cm4_trim_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_dovi_cm4_trim_tests PRIVATE /utf-8)
+
+add_executable(veyra_dovi_enhanced_curve_tests tests/unit/DoviEnhancedCurveTests.cpp)
+target_compile_features(veyra_dovi_enhanced_curve_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_dovi_enhanced_curve_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_dovi_enhanced_curve_tests PRIVATE /utf-8)
+
+# Dolby Vision Profile 7 enhancement-layer upsampling (ETSI GS CCM 001 Annex B).
+# Pure integer arithmetic, no GPU or FFmpeg needed. The expected values in the test
+# are worked out by hand from the spec (weight sums, edge replication, step-wise
+# clipping) rather than copied from the implementation.
+#
+# The test also reads shaders/YuvToLinearRgb.hlsl itself and compares the coefficients
+# written there against the spec text - a .dxil cannot run on the GPU offline, so what
+# can be verified is that "the .hlsl coefficients equal the spec". The path comes from
+# the build system (VEYRA_YUV_SHADER) instead of the test guessing a relative path.
+set(VEYRA_YUV_SHADER_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/YuvToLinearRgb.hlsl")
+add_executable(veyra_dovi_el_upsample_tests tests/unit/DoviElUpsampleTests.cpp)
+target_compile_features(veyra_dovi_el_upsample_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_dovi_el_upsample_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_dovi_el_upsample_tests PRIVATE /utf-8)
+target_compile_definitions(veyra_dovi_el_upsample_tests PRIVATE
+  "VEYRA_YUV_SHADER=\"${VEYRA_YUV_SHADER_SOURCE}\"")
+# Recompile the test when the shader changes, otherwise it reads stale logic.
+set_property(SOURCE tests/unit/DoviElUpsampleTests.cpp APPEND PROPERTY
+  OBJECT_DEPENDS "${VEYRA_YUV_SHADER_SOURCE}")
+
+# Content peak detection (mpv's hdr-compute-peak). Header-only arithmetic: the
+# detector is fed luminance samples and returns a percentile, so the whole thing is
+# checkable offline without a GPU. Assertions are written against the libplacebo
+# semantics the implementation mirrors (percentile, smoothing period, black cutoff,
+# scene-change window), not against the implementation itself.
+add_executable(veyra_content_peak_tests tests/unit/ContentPeakDetectTests.cpp)
+target_compile_features(veyra_content_peak_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_content_peak_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_content_peak_tests PRIVATE /utf-8)
+
 add_executable(veyra_logger_tests tests/unit/LoggerTests.cpp)
 target_compile_features(veyra_logger_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_logger_tests PRIVATE veyra_base)

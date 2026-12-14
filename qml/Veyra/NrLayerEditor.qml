@@ -283,6 +283,16 @@ ColumnLayout {
         Layout.fillWidth: true
         label: qsTr("增强变化量"); count: 5
         VRow {
+            visible: !editor.amdNr
+            label: qsTr("HDR 高光保护")
+            hint: qsTr("开启后，越亮的区域越接近原始亮度和颜色。仅影响 NVIDIA NR 的 HDR 画面。")
+            VSwitch {
+                objectName: "nr-hdr-highlight-protection"
+                checked: editor.layerData.hdrHighlightProtection ?? false
+                onToggled: checked => editor.edited(editor.layerData.index, "hdrHighlightProtection", checked ? 1 : 0)
+            }
+        }
+        VRow {
             label: qsTr("调节方式")
             VSeg {
                 objectName: "nr-residual-view"

@@ -5239,6 +5239,24 @@
    "ru": "HDR нуждается в PS5, чтобы фактически вывести HDR и Windows HDR."
   },
   {
+   "zh": "HDR 高光保护",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "HDR 高光保護",
+   "en": "HDR Highlight Protection",
+   "ja": "HDR ハイライト保護",
+   "ko": "HDR 하이라이트 보호",
+   "nl": "HDR-hooglichten beschermen",
+   "de": "HDR-Spitzlichtschutz",
+   "es": "Protección de altas luces HDR",
+   "fr": "Protection des hautes lumières HDR",
+   "it": "Protezione alte luci HDR",
+   "pt-BR": "Proteção de realces HDR",
+   "tr": "HDR Parlak Alan Koruması",
+   "ar": "حماية الإضاءات الساطعة في HDR",
+   "pl": "Ochrona świateł HDR",
+   "ru": "Защита светов HDR"
+  },
+  {
    "zh": "HDR10 提示；系统或显示器可能忽略",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "HDR10 提示；系統或顯示器可能忽略",
@@ -36702,6 +36720,24 @@
    "ar": "عندما يكون على السطح، يمكن للنص أو برنامج التصفيق أن يبدأ ويوقف التسجيل، وينقذ الاعادة الفورية، ويسجل لحظة، ويلتقط الشاشة، ويتبادل المشاهد، ويقرأ ما إذا كان VeyraPushFPS يلعب ويسجل. وهو يستمع إلى هذا PC فقط (127.0.0.1)، كل طلب يحتاج إلى رمز، والطلبات الواردة من صفحات الإنترنت تُرفض دائما. لا يمكنه قراءة الملفات أو تغيير الأماكن ولا يلمس أبداً مفاتيح التدفق",
    "pl": "Kiedy na pokładzie Strumień, skrypt lub program strumieniowy może rozpocząć i zatrzymać nagranie, zapisać powtórkę, zaznaczyć chwilę, zrobić zrzut ekranu, przełączyć sceny i przeczytać, czy VeyraPushFPS gra i nagrywania. Słucha tylko tego PC (127.0.0.1), każda prośba potrzebuje symbolu, a prośby ze stron internetowych są zawsze odrzucane. Nie może czytać plików ani zmieniać ustawień i nigdy nie dotyka klawiszy strumieniowych.",
    "ru": "При включении Stream Deck, скрипт или потоковая программа могут начинать и останавливать запись, сохранять мгновенное воспроизведение, отмечать момент, делать скриншот, переключать сцены и читать, играет ли VeyraPushFPS и записывает. Он слушает только этот PC (127.0.0.1), каждый запрос требует токена, и запросы с веб-страниц всегда отклоняются. Он не может читать файлы или изменять настройки и никогда не касается потоковых ключей."
+  },
+  {
+   "zh": "开启后，越亮的区域越接近原始亮度和颜色。仅影响 NVIDIA NR 的 HDR 画面。",
+   "src": "qml/NrLayerEditor.qml",
+   "zh-TW": "開啟後，越亮的區域越接近原始亮度與顏色。僅影響 NVIDIA NR 的 HDR 畫面。",
+   "en": "When enabled, brighter highlights stay closer to the original luminance and color. Applies only to NVIDIA NR in HDR.",
+   "ja": "有効にすると、明るいハイライトほど元の輝度と色に近づけます。NVIDIA NR の HDR 映像にのみ影響します。",
+   "ko": "켜면 밝은 영역일수록 원본 밝기와 색상에 가깝게 유지합니다. NVIDIA NR HDR 화면에만 적용됩니다.",
+   "nl": "Houdt felle delen dichter bij de oorspronkelijke helderheid en kleur. Alleen voor NVIDIA NR in HDR.",
+   "de": "Wenn aktiviert, bleiben hellere Spitzlichter näher an Originalhelligkeit und -farbe. Gilt nur für NVIDIA NR in HDR.",
+   "es": "Al activarlo, las zonas más brillantes se mantienen más cerca del brillo y color originales. Solo afecta al HDR con NVIDIA NR.",
+   "fr": "Une fois activé, les zones les plus lumineuses restent plus proches de la luminance et des couleurs d'origine. S'applique uniquement à NVIDIA NR en HDR.",
+   "it": "Mantiene le luci più vicine alla luminosità e al colore originali. Solo per NVIDIA NR in HDR.",
+   "pt-BR": "Quando ativado, áreas mais brilhantes permanecem mais próximas do brilho e da cor originais. Afeta apenas o HDR do NVIDIA NR.",
+   "tr": "Etkinleştirildiğinde daha parlak alanlar özgün parlaklık ve renge daha yakın kalır. Yalnızca NVIDIA NR HDR görüntüsünü etkiler.",
+   "ar": "تحافظ المناطق الساطعة على سطوعها ولونها الأصليين بدرجة أكبر. خاص بمعالجة NVIDIA NR في HDR.",
+   "pl": "Utrzymuje jasność i kolor świateł bliżej oryginału. Tylko dla NVIDIA NR w HDR.",
+   "ru": "При включении наиболее яркие участки ближе к исходной яркости и цвету. Влияет только на HDR в NVIDIA NR."
   },
   {
    "zh": "开启声音",

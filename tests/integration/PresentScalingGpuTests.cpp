@@ -304,7 +304,7 @@ struct Gpu {
     ComPtr<ID3D12PipelineState> pso;
     ComPtr<ID3D12DescriptorHeap> srvHeap, rtvHeap;
     ComPtr<ID3D12QueryHeap> queries;
-    ComPtr<ID3D12Resource> queryReadback;
+    ComPtr<ID3D12Resource> queryReadback, expansionTable;
     std::string adapterName;
 
     ~Gpu()
@@ -350,17 +350,20 @@ struct Gpu {
         sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
         sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
         sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-        D3D12_ROOT_PARAMETER1 params[2]{};
+        D3D12_ROOT_PARAMETER1 params[3]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        params[0].Constants.Num32BitValues = 16;
+        params[0].Constants.Num32BitValues = 20;
+        params[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        params[2].Descriptor.ShaderRegister = 1;
+        params[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
         params[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         params[1].DescriptorTable.NumDescriptorRanges = 1;
         params[1].DescriptorTable.pDescriptorRanges = &range;
         D3D12_VERSIONED_ROOT_SIGNATURE_DESC rd{};
         rd.Version = D3D_ROOT_SIGNATURE_VERSION_1_1;
-        rd.Desc_1_1.NumParameters = 2;
+        rd.Desc_1_1.NumParameters = 3;
         rd.Desc_1_1.pParameters = params;
         rd.Desc_1_1.NumStaticSamplers = 1;
         rd.Desc_1_1.pStaticSamplers = &sampler;
@@ -393,7 +396,8 @@ struct Gpu {
         qh.Count = 2;
         if (FAILED(device->CreateQueryHeap(&qh, IID_PPV_ARGS(&queries)))) return false;
         queryReadback = buffer(16, D3D12_HEAP_TYPE_READBACK);
-        return queryReadback != nullptr;
+        expansionTable = buffer(1536, D3D12_HEAP_TYPE_UPLOAD);
+        return queryReadback && expansionTable;
     }
 
     void execute()
@@ -511,10 +515,11 @@ struct Gpu {
         list->SetGraphicsRootSignature(root.Get());
         list->SetPipelineState(pso.Get());
         const double fit = std::min(v.dstW / v.renderW, v.dstH / v.renderH);
-        const float constants[16] = {float(v.renderW), float(v.renderH), flags, float(1.0 / fit),
+        const float constants[20] = {float(v.renderW), float(v.renderH), flags, float(1.0 / fit),
                                      float(v.dstW), float(v.dstH), float(v.cx), float(v.cy),
                                      0, 0, 203, 0, 0, 0, 0, 0};
-        list->SetGraphicsRoot32BitConstants(0, 16, constants, 0);
+        list->SetGraphicsRoot32BitConstants(0, 20, constants, 0);
+        list->SetGraphicsRootConstantBufferView(2, expansionTable->GetGPUVirtualAddress());
         list->SetGraphicsRootDescriptorTable(1, srvHeap->GetGPUDescriptorHandleForHeapStart());
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         if (timed) list->EndQuery(queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);

@@ -7,6 +7,8 @@
 #include "veyra/pipeline/FramePacket.h" // custom: pipeline::DoviFrameInfo
 #include "veyra/engine/PreviewView.h"
 #include "veyra/engine/HdrOutputTuning.h"
+#include "veyra/pipeline/ContentPeakDetect.h" // content-peak detection (hdr-compute-peak)
+#include "veyra/pipeline/DoviEnhancedCurve.h"
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/gfx/ReflexSession.h"
 #include "veyra/gfx/NvidiaVrr.h"
@@ -164,7 +166,16 @@ private:
     bool exclusionUiEnabled_=false;
     bool copyBeforePresent_=false,copyEligible_=false;
     unsigned inc_=0;
-    static constexpr unsigned kProbeWidth=64,kProbeHeight=36,kProbeStatsBytes=5*sizeof(uint32_t);
+    // 7 counters, not 5: the content-peak histogram needs its own sample count
+    // (stats[6]) next to the coverage counters, and the DV whole-picture guard adds
+    // an overflow tally (stats[5]). The shader writes all seven, so the readback
+    // buffer has to cover them - a short buffer would be an out-of-range write.
+    static constexpr unsigned kProbeWidth=64,kProbeHeight=36,kProbeStatsBytes=7*sizeof(uint32_t);
+    // Content-peak histogram: one uint per PQ bucket, written by the same probe
+    // dispatch that fills stats[]. 256 bins over the full PQ range; the sampler only
+    // gathers 64x36 samples, so a coarser grid would make the percentile meaningless.
+    static constexpr unsigned kPeakHistogramBins=256;
+    static constexpr unsigned kPeakHistogramBytes=kPeakHistogramBins*sizeof(uint32_t);
     pipeline::ComputePass probePass_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> probeCpuViews_;
     Microsoft::WRL::ComPtr<ID3D12Resource> probeStats_,probeReadback_;
@@ -178,6 +189,60 @@ private:
     // Custom: Dolby Vision level 1 for the frame being presented. Purely
     // additive: the blit uses it only when the follow switch is on.
     pipeline::DoviFrameInfo latestDovi_{};
+    // Custom (2026-12-01): CB1's per-pixel highlight expansion.
+    //
+    // The plan is built per frame from the same smoothed L1 the knee uses, eased by
+    // CB1's bounded transition, and uploaded as 257 floats just before the blit.
+    pipeline::DoviExpansionPlan doviPlan_{}, doviPreviousPlan_{};
+    bool doviPlanTemporal_ = false;
+    std::chrono::steady_clock::time_point doviPlanStamp_{};
+    // One small upload buffer per frame queued. The slot count must cover the
+    // deepest command ring: presentationRing_ queues 3 lists, the XeSS sharedRing
+    // queues 16. Four slots covered the first path only - on the XeSS path a frame
+    // four back can still be in flight, so rewriting its slot changed the table a
+    // GPU-side frame was about to read (wrong-scene gate, visible as flicker).
+    // 17 = 16 + 1 so a slot is never rewritten while its previous user is running.
+    static constexpr unsigned kDoviTableSlots = 17;
+    // 1280 bytes: 257 expansion entries (1040 bytes) padded to a float4 multiple.
+    // The slot stride must be a multiple of 256 because a root CBV's address is a
+    // constant-buffer address and D3D12 requires
+    // D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT (256) for it - a 1344 stride
+    // left slots 1..3 misaligned, which NVIDIA tolerates but GCN/RDNA and Intel do
+    // not (they drop the low address bits).
+    static constexpr unsigned kDoviTableSlotBytes = 1536;  // 6 * 256
+    static constexpr unsigned kDoviTableFloatsPerSlot = kDoviTableSlotBytes / sizeof(float);
+    static_assert(kDoviTableSlotBytes % 256 == 0, "root CBV needs 256-byte placement alignment");
+    Microsoft::WRL::ComPtr<ID3D12Resource> doviTable_;
+    float* doviTableMapped_ = nullptr;
+    unsigned doviTableSlot_ = 0, doviTableBound_ = 0;
+    // True when the last present actually put the table on the GPU. Reported in the
+    // trace so "expansion requested but never applied" stays diagnosable.
+    bool doviExpansionLive_ = false;
+    // CB1's whole-picture expansion guard. The coverage probe reports how many of
+    // its samples exceed the envelope max(M,T); a non-zero count turns the
+    // expansion off for the WHOLE frame, because CB1 forbids a per-pixel mixture of
+    // expanded and unexpanded content ("There is no per-pixel mixture of expanded
+    // and unexpanded content"). Reset to "allow" whenever the probe is not running,
+    // so a missing probe never freezes the expansion off.
+    uint32_t doviGuardOverflow_ = 0;
+    uint32_t doviGuardSamples_ = 0;
+    // Content peak detection (mpv's hdr-compute-peak).
+    //
+    // The display peak answers "how bright can this panel go" and is set once.
+    // The content peak answers "how bright is this scene" and is measured per
+    // probe; the engine takes the smaller of the two as the curve's reference, so
+    // a dim film is no longer tone-mapped against a ceiling it never approaches.
+    Microsoft::WRL::ComPtr<ID3D12Resource> peakHistogram_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> peakHistogramReadback_;
+    pipeline::ContentPeakDetector contentPeak_{};
+    // Last measured scene peak, nit. 0 = not measured / disabled.
+    double contentPeakNits_ = 0.0;
+    bool contentPeakKnown_ = false;
+    // Last value that got a log line, so the probe log stays readable.
+    double contentPeakLoggedNits_ = 0.0;
+    // One-shot flag for the "dynamic metadata wins" verdict.
+    bool contentPeakSkippedLogged_ = false;
+    bool ensureDoviTable(ID3D12Device*);
     // Exponential smoothing for the follow inputs. A sliding window was used here
     // first and was wrong: halving a running sum and its integer count keeps the
     // ratio only when the count is even, so on odd counts the average gained a
