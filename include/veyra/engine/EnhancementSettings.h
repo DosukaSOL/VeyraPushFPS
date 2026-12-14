@@ -513,6 +513,7 @@ struct EnhancementSettings {
     // chosen one would miss its refresh or the budget (LivePresentationTiming.h).
     // A global control kept in shell preferences.
     bool vfgAutoRegulate=false;
+    bool fgSmooth=false;
     // PushFPS "自适应倍率": the multiplier is a ceiling and each source pair uses the
     // one whose output lands closest to the target (engine/PushAdaptiveFg.h). Changes
     // only the per-pair multiplier, never the graph, so it is left out of the
@@ -600,6 +601,8 @@ struct EnhancementSettings {
             active.fgMotionRefine=defaults.fgMotionRefine;
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Dlss))active.dlssgLite=defaults.dlssgLite;
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Vfg))active.vfgAutoRegulate=defaults.vfgAutoRegulate;
+        if(multiplier!=2||frameGenerationBackend!=FrameGenerationBackend::Vfg||content!=ContentRate::Capture60To30)
+            active.fgSmooth=false;
         if(!(multiplier>2))active.fgAdaptive=defaults.fgAdaptive;
         if(!(multiplier>1))active.pacingRepair=defaults.pacingRepair;
         // XeSS generates inside its own presenter; HUD Lock works on graph frame generation.

@@ -1142,10 +1142,7 @@ VPage {
                         spacing: 6
                         VEyebrow { text: qsTr("帧率与节奏") }
 
-                        // The submit rate is the headline, as an overlay such as RTSS shows
-                        // it: both count Present calls. Panel scanout is not measured, so
-                        // there is no separate display rate (it only ever said 未测). The
-                        // 1% low is the 99th-percentile present interval of the last 10 s.
+                        // Display statistics are independent of the Present rate. No estimate on unsupported paths.
                         RowLayout {
                             spacing: 6
                             Text {
@@ -1160,7 +1157,8 @@ VPage {
                             Rectangle { implicitWidth: 1; implicitHeight: 12; color: Theme.stroke2 }
                             Text {
                                 objectName: "fps-low1"
-                                text: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—"
+                                text: "DXGI " + (veyra.scanoutFps > 0 ? veyra.scanoutFps.toFixed(1) : "—")
+                                      + " / " + (veyra.scanoutLowFps > 0 ? veyra.scanoutLowFps.toFixed(1) : "—")
                                 color: Theme.t1
                                 font.family: Theme.fontMono
                                 font.pixelSize: 13
@@ -2373,6 +2371,19 @@ VPage {
                                         running: pushFlowHalfRow.testing
                                         onTriggered: if (!veyra.pushFlowHalfTesting()) pushFlowHalfRow.testing = false
                                     }
+                                }
+                            }
+                            VRow {
+                                objectName: "list-fg-smooth"
+                                visible: veyra.fgBackendName === "vfg"
+                                enabled: veyra.fgMultiplier === 2
+                                opacity: enabled ? 1 : 0.5
+                                label: qsTr("补帧丝滑")
+                                hint: qsTr("默认关闭。与「60→30（智能兼容）」去重绑定，开启后自动切换；仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。")
+                                VSwitch {
+                                    objectName: "list-fg-smooth-switch"
+                                    checked: veyra.fgSmooth === true
+                                    onToggled: checked => veyra.fgSmooth = checked
                                 }
                             }
                             VRow {

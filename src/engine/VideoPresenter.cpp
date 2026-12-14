@@ -146,6 +146,7 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     return true;
 }
 bool VideoPresenter::prepareGraphChange(){
+    discardPreparedFlip();
     if(sink_.xess()){close();return true;}
     if(presentationRing_.initialized()&&!presentationRing_.drainQueue())return false;
     hasPresented_=false;retainedFrame_.reset();gpuTimer_.close();
@@ -202,7 +203,8 @@ bool VideoPresenter::refresh(ID3D12Device* device){
     }
     return true;
 }
-bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged) {
+bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool deferFlip) {
+    discardPreparedFlip();
     // One call only: whatever happens below, the next present starts without it.
     ID3D12Resource* const creator=captureCreator_;const bool creatorGenerated=captureCreatorGenerated_;captureCreator_=nullptr;captureCreatorGenerated_=false;
     const auto reflexFrame=reflexFrame_;reflexFrame_=0;
@@ -724,10 +726,22 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
     if(probePending_&&probeReadback_&&pipeline::fenceComplete(fence,probeFenceValue_))
         publishLiveCoverage(hdrCurve,identity);lastBuffer_=backBufferIndex;hasPresented_=true;
     if(presentationQueue_)graph.presentationSubmitted(slot,fence,ring.lastSignaledValue());
+    preparedFlip_.emplace(PreparedFlip{retained, reflexFrame, resized, presentStart, resizeEnd, beginEnd,
+                                      ring.cpuWaitMilliseconds() - slotWaitStart});
+    return deferFlip || flipPrepared(false);
+}
+
+bool VideoPresenter::flipPrepared(bool ordered) {
+    if (!preparedFlip_) return false;
+    const auto [retained, reflexFrame, resized, presentStart, resizeEnd, beginEnd, slotWait] = *preparedFlip_;
+    preparedFlip_.reset();
+    const auto& identity = retained.identity;
+    const bool generated = retained.generated;
+    Status st=Status::Ok;
     const auto dxgiStart=std::chrono::steady_clock::now();
     lastPresentCallHost100ns_=std::chrono::duration_cast<std::chrono::nanoseconds>(dxgiStart.time_since_epoch()).count()/100;
     reflex_.presentStart(reflexFrame,generated);
-    const bool presented=sink_.present(st);
+    const bool presented=sink_.present(st, ordered);
     reflex_.presentEnd(reflexFrame,generated);
     const auto presentEnd=std::chrono::steady_clock::now();
     const auto ms=[](auto d){return std::chrono::duration<double,std::milli>(d).count();};
@@ -746,7 +760,7 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
         const auto& timing=sink_.lastPresentTiming();
         veyra::log::info("present-cost",std::format("generated={} totalMs={:.3f} recordSubmitMs={:.3f} slotWaitMs={:.3f} dxgiMs={:.3f} slow={} source={} epoch={} backend={} resized={} resizeMs={:.3f} beginMs={:.3f} commandsMs={:.3f} beforeMs={:.3f} presentCallMs={:.3f} bufferMs={:.3f} afterMs={:.3f} hr=0x{:X}",generated,
             std::chrono::duration<double,std::milli>(presentEnd-presentStart).count(),
-            std::chrono::duration<double,std::milli>(dxgiStart-presentStart).count(),ring.cpuWaitMilliseconds()-slotWaitStart,
+            std::chrono::duration<double,std::milli>(dxgiStart-presentStart).count(),slotWait,
             ms(presentEnd-dxgiStart),slow,identity.sourceFrameId,identity.epoch,sink_.xess()?"XeSS":"DXGI",resized,
             ms(resizeEnd-presentStart),ms(beginEnd-resizeEnd),ms(dxgiStart-beginEnd),timing.beforeMs,timing.callMs,timing.bufferMs,timing.afterMs,unsigned(timing.result)));
     }
@@ -795,6 +809,7 @@ void VideoPresenter::close(){
     refreshMonitor_=nullptr;refreshHz_=0;vrr_={};refreshQueried_=false;vrrSync_=false;displayStateSerial_=0;vrrConfirmAt_.reset();
     closeMeasureClock();
     
+    discardPreparedFlip();
     retainedFrame_.reset();
     xessInputId_=0;xessWork_={};xessWorkPosition_=0;
     reflex_.close();reflexFrame_=reflexInputFrame_=0;
@@ -828,6 +843,7 @@ void VideoPresenter::applyDisplayState(const DisplayState& state){
     refreshHz_=hz;sink_.setDisplayRefreshHz(hz);
     if(!(vrr==vrr_)||!refreshQueried_)veyra::log::info("display-vrr",std::format("level={} known={} monitorSupportsVrr={} currentlyCapable={} trueGsync={} capsKnown={} possible={} requested={} active={} displayInVrrMode={} indicator={} simulated={} driver={} status={} refreshHz={:.3f} (NVIDIA G-SYNC / G-SYNC Compatible or AMD FreeSync state of the window's monitor; read-only monitor query, per-application setup is a separate explicit action)",gfx::vrrLevel(vrr),vrr.known,vrr.supportsVrr,vrr.currentlyCapable,vrr.trueGsync,vrr.capsKnown,vrr.possible,vrr.requested,vrr.enabled,vrr.inVrrMode,vrr.indicator,vrr.simulated,!vrr.known?"none":vrr.amd?"amd":"nvidia",vrr.status,hz));
     vrr_=vrr;refreshQueried_=true;displayStateSerial_=state.serial;
+    sink_.setVrrActive(vrr_.enabled || vrr_.inVrrMode);
 }
 double VideoPresenter::displayRefreshHz(){
     if(!window_)return 0;
@@ -838,6 +854,7 @@ double VideoPresenter::displayRefreshHz(){
         // Never apply the previous monitor's VRR/cap to a moved window; its own
         // stored state (an earlier visit) applies at once when there is one.
         refreshMonitor_=monitor;refreshHz_=0;vrr_={};refreshQueried_=false;displayStateSerial_=0;reason="monitor-change";
+        sink_.setVrrActive(false);
     }
     if(const auto generation=displayStates_->generation();generation!=displayGeneration_){displayGeneration_=generation;reason="display-change";}
     // request() starts a query only when this monitor's state is stale or
@@ -901,6 +918,7 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     displayRefreshHz();
     const bool wasVrrSync=vrrSync_;
     vrrSync_=vrrSyncWanted(requested,vrr_);
+    sink_.setVrrActive(vrr_.enabled || vrr_.inVrrMode);
     // VRR presentation just started: ask the driver once more whether it runs.
     if(vrrSync_&&!wasVrrSync)vrrConfirmAt_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
     if(vrrSync_){requested.display=DisplaySync::Vsync;effective.display=DisplaySync::Vsync;}

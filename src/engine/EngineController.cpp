@@ -2,6 +2,9 @@
 #include "veyra/pushflow/PushFlowPredict.h"
 #include "veyra/engine/EngineController.h"
 #include "CaptureDriverWorker.h"
+#include "veyra/engine/DisplayLockedPacing.h"
+#include "veyra/engine/VfgSmooth.h"
+#include "veyra/engine/CudaSliceGuard.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/BufferingGate.h"
 #include "veyra/engine/PlaybackRate.h"
@@ -490,6 +493,7 @@ PlayerSnapshot EngineController::snapshot()const{
         copy.captureAudio=activeXbox->audioState();copy.audioAvailable=copy.captureAudio.available;
     }
 #endif
+    if (!playing) copy.scanout = {};
     auto& flow=copy.metrics.flow;
     if(!playing){flow.sourceCompletedFps=flow.outputCompletedFps=flow.validGeneratedFps=flow.presentSubmitFps=flow.xessSdkSubmitFps=0;flow.presentLow1Fps.reset();}
     copy.fps=flow.sourceCompletedFps;copy.submissionFps=flow.presentSubmitFps;copy.submissionLow1Fps=flow.presentLow1Fps;
@@ -1260,6 +1264,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 else{vramFloor=usage;}   // give up rebuilding; report again only on further growth
             };
             double playbackRate=1.0;
+            auto nextScanoutSample = Clock::time_point{};
+            gfx::ScanoutTelemetry displayed;
             auto anchor=Clock::now(),statsStart=anchor;double anchorMs=0;uint64_t frames=0,sourceFrames=0;bool wasPaused=false;double discardBefore=0;
             double lastAudioClockMs=0;bool audioClockExhausted=false;auto audioTailAnchor=anchor;
             bool publishedAudioRecovery=false;HRESULT publishedAudioError=S_OK;uint64_t publishedAudioRecoveries=0;
@@ -1498,7 +1504,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // see FgRecoveryBudget::complete. A history reset, an FG
                     // recovery and a live VFG pair settling after a long skip
                     // (FgCostSettling) are warmup samples.
-                    const bool currentCost=batch.batch.identity.settingsRevision==fgBudgetRevision&&
+                    // A promoted pair runs two inferences. Do not charge both to normal 2X.
+                    const bool currentCost=!(options.settings.fgSmooth&&options.fgMultiplier==2&&batch.fgEvaluated>1)&&
+                        batch.batch.identity.settingsRevision==fgBudgetRevision&&
                         watch.presentationGeneration==presentationGeneration.load();
                     const auto vfgHeldUntil=vfgCostSettling.holdUntil();
                     // PushFlow keeps its A/B history across skipped pairs like VFG, so its first
@@ -1560,6 +1568,17 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             };
             if(!isImage){liveScheduler=std::make_unique<LiveGpuScheduler>();veyra::log::info("scheduler",std::format("single GPU owner thread={} capacity=2 source={} (bounded enhanced lookahead)",GetCurrentThreadId(),isCapture?"live":"file"));}
             PresentationCadence cadence;
+            DisplayLockedPacing displayLock;
+            LockEarlyAllowance lockAllowance;
+            const auto sliceGuard = CudaSliceGuard::fromEnvironment();
+            uint64_t lockedEpoch = 0, lockedRevision = 0, lockedGeneration = 0;
+            unsigned lockedBatchCount = 0;
+            auto resetDisplayLock = [&] {
+                displayLock.reset();
+                lockAllowance.reset();
+                lockedBatchCount = 0;
+                presenter.discardPreparedFlip();
+            };
             PresentationSettings presentationEffective;
             // presentationPaced: VSync keeps a one-deep display queue (latency
             // object). A failed wait turns pacing off for this configuration.
@@ -1615,7 +1634,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 {std::lock_guard lock(mutex_);snapshot_.presentationEffective=presentationEffective;snapshot_.presentationRevision=revision;snapshot_.presentationStatus=message;snapshot_.presentationProviderOwned=presenter.providerOwnedPresentation();}
                 veyra::log::info("pacing",std::format("revision={} requested={}/{}/{} effective={}/{}/{} displayQueuePaced={} variableRefresh={} vrrLevel={} vrrSync={}",revision,requested.enabled,unsigned(requested.mode),unsigned(requested.display),presentationEffective.enabled,unsigned(presentationEffective.mode),unsigned(presentationEffective.display),presentationPaced,requested.variableRefresh,gfx::vrrLevel(presenter.displayVrr()),presenter.vrrSync()));
             };
-            auto drainLivePresentation=[&]{cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();pairSteadyInterval.reset();deadlineMargin.reset();fgRejectionHold.reset();};
+            auto drainLivePresentation=[&]{resetDisplayLock();cadence.reset();if(liveScheduler){++presentationDrains;liveScheduler->cancel();pollCompletions();pendingCompletions.clear();}pairLatency.reset();pairSteadyInterval.reset();deadlineMargin.reset();fgRejectionHold.reset();};
             const bool preciseDeadlines=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_DEADLINE_WAIT",nullptr,0)==0;
             // A ready frame whose deadline has come goes out before the completion
             // poll: the poll collects GPU timings and FG budget samples, and a frame
@@ -2928,12 +2947,20 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // at ~10 pairs/s (field log 2026-10-04, 60 -> 22 fps until refocus).
                     capturePairInterval100ns(phaseDuration,activeSource->info().averageFps,lastProcessedPtsMs,pts,historyReset||gapCandidate||dedupHoldInterval100ns>0):
                     livePhaseInterval100ns(pkt.duration,activeSource->info().averageFps/(isScreen&&halfRate?2:1),isScreen);
+                const bool fgSmoothSession=cardTiming&&halfRate&&options.fg&&options.settings.fgSmooth&&
+                    options.settings.content==ContentRate::Capture60To30&&options.fgMultiplier==2&&previewFgMultiplier==2&&
+                    options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg;
+                const auto nominalInterval=fgSmoothSession?capturePeriod*2:liveInterval;
+                const bool smoothPromoted=fgSmoothSession&&smoothLongPair(liveInterval,nominalInterval,
+                    !historyReset&&!gapCandidate&&!rereadCached&&!dedupHoldInterval100ns);
+                const auto pairFgMultiplier=smoothPromoted?3u:previewFgMultiplier;
+                const auto smoothOffset=fgSmoothSession?nominalInterval/2:int64_t{0};
                 const auto processingAllowance=isCapture&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)?
                     fgBudget.processingAllowance(host100ns(),liveInterval):0;
                 if(isCapture)pairPhaseInterval=pairSteadyInterval.observe(liveInterval);
                 // Present-sink providers own subframe pacing after receiving B.
                 // Graph FG needs the A/B presentation phase; provider FG does not.
-                const auto legacyPairDelay=presentSinkFrameGeneration(options.settings.frameGenerationBackend)?0:liveInterval+processingAllowance;
+                const auto legacyPairDelay=presentSinkFrameGeneration(options.settings.frameGenerationBackend)?0:nominalInterval+processingAllowance;
                 // Dedup corrects the content PTS, but the kept callbacks can still arrive
                 // 17/33 ms apart for a 40 fps game. Map both times through the capture clock.
                 const bool smoothAnchor=pairAnchoredLive&&options.fg&&!isStream&&!legacyLivePacing&&
@@ -2943,7 +2970,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const auto transportInterval=smoothContentAnchor?
                     liveSourceInterval100ns(pipeline::Rational::unknown(),activeSource->info().averageFps):0;
                 const bool marginPair=adaptiveCapturePhase&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend);
-                const int64_t pairExtra=marginPair?deadlineMargin.extra():0;
+                const int64_t pairExtra=(marginPair?deadlineMargin.extra():0)+smoothOffset;
                 // Room for the generated frames' own interpolation past interval + base cost.
                 // Deduplicated pairs keep only their content-clock allowance: it already
                 // covered the FG cost (auto + VFG high/high+low, 2026-11-13: no GPU-late
@@ -2958,7 +2985,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const auto phaseAllowance=std::max(transportInterval/2,fgPhaseAllowance);
                 const auto phaseLimit=legacyPairDelay+phaseAllowance;
                 auto pairDelay=predictPair?processingAllowance+pairExtra:marginPair?
-                    pairLatency.select(host100ns(),legacyPairDelay,liveInterval,previewFgMultiplier,phaseAllowance)+pairExtra:legacyPairDelay;
+                    pairLatency.select(host100ns(),legacyPairDelay,nominalInterval,previewFgMultiplier,phaseAllowance)+pairExtra:legacyPairDelay+smoothOffset;
                 std::optional<int64_t> pairPresentAnchor;
                 const auto presentAnchorFor=[&](int64_t source){
                     if(!pairPresentAnchor){
@@ -2969,6 +2996,27 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     return *pairPresentAnchor;
                 };
+                double queuedGpuMs=0;
+                if(smoothPromoted||(!isCapture&&!isImage&&!rereadCached&&!transaction&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend))){
+                    {
+                        const auto start=std::chrono::duration_cast<std::chrono::nanoseconds>(processStart.time_since_epoch()).count()/100;
+                        int64_t finish=0;
+                        for(const auto& previous:pendingCompletions){
+                            if(previous->output.gpuComplete())continue;
+                            const auto began=std::chrono::duration_cast<std::chrono::nanoseconds>(previous->processStart.time_since_epoch()).count()/100;
+                            auto cost=previous->output.fgEvaluated?fgBudget.predicted(start,previous->output.historyReset||previous->output.fgRecovery):fgBudget.baseCost(start);
+                            if(vfgMeasuredReducedQueue&&options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&previous->output.fgReduced){
+                                const auto first=frameFlow->snapshot(start).gpuTiming[size_t(diagnostics::GpuStage::Fg1)].p95;
+                                const auto measured=vfgQueuedGroupCost(cost,fgBudget.baseCost(start),first,true,previous->output.fgEvaluated,previous->output.historyReset||previous->output.fgRecovery);
+                                if(cost&&measured&&*measured<*cost&&start>=nextVfgQueueLog){nextVfgQueueLog=start+10000000;
+                                    veyra::log::info("vfg-queue-budget",std::format("source={} queuedReduced=2X requested={} fullEstimateMs={:.3f} singleEstimateMs={:.3f} (base plus measured first interpolation; deadlines unchanged)",previous->output.batch.identity.sourceFrameId,options.fgMultiplier,*cost,*measured));}
+                                cost=measured;
+                            }
+                            finish=std::max({finish,began,previous->predictedGpuStart100ns})+int64_t(cost.value_or(0)*10000);
+                        }
+                        queuedGpuMs=double(std::max<int64_t>(0,finish-start))/10000;
+                    }
+                }
                 // DLSS can reseed after a skipped pair. XeSS
                 // owns generation inside its presenter and has no graph admission.
                 if(isCapture&&!rereadCached&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)){
@@ -2988,7 +3036,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const auto a=(historyReset||batch.b100ns<=batch.a100ns||batch.b100ns-batch.a100ns>10000000)?batch.b100ns-interval:batch.a100ns;
                         // With Predict the group must be done for its first forecast, which follows the real frame.
                         const auto firstForecast=predictPair?pushflow::predict::pts(a,batch.b100ns,1,previewFgMultiplier):0;
-                        const auto lastGenerated=firstForecast>0?firstForecast:pipeline::FrameBatch::interpolate(a,batch.b100ns,previewFgMultiplier-1,previewFgMultiplier);
+                        const auto lastGenerated=firstForecast>0?firstForecast:pipeline::FrameBatch::interpolate(a,batch.b100ns,pairFgMultiplier-1,pairFgMultiplier);
                         const auto now=host100ns();
                         const double elapsed=elapsedMs(processStart);
                         // PushFPS 4.5.1, admission floor: a pair that would miss its own deadline only because the
@@ -2998,7 +3046,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // shows its real frame twice: a frame that freezes, then a jump.
                         const auto earliest=now+fgBudget.requiredDeadlineLead(now,elapsed,presentP95,warmingHistory);
                         const bool held=vfgCostSettling.holding(now);
-                        const bool adjustPhase=marginPair&&pairAnchoredLive&&!predictPair&&!warmingHistory&&!historyReset&&!held;
+                        const bool adjustPhase=!smoothPromoted&&marginPair&&pairAnchoredLive&&!predictPair&&!warmingHistory&&!historyReset&&!held;
                         const auto neededPhase=earliest-liveInputReady+batch.b100ns-lastGenerated-pairExtra;
                         // PushFPS: what this pair needs only because of its own spacing is given to this pair and
                         // not kept as the phase of the pairs after it (LivePairLatency::spacingExcess).
@@ -3008,13 +3056,27 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             liveTimeline.resetPair(batch.identity.epoch,batch.b100ns,liveInputReady,pairDelay);
                         }
                         const auto deadline=liveTimeline.deadline(lastGenerated);
-                        const bool admitted=!held&&fgBudget.admitBy(deadline,earliest);
+                        bool admitted=!held&&fgBudget.admitBy(deadline,earliest);
+                        bool reducedSmooth=false;
+                        if(smoothPromoted&&!warmingHistory&&!held){
+                            const double base=fgBudget.baseCost(now).value_or(0);
+                            const double single=vfgChosenFgMs>0?vfgChosenFgMs:
+                                std::max(0.0,fgBudget.predicted(now,false).value_or(base)-base);
+                            const auto first=liveTimeline.deadline(pipeline::FrameBatch::interpolate(a,batch.b100ns,1,3));
+                            admitted=smoothFits(liveInterval/10000.0,(first-now)/10000.0,(deadline-now)/10000.0,
+                                queuedGpuMs,base,single,elapsed,std::max(0.0,presentP95));
+                            if(!admitted){
+                                const auto middle=liveTimeline.deadline(pipeline::FrameBatch::interpolate(a,batch.b100ns,1,2));
+                                reducedSmooth=admitted=fgBudget.admitBy(middle,earliest);
+                            }
+                        }
                         if(adjustPhase&&!admitted)pairLatency.observe(now,neededPhase-spacingExcess);
                         {static const bool phaseLog=GetEnvironmentVariableW(L"VEYRA_TEST_PAIR_PHASE_LOG",nullptr,0)>0;
                          if(phaseLog&&adjustPhase)veyra::log::info("pair-phase-floor",std::format("need={:.2f} excess={:.2f} spacing={:.2f} interval={:.2f} delay={:.2f} admitted={}",double(neededPhase)/10000,double(spacingExcess)/10000,double(batch.b100ns-a)/10000,double(interval)/10000,double(pairDelay)/10000,admitted));}
                         logAdmission(batch,now,deadline,elapsed,presentP95,admitted,warmingHistory,pairAnchoredLive?(isStream?"decoded-pair":"capture-pair"):"continuous");
                         auto decision=admitted?pipeline::EnhanceGraph::FgDecision::Evaluate:pipeline::EnhanceGraph::FgDecision::Skip;
-                        if(smoothTransportAnchor&&options.settings.vfgAutoRegulate&&previewFgMultiplier==2&&!warmingHistory&&graph->vfgFastReady()){
+                        if(reducedSmooth)decision=pipeline::EnhanceGraph::FgDecision::Reduced;
+                        if(!smoothPromoted&&smoothTransportAnchor&&options.settings.vfgAutoRegulate&&previewFgMultiplier==2&&!warmingHistory&&graph->vfgFastReady()){
                             const double base=fgBudget.baseCost(now).value_or(0),progress=std::clamp(elapsed,0.0,base),blit=std::max(0.0,presentP95);
                             if(!admitted){
                                 if(double(deadline-now)/10000+10>=std::max(0.0,base+vfgFastFgMs-progress)+blit)decision=pipeline::EnhanceGraph::FgDecision::FastForBudget;
@@ -3041,26 +3103,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // File playback checks both the first output and whole-group
                 // deadlines against the audio clock, including older queued
                 // GPU work. The real frame retains its original media PTS.
-                double queuedGpuMs=0;
                 if(!isCapture&&!isImage&&!rereadCached&&!transaction&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)){
-                    {
-                        const auto start=std::chrono::duration_cast<std::chrono::nanoseconds>(processStart.time_since_epoch()).count()/100;
-                        int64_t finish=0;
-                        for(const auto& previous:pendingCompletions){
-                            if(previous->output.gpuComplete())continue;
-                            const auto began=std::chrono::duration_cast<std::chrono::nanoseconds>(previous->processStart.time_since_epoch()).count()/100;
-                            auto cost=previous->output.fgEvaluated?fgBudget.predicted(start,previous->output.historyReset||previous->output.fgRecovery):fgBudget.baseCost(start);
-                            if(vfgMeasuredReducedQueue&&options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&previous->output.fgReduced){
-                                const auto first=frameFlow->snapshot(start).gpuTiming[size_t(diagnostics::GpuStage::Fg1)].p95;
-                                const auto measured=vfgQueuedGroupCost(cost,fgBudget.baseCost(start),first,true,previous->output.fgEvaluated,previous->output.historyReset||previous->output.fgRecovery);
-                                if(cost&&measured&&*measured<*cost&&start>=nextVfgQueueLog){nextVfgQueueLog=start+10000000;
-                                    veyra::log::info("vfg-queue-budget",std::format("source={} queuedReduced=2X requested={} fullEstimateMs={:.3f} singleEstimateMs={:.3f} (base plus measured first interpolation; deadlines unchanged)",previous->output.batch.identity.sourceFrameId,options.fgMultiplier,*cost,*measured));}
-                                cost=measured;
-                            }
-                            finish=std::max({finish,began,previous->predictedGpuStart100ns})+int64_t(cost.value_or(0)*10000);
-                        }
-                        queuedGpuMs=double(std::max<int64_t>(0,finish-start))/10000;
-                    }
                     admitFg=[&,historyReset,queuedGpuMs](const pipeline::FrameBatch& batch,bool warmingHistory){
                         if(fileAwaitingVideo)return pipeline::EnhanceGraph::FgDecision::Evaluate; // Bounded startup lookahead; audio has not started.
                         const auto interval=liveSourceInterval100ns(pkt.duration,activeSource->info().averageFps);
@@ -3142,7 +3185,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     {OnExit processingDone{[&]{processingGraph=false;}};
                     // The first checkpoint: a frame due before the graph's first one.
                     if(!historyReset)presentDuringProcess();
-                    processed=!injectedReject&&graph->process(frame,pts,historyReset,out,pkt.sequence,&pkt.colorInfo,&pkt.hardwareSurface,comparisonMode_!=0||recordings_.wantsRawFrames(),admitFg,previewFgMultiplier,(paused_||isImage)&&transaction,presentDuringProcess,pkt.doviEl,&pkt.doviP7);}
+                    processed=!injectedReject&&graph->process(frame,pts,historyReset,out,pkt.sequence,&pkt.colorInfo,&pkt.hardwareSurface,comparisonMode_!=0||recordings_.wantsRawFrames(),admitFg,pairFgMultiplier,(paused_||isImage)&&transaction,presentDuringProcess,pkt.doviEl,&pkt.doviP7);}
                     presenter.endReflex(currentReflexFrame);
                     processSlotWaitMs=ring.cpuWaitMilliseconds()-processWaitMsBase;
                 }
@@ -3343,6 +3386,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // when the fence completes (the loop waits on it), not when we look.
                         std::array<bool,pipeline::FrameBatch::Capacity> seenUnfinished{};
                         Clock::time_point readyStart=Clock::now();std::optional<Clock::time_point> deadlineStart,capacityStart;
+                        unsigned prepared = 0, guarded = 0, sliceHolds = 0;
                         double capacityWaitMs=0;
                         double readyMs=0,waitMs=0,presentMs=0,ageMs=0;uint64_t count=0,dropped=0;
                         diagnostics::GpuSample blit;
@@ -3372,6 +3416,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
 #ifdef VEYRA_ENABLE_XBOX
                         &xb,
 #endif
+                        &displayLock,&lockAllowance,&lockedEpoch,&lockedRevision,&lockedGeneration,&lockedBatchCount,&resetDisplayLock,sliceGuard,smoothPromoted,pairFgHeld=fgRejectionHold.held(),
                         &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&traceFrame,&traceSubframes,watch,step,timeline,captureArrival,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,sourceIntervalMs,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,captureClockCorrected,driverPts100ns,flow=frameFlow,&deadlineMargin,marginPair,pairExtra](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
@@ -3420,10 +3465,93 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 veyra::log::info("fg-deadline",std::format("revision={} batch={} subframe={} expired={} readyObservedLateMs={:.3f} decisionLateMs={:.3f} observedReadyToDecisionMs={:.3f} batchReady={} (CPU fence observations, not scanout; -1 means readiness unknown)",item.identity.settingsRevision,batch.batch.batchId,item.subframe,generationExpired,ready?double(ready-timeline.deadline(item.pts100ns))/10000:-1,double(decisionTime-timeline.deadline(item.pts100ns))/10000,ready?double(decisionTime-ready)/10000:-1,watch->ready.load()));
                                 veyra::log::info("fg-drops",std::format("revision={} deadline={} capacity={} cap={} graceMs={:.1f} (session totals of frames dropped before Present, by reason)",item.identity.settingsRevision,generatedDropDeadline,generatedDropCapacity,generatedDropCap,double(generatedGrace)/10000));
                             }
-                            if(readiness==PreviewFrameReadiness::Expired){++generatedDropDeadline;predictSuperseded_+=superseded;++s.dropped;++s.handled;++s.next;s.deadlineStart.reset();s.capacityStart.reset();continue;}
+                            if(readiness==PreviewFrameReadiness::Expired){presenter.discardPreparedFlip();++generatedDropDeadline;predictSuperseded_+=superseded;++s.dropped;++s.handled;++s.next;s.deadlineStart.reset();s.capacityStart.reset();continue;}
                             if(!s.deadlineStart)s.deadlineStart=Clock::now();
-                            if(isCapture){if(host100ns()<timeline.deadline(item.pts100ns))return {State::Pending,timeline.deadline(item.pts100ns),timeline.paced()&&!presenter.providerOwnedPresentation()};}
-                            else if(!fileAwaitingVideo){
+                            // Keep the capture timeline in media time. Only the release time moves to a
+                            // measured, non-VRR display slot. Never infer a grid for a custom cap or XeSS.
+                            const auto deadline = isCapture ? timeline.deadline(item.pts100ns) : int64_t(0);
+                            const bool livePair = isCapture && !isImage && options.fg && !pairFgHeld &&
+                                timeline.paced() && item.lease && batch.batch.count > 1 && !batch.fgPredict &&
+                                !presenter.providerOwnedPresentation() && presentationEffective.outputRate != OutputRateMode::Custom;
+                            const auto vrr = presenter.displayVrr();
+                            const bool phaseVrr = livePair && presenter.vrrSync() && !vrr.amd && (vrr.enabled || vrr.inVrrMode);
+                            const auto lockNow = host100ns();
+                            auto release = deadline;
+                            std::optional<DisplayLockedPacing::Decision> lockDecision;
+                            DisplayLockedPacing::Grid lockGrid;
+                            if (livePair && presentationEffective.display == DisplaySync::Automatic && !presenter.vrrSync()) {
+                                const auto grid = presenter.refreshGrid();
+                                DisplayLockedPacing::EligibilityInput in;
+                                in.appFg = in.liveStream = in.timelinePaced = in.hasLease = in.automaticSync = true;
+                                in.batchCount = batch.batch.count;
+                                in.driverVrr = !grid.virtualGrid && (vrr.enabled || vrr.inVrrMode);
+                                in.virtualGrid = grid.virtualGrid;
+                                in.gridMeasured = grid.measured;
+                                in.now100ns = lockNow;
+                                in.lastVblank100ns = grid.lastVblank100ns;
+                                in.period100ns = grid.period100ns;
+                                in.nominalPeriod100ns = grid.nominalPeriod100ns;
+                                in.latch100ns = grid.latch100ns;
+                                in.sourceIntervalMs = sourceIntervalMs;
+                                if (DisplayLockedPacing::eligible(in)) {
+                                    if (lockedEpoch != item.identity.epoch || lockedRevision != item.identity.settingsRevision ||
+                                        lockedGeneration != presenter.generation() || lockedBatchCount != (smoothPromoted?2u:in.batchCount)) {
+                                        resetDisplayLock();
+                                        lockedEpoch = item.identity.epoch;
+                                        lockedRevision = item.identity.settingsRevision;
+                                        lockedGeneration = presenter.generation();
+                                        lockedBatchCount = smoothPromoted?2u:in.batchCount;
+                                    }
+                                    lockGrid = {grid.lastVblank100ns,grid.period100ns,grid.latch100ns};
+                                    if (displayLock.awaitingScanoutConfirmation())
+                                        displayLock.confirmPreviousVblank(presenter.confirmedVblank(),lockGrid);
+                                    const auto nextDeadline = s.next + 1 < batch.batch.count ?
+                                        timeline.deadline(batch.batch.frames[s.next + 1].pts100ns) : int64_t(0);
+                                    const auto step = sourceIntervalMs * 10000.0 / in.batchCount / grid.period100ns;
+                                    const auto cost = s.prepared == s.next + 1 && presenter.hasPreparedFlip() ?
+                                        DisplayLockedPacing::kPreparedFlip100ns : DisplayLockedPacing::kUnpreparedFlip100ns;
+                                    lockDecision = displayLock.decide(lockGrid,deadline,lockNow,generated,cost,
+                                                                      lockAllowance.value(),nextDeadline,step);
+                                    if (lockDecision->drop && generated) {
+                                        presenter.discardPreparedFlip();
+                                        ++generatedDropDeadline; ++s.dropped; ++s.handled; ++s.next;
+                                        s.deadlineStart.reset(); s.capacityStart.reset(); continue;
+                                    }
+                                    release = lockDecision->release;
+                                }
+                            }
+                            if (!lockDecision && lockedBatchCount) resetDisplayLock();
+                            if (phaseVrr) {
+                                const auto interval = std::max<int64_t>(1, int64_t(sourceIntervalMs * 10000.0 / batch.batch.count));
+                                release = cadence.due(deadline, interval, 20);
+                            }
+                            bool prepared = s.prepared == s.next + 1 && presenter.hasPreparedFlip();
+                            if (s.guarded != s.next + 1) { s.guarded = s.next + 1; s.sliceHolds = 0; }
+                            const auto hold = livePair ? sliceGuard.holdUntil(graph->vfgCudaRunStartHost100ns(),lockNow) : 0;
+                            if (isCapture && lockNow < release) {
+                                // Submit the blit once, let the scheduler do other work, then flip that
+                                // very back buffer at the deadline. Recording/prediction keep their own
+                                // hand-off. Never consume a queue slot before its previous frame retires.
+                                if ((lockDecision || phaseVrr) && !prepared && !hold && !batch.creatorReal &&
+                                    !batch.creatorBetween && !comparisonMode_ && presenter.presentationReady()) {
+                                    presenter.reflexFrame(watch->reflexFrame);
+                                    presenter.observeHdrCoverage(hdrCoverageObserved_.load());
+                                    if (!presenter.present(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,
+                                                           comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,
+                                                           previewView(),item.pts100ns,false,true)) return {State::Failed};
+                                    if (presenter.hasPreparedFlip()) {
+                                        item.lease->consumerFence=presenter.consumerFenceValue(ring.lastSignaledValue());
+                                        s.prepared=s.next+1;
+                                    }
+                                }
+                                return {State::Pending,release,timeline.paced()&&!presenter.providerOwnedPresentation()};
+                            }
+                            if (hold > lockNow && s.sliceHolds < 3 &&
+                                (!lockDecision || hold + DisplayLockedPacing::kUnpreparedFlip100ns <= lockDecision->latest)) {
+                                ++s.sliceHolds;
+                                return {State::Pending, hold, true};
+                            }
+                            if(!isCapture&&!fileAwaitingVideo){
                                 if(audioStarted)audioPipe.videoReady(itemPtsMs);
                                 if(nowMs()+.25<itemPtsMs)return {State::Pending,now+std::min<int64_t>(10000,int64_t((itemPtsMs-nowMs())*10000/playbackRate))};
                             }
@@ -3441,7 +3569,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 // added a spacing floor on top; it measured as a
                                 // no-op because production already lands within
                                 // 0.8 ms of media time (b13/pacing-ab).
-                                auto due=mediaDeadline;
+                                auto due=(lockDecision||phaseVrr)?release:mediaDeadline;
                                 if(presentationEffective.outputRate==OutputRateMode::Custom){
                                     capInterval=std::max<int64_t>(1,int64_t(10000000.0/presentationEffective.customFps));
                                     due=std::max(due,cadence.rateDue(optionalNow,capInterval));
@@ -3459,7 +3587,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // frame waits for a bounded interval chosen at the first miss.
                             // A 60->30 / 2X pair can use spare refresh slots if one
                             // full refresh remains for its real frame.
-                            if((!legacyVsyncQueue||presentationEffective.enabled||presentationEffective.outputRate==OutputRateMode::Custom)&&!presenter.presentationReady()){
+                            if(!prepared&&(!legacyVsyncQueue||presentationEffective.enabled||presentationEffective.outputRate==OutputRateMode::Custom)&&!presenter.presentationReady()){
                                 if(generated&&!legacyVsyncQueue){
                                     if(!s.capacityStart){
                                         s.capacityStart=Clock::now();
@@ -3483,13 +3611,23 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const double entryDeviation=deviationValid?nowMs()-itemPtsMs:0;
                             const auto presentBeginHost=host100ns();
                             const auto begin=Clock::now();const auto before=presenter.submittedCount();
-                            presenter.reflexFrame(watch->reflexFrame);
-                            presenter.observeHdrCoverage(hdrCoverageObserved_.load());
+                            if (!prepared) {
+                                presenter.reflexFrame(watch->reflexFrame);
+                                presenter.observeHdrCoverage(hdrCoverageObserved_.load());
+                            }
                             // PushFlow 2's Dual: what recordings and streams take in place of the frame shown
                             // (the real frame before this one; the true in-between frame for the first forecast).
                             auto* const creatorFrame=!generated?batch.creatorReal:(batch.fgPredict&&item.subframe==1?batch.creatorBetween:nullptr);
                             if(creatorFrame){presenter.setNextCaptureCreator(creatorFrame,generated);++(generated?dualBetweenGiven_:dualRealGiven_);}
-                            if(!presenter.present(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,previewView(),item.pts100ns))return {State::Failed};
+                            if (prepared) {
+                                if (!presenter.flipPrepared(lockDecision.has_value())) return {State::Failed};
+                            } else {
+                                const bool ordered = lockDecision.has_value();
+                                if (!presenter.present(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,
+                                                       comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,
+                                                       previewView(),item.pts100ns,false,ordered)) return {State::Failed};
+                                if (ordered && presenter.hasPreparedFlip() && !presenter.flipPrepared(true)) return {State::Failed};
+                            }
                             const auto presentEndHost=host100ns();
                             const double returnDeviation=deviationValid?nowMs()-itemPtsMs:0;
                             item.lease->consumerFence=presenter.consumerFenceValue(ring.lastSignaledValue());const bool didPresent=presenter.submittedCount()>before;s.blit=presenter.blitTiming(ctx.fence());
@@ -3500,6 +3638,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 livePresent.add(elapsed);
                                 // DXGI/driver blocking is backpressure, not GPU blit
                                 // work. The bounded scheduler retains that pressure.
+                            }
+                            if (didPresent && lockDecision) {
+                                displayLock.presented(*lockDecision, deadline,
+                                    presentEndHost + DisplayLockedPacing::kPreparedFlip100ns,lockGrid);
+                                if (generated && watch->frameReadyObserved[s.next])
+                                    lockAllowance.observe(deadline - watch->frameReadyObserved[s.next]);
                             }
                             if(didPresent){
                                 cadence.submitted(optionalNow);
@@ -3689,7 +3833,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Refresh and VRR state (DisplayStateService, queried on events
                 // only) are polled outside the snapshot lock; this never waits.
                 presenter.displayRefreshHz();
-                ++frames;{std::lock_guard lock(mutex_);snapshot_.metrics=measured;if((frames&31)==0){const auto pf=graph->pushFlowSummary();snapshot_.pushFlowPrecision=pf.precision;snapshot_.pushFlowRebuild=pf.rebuild;snapshot_.pushFlowP50Ms=pf.p50Ms;snapshot_.pushFlowP95Ms=pf.p95Ms;snapshot_.pushFlowMotionWidth=pf.motionWidth;snapshot_.pushFlowMotionHeight=pf.motionHeight;
+                if (Clock::now() >= nextScanoutSample) {
+                    displayed = presenter.scanoutTelemetry();
+                    nextScanoutSample = Clock::now() + std::chrono::milliseconds(200);
+                }
+                ++frames;{std::lock_guard lock(mutex_);snapshot_.scanout=displayed;snapshot_.metrics=measured;if((frames&31)==0){const auto pf=graph->pushFlowSummary();snapshot_.pushFlowPrecision=pf.precision;snapshot_.pushFlowRebuild=pf.rebuild;snapshot_.pushFlowP50Ms=pf.p50Ms;snapshot_.pushFlowP95Ms=pf.p95Ms;snapshot_.pushFlowMotionWidth=pf.motionWidth;snapshot_.pushFlowMotionHeight=pf.motionHeight;
                     snapshot_.pushFlowEncoderCache=pf.encoderCache;snapshot_.pushFlowEncoderRuns=pf.encoderRuns;snapshot_.pushFlowFeaturesKept=pf.featuresKept;snapshot_.pushFlowFeaturesMade=pf.featuresMade;
                     snapshot_.pushFlowWholeMs=pf.wholeMs;snapshot_.pushFlowSplitMs=pf.splitMs;snapshot_.pushFlowSplitCheckDb=pf.splitCheckDb;
                     snapshot_.pushFlowGuard=pf.guard;snapshot_.pushFlowGuardFrames=pf.guardFrames;snapshot_.pushFlowGuardMended=pf.guardMended;snapshot_.pushFlowGuardHeld=pf.guardHeld;

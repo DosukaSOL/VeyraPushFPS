@@ -1355,3 +1355,18 @@ Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3
 - C02 — Keep capture device and format queries in disposable helper processes. Use VeyraPushFPS.exe for device lists, formats and deferred surround queries. Limit process time and responses, discard outdated results and avoid joining a blocked future on exit. Added mock child failure, malformed response and timeout tests. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
 
 - C04 — Save named capture profiles and restore by device identity. Revalidate the stored device, mode and audio endpoint before changing the current selection. Keep the PushFPS capture panel and guard missing inputs with a bridge regression test. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+### F01 · Veyra integration
+
+Adapted ScanoutTelemetry, FrameRateWindow, the PresentSink observation thread and timing tests. Retain the PushFPS peak trust policy, reset checks and measurement clock. VideoPresenter and EngineController expose independent DXGI rates through the QML bridge and dashboard.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F02 · Veyra integration
+
+Adapted DisplayLockedPacing, CudaSliceGuard, VFG producer and completion observations, and synthetic display-grid tests. VideoPresenter retains one deferred flip. The live scheduler preserves prediction, custom caps, provider-owned presentation and capture hand-offs.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F03 · Veyra integration
+
+Adapted the opt-in 60-to-30 long-pair policy and both settings surfaces. Preserve normal 2X playback and export, model timing, PushFlow prediction, and existing budget fallback.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).

@@ -179,7 +179,10 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.enableFg=request.fg&&(request.exportJob
         ? exportFrameGenerationSupported(settings.frameGenerationBackend,request.nvidiaAdapter)
         : request.nvidiaAdapter||crossVendorFrameGeneration(settings.frameGenerationBackend));
-    desc.fgMultiplier=request.fgMultiplier;
+    desc.fgSmooth=desc.enableFg&&request.liveSource&&!request.exportJob&&!request.stillImage&&
+        request.fgMultiplier==2&&settings.fgSmooth&&settings.content==ContentRate::Capture60To30&&
+        settings.frameGenerationBackend==FrameGenerationBackend::Vfg;
+    desc.fgMultiplier=desc.fgSmooth?3u:request.fgMultiplier;
     desc.videoSrQuality=settings.videoSrQuality;
     desc.dlssSrModel=settings.dlssSrModel;
     describeNrLayers(settings,desc);

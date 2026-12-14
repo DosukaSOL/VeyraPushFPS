@@ -821,7 +821,15 @@ ColumnLayout {
             value: veyra.submitFpsKnown ? veyra.submitFps.toFixed(2) : qsTr("未测量")
         }
         VRow {
-            label: qsTr("1% low")
+            label: "DXGI FPS"
+            value: veyra.scanoutFps > 0 ? veyra.scanoutFps.toFixed(2) : "—"
+        }
+        VRow {
+            label: "DXGI " + qsTr("1% low") + " (200 ms)"
+            value: veyra.scanoutLowFps > 0 ? veyra.scanoutLowFps.toFixed(2) : "—"
+        }
+        VRow {
+            label: veyra.submitFpsLabel + " · " + qsTr("1% low")
             hint: qsTr("最近 10 秒里最慢的 1% 提交间隔折算的帧率，和 RTSS 等叠加工具的算法相同")
             value: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(2) : "—"
         }

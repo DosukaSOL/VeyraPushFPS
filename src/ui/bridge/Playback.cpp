@@ -110,6 +110,14 @@ double QmlPlayerBridge::submitFps() const {
 bool QmlPlayerBridge::submitFpsKnown() const { return xessPresenting(impl_->snapshot) || impl_->snapshot.submissionFps.has_value(); }
 // Our own presents only: while the XeSS SDK presents its frames itself the
 // intervals between them are not observed here, so there is no 1% low.
+double QmlPlayerBridge::scanoutFps() const {
+    const auto& sample = impl_->snapshot.scanout;
+    return sample.supported && !xessPresenting(impl_->snapshot) ? sample.fps : 0.0;
+}
+double QmlPlayerBridge::scanoutLowFps() const {
+    const auto& sample = impl_->snapshot.scanout;
+    return sample.supported && !xessPresenting(impl_->snapshot) ? sample.displayLow1Fps.value_or(0.0) : 0.0;
+}
 double QmlPlayerBridge::submitLowFps() const { return submitLowFpsKnown() ? *impl_->snapshot.submissionLow1Fps : 0.0; }
 bool QmlPlayerBridge::submitLowFpsKnown() const { return !xessPresenting(impl_->snapshot) && impl_->snapshot.submissionLow1Fps.has_value(); }
 QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交") : tr("提交"); }
