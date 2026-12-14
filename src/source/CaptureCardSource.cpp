@@ -1212,6 +1212,19 @@ std::vector<CaptureDevice> CaptureCardSource::deviceDetails(bool audio,bool incl
     if(audio)for(auto& endpoint:WasapiAudioInput::devices())result.push_back({std::move(endpoint.name),std::move(endpoint.id),false,true});
     return result;
 }
+std::vector<unsigned> CaptureCardSource::probeSurroundPcmLayouts(std::wstring_view devicePath,bool audio){
+    if(devicePath.empty()||(!audio&&decklink::isPath(devicePath)))return {};
+    ComPtr<IBaseFilter> filter;
+    if(!bindPath(devicePath,audio,filter))return {};
+    unsigned mask=0;
+    for(const auto& pin:audioOutputPins(filter.Get()))
+        for(const auto& type:surroundAudioFormats(pin.Get()))
+            if(const unsigned channels=pcmSurroundChannels(*type))mask|=1u<<channels;
+    std::vector<unsigned> layouts;
+    if(mask&(1u<<6))layouts.push_back(6u);
+    if(mask&(1u<<8))layouts.push_back(8u);
+    return layouts;
+}
 std::vector<std::wstring> CaptureCardSource::devices(bool audio){std::vector<std::wstring> result;for(auto& device:deviceDetails(audio))result.push_back(std::move(device.name));return result;}
 std::wstring CaptureCardSource::makeCapturePath(unsigned videoIndex,const CaptureDevice& video,int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride,double requestedFps,std::wstring_view formatKey,unsigned audioChannels){
     if(!validCaptureFrameRate(requestedFps)||!validCaptureColorOverride(colorOverride)||!validCaptureAudioChannels(audioChannels))return {};

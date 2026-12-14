@@ -49,6 +49,7 @@ struct CaptureFormatQueryInfo {
 class CaptureCardSource final:public IFrameSource {
 public:
     CaptureCardSource();~CaptureCardSource()override;
+    static std::vector<unsigned> probeSurroundPcmLayouts(std::wstring_view devicePath,bool audio);
     static std::vector<CaptureDevice> deviceDetails(bool audio=false,bool includePcmLayouts=false);
     static std::vector<std::wstring> devices(bool audio=false);
     static std::wstring makeCapturePath(unsigned videoIndex,const CaptureDevice& video,

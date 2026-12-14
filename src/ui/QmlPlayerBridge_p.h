@@ -151,6 +151,7 @@ namespace Gdiplus { using std::min; using std::max; }
 #include "veyra/ngx/NrArchitecturePolicy.h"
 #include "veyra/ngx/FgCompatibilitySession.h"
 #include "veyra/source/CaptureCardSource.h"
+#include "veyra/ui/CaptureProbe.h"
 #include "veyra/source/DeckLinkCapture.h"
 #include "veyra/source/CaptureSignalProbe.h"
 #include "veyra/source/ScreenCaptureSource.h"
@@ -478,7 +479,15 @@ struct QmlPlayerBridge::Impl {
     double resumeAt = 0;
     std::vector<sink::RenderEndpoint> audioEndpoints;
     // --- capture connection (P4-e) ---
-    struct CaptureQuery { int kind = 0; std::wstring device,requestedResolution; std::vector<source::CaptureDevice> video, audio; std::vector<source::CaptureFormat> formats;source::CaptureFormatQueryInfo info; };
+    struct CaptureQuery : CaptureProbeResult {
+        int kind = 0;
+        std::wstring device, requestedResolution;
+    };
+    // Independent of the formats request. Cache only against a stable device
+    // path, and invalidate even an in-flight reply when the list is refreshed.
+    std::future<CaptureProbeResult> captureSurroundProbe;
+    std::pair<int,std::wstring> captureSurroundTarget{};
+    bool captureSurroundRequested=false;
     std::future<CaptureQuery> captureQuery;
     std::optional<std::pair<int,std::wstring>> captureNextQuery;
     bool captureBusy = false, captureListed = false, captureResumePending = false;

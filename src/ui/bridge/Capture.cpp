@@ -14,14 +14,8 @@ namespace veyra::ui {
 // --- capture dialog ----------------------------------------------------------
 // PushFPS: how long a device query may run before the dialog says the devices have not answered.
 static constexpr int kCaptureQuerySlowSeconds = 10;
-// PushFPS: a query still waiting this long is set aside when another one is asked for (a different
-// device chosen, the list refreshed), so one device whose driver never answers cannot hold the dialog.
-static constexpr int kCaptureQueryAsideSeconds = 15;
-static std::vector<source::CaptureDevice> captureAudioDeviceDetails() {
-    auto devices = source::CaptureCardSource::deviceDetails(true,true);
-    for (auto& endpoint : source::WasapiAudioInput::devices(true))
-        devices.push_back({std::move(endpoint.name), std::move(endpoint.id), false, true, true});
-    return devices;
+static QString captureProbeExe() {
+    return QCoreApplication::applicationDirPath() + QStringLiteral("/VeyraPushFPS.exe");
 }
 static QString captureDeviceUiLabel(const source::CaptureDevice& device) {
     return source::decklink::isPath(device.path)
@@ -281,6 +275,7 @@ void QmlPlayerBridge::setCaptureAudioChoice(int choice) {
     } else if (choice < source::kCaptureAudioFromVideoDevice || choice >= int(impl_->captureAudio.size())) return;
     if (choice != impl_->captureAudioChoice || impl_->captureAudioMissing) impl_->captureAudioChannels = 0;
     impl_->captureAudioChoice = choice;
+    impl_->captureSurroundRequested = true;
     impl_->captureAudioMissing=false;
     // Remember the audio choice for this device as soon as it is picked, not only on
     // 连接并开始 (field report 2026-10-01: picked, closed, and it was gone next time).
@@ -438,7 +433,6 @@ void QmlPlayerBridge::openCaptureVirtualAudioVendor() {
 
 void QmlPlayerBridge::refreshCaptureDevices() {
     if (impl_->captureDriverSettingsOpen) return;
-    impl_->captureVirtualAudioInstalled = !source::WasapiAudioInput::devices(true,true).empty();
     impl_->capturePrefs = ui::CapturePreferenceStore(impl_->dataDir).load();
     queryCapture(0, {});
 }
@@ -454,48 +448,86 @@ void QmlPlayerBridge::queryCapture(int kind, std::wstring device) {
     const auto requested=kind==4?i.captureRequestedResolution:
         preferred.empty()&&wideOf(i.prefs.value("captureDraftDevice").toString())==device?
             wideOf(i.prefs.value("captureDraftResolution").toString()):std::wstring{};
-    i.captureQuery = std::async(std::launch::async, [kind, device, preferred, requested] {
-        Impl::CaptureQuery q; q.kind = kind; q.device = device;q.requestedResolution=requested;
-        const auto initialized=CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        if(FAILED(initialized)){q.info.code=initialized;q.info.stage=L"COM initialization";return q;}
-        try {
-            if (kind == 0) { q.video = source::CaptureCardSource::deviceDetails(false,true); q.audio = captureAudioDeviceDetails(); }
-            else {
-                if (kind == 2) { q.video = source::CaptureCardSource::deviceDetails(false,true); q.audio = captureAudioDeviceDetails(); }
-                q.formats = source::CaptureCardSource::formatsByPath(device,&q.info,preferred,requested);
-            }
-        } catch (...) {q.info.code=E_FAIL;q.info.stage=L"Capture capability exception";}
-        CoUninitialize();
+    std::packaged_task<Impl::CaptureQuery()> query([kind, device, preferred, requested, exe = captureProbeExe()] {
+        Impl::CaptureQuery q;
+        q.kind = kind;
+        q.device = device;
+        q.requestedResolution = requested;
+        static_cast<CaptureProbeResult&>(q) = runCaptureProbe(exe, kind, device, preferred, requested);
         return q;
     });
+    i.captureQuery = query.get_future();
+    try {
+        std::thread(std::move(query)).detach();
+    } catch (const std::system_error& error) {
+        i.captureBusy = false;
+        i.captureStatus = tr("无法打开视频，请查看诊断");
+        log::error("capture-query", error.what());
+    }
     emit captureChanged();
 }
 void QmlPlayerBridge::tickCapture() {
     auto& i = *impl_;
-    if (!i.captureBusy) return;
+    if (!i.captureBusy) {
+        if(i.captureSurroundProbe.valid()){
+            if(i.captureSurroundProbe.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+            CaptureProbeResult r;
+            try { r=i.captureSurroundProbe.get(); }
+            catch(const std::exception& e){log::warn("capture-query",e.what());return;}
+            if(FAILED(r.info.code)){log::warn("capture-query","surround probe failed");return;}
+            const auto& [kind,path]=i.captureSurroundTarget;
+            for(auto& d:kind==probeSeparateAudio?i.captureAudio:i.captureVideo){
+                if(d.path!=path)continue;
+                d.pcmSurroundLayouts=r.surroundMask;
+                emit captureChanged();
+                break;
+            }
+        }
+        if(!i.captureSurroundRequested||i.captureDriverSettingsOpen||i.openingSource||
+           (i.snapshot.capture&&i.snapshot.running))return;
+        i.captureSurroundRequested=false;
+        if(i.captureAudioMissing)return;
+        const int choice=i.captureAudioChoice;
+        int kind=probeEmbeddedAudio;
+        std::wstring path;
+        if(choice==source::kCaptureAudioFromVideoDevice&&!source::decklink::isPath(i.captureDevice)){
+            for(const auto& d:i.captureVideo)if(d.path==i.captureDevice&&d.hasEmbeddedAudio)path=d.path;
+        }else if(choice>=0&&size_t(choice)<i.captureAudio.size()){
+            const auto& d=i.captureAudio[size_t(choice)];
+            if(!d.wasapi&&!d.virtualSpeaker){path=d.path;kind=probeSeparateAudio;}
+        }
+        if(path.empty()||i.captureSurroundTarget==std::pair{kind,path})return;
+        i.captureSurroundTarget={kind,path};
+        std::packaged_task<CaptureProbeResult()> task([kind,path,exe=captureProbeExe()]{
+            return runCaptureProbe(exe,kind,path);
+        });
+        i.captureSurroundProbe=task.get_future();
+        try { std::thread(std::move(task)).detach(); }
+        catch(const std::system_error& e){i.captureSurroundProbe={};log::warn("capture-query",e.what());}
+        return;
+    }
     if (i.captureQuery.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         // PushFPS: the query waits on the devices' drivers and normally answers within a second or two.
         // After kCaptureQuerySlowSeconds the dialog says so once and what to try, instead of showing
-        // a busy mark with no explanation. Nothing is cancelled: a driver that answers late is still used.
+        // a busy mark with no explanation. The helper enforces a separate hard timeout.
         if (!i.captureQuerySlowNoted && std::chrono::steady_clock::now() - i.captureQueryStarted >= std::chrono::seconds(kCaptureQuerySlowSeconds)) {
             i.captureQuerySlowNoted = true;
             i.captureStatus = tr("采集设备还没有响应。如果一直这样：关闭其他正在使用采集卡或摄像头的软件，把设备拔下再插回，然后重新启动 VeyraPushFPS。");
             veyra::log::warn("capture-ui", std::format("query kind={} still waiting after {} s", i.captureQueryKind, kCaptureQuerySlowSeconds));
             emit captureChanged();
         }
-        // A query set aside keeps its thread until the driver answers; its future is kept on purpose
-        // (std::async's future waits for the thread when destroyed) and its answer is never used.
-        if (i.captureNextQuery && std::chrono::steady_clock::now() - i.captureQueryStarted >= std::chrono::seconds(kCaptureQueryAsideSeconds)) {
-            static auto* setAside = new std::vector<std::future<Impl::CaptureQuery>>();
-            setAside->push_back(std::move(i.captureQuery));
-            i.captureBusy = false;
-            veyra::log::warn("capture-ui", std::format("query kind={} set aside after {} s without an answer; {} set aside in all", i.captureQueryKind, kCaptureQueryAsideSeconds, setAside->size()));
-            auto next = std::move(*i.captureNextQuery); i.captureNextQuery.reset();
-            queryCapture(next.first, std::move(next.second));
-        }
         return;
     }
-    auto q = i.captureQuery.get();
+    Impl::CaptureQuery q;
+    try {
+        q = i.captureQuery.get();
+    } catch (const std::exception& ex) {
+        log::error("capture-query", ex.what());
+        q.kind = i.captureQueryKind;
+        q.device = i.captureDevice;
+        q.info.code = E_FAIL;
+        q.info.stage = L"Capture query";
+    }
     i.captureBusy = false;
     veyra::log::info("capture-ui", std::format("query kind={} answered ms={}", q.kind,
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - i.captureQueryStarted).count()));
@@ -507,7 +539,11 @@ void QmlPlayerBridge::tickCapture() {
             .arg(utf8Of(q.info.stage),QString::number(quint32(q.info.code),16).rightJustified(8,QLatin1Char('0')));
         emit notice(i.captureStatus,true);emit captureChanged();return;
     }
-    if (q.kind == 0 || q.kind == 2) { i.captureVideo = std::move(q.video); i.captureAudio = std::move(q.audio); i.captureListed = true; }
+    i.captureSurroundRequested = true;
+    if (q.kind == 0 || q.kind == 2) {
+        if(q.kind==0)i.captureVirtualAudioInstalled=q.virtualAudioInstalled;
+        i.captureSurroundProbe={};i.captureSurroundTarget={};
+        i.captureVideo = std::move(q.video); i.captureAudio = std::move(q.audio); i.captureListed = true; }
     // The remembered rate and audio input, matched against the inputs listed now. Both the
     // panel (kind 0) and 继续上次 (kind 2) need it: the resume path skipped it and connected
     // without sound until the panel was opened once (field report 2026-10-02).
