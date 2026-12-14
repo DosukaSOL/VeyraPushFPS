@@ -2535,7 +2535,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(physicalCapture)captureSource.setPictureCompare(dedupActive||halfRate);
                 const int64_t driverPts100ns=pkt.pts.isUnknown()?0:pkt.pts.to100ns();
                 const auto capturePeriod=liveSourceInterval100ns(pipeline::Rational::unknown(),activeSource->info().averageFps);
-                bool captureClockCorrected=false;
+                bool captureClockCorrected=false,captureClockRetimed=false;
                 int64_t dedupHoldInterval100ns=0;
                 if(physicalCapture&&!nativeCapture&&!captureSource.compressedVideo()&&!rereadCached&&
                    CaptureHalfRate::supported(activeSource->info().averageFps)&&!pkt.pts.isUnknown()&&pkt.arrivalHost100ns>0){
@@ -2544,9 +2544,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const auto clock=capturePreviewClock.observe(pkt.sequence,driverPts100ns,pkt.arrivalHost100ns,capturePeriod,
                         pipeline::breaksHistory(flagsWithoutDrop)||pipeline::hasFrameFlag(pkt.flags,pipeline::FrameFlagBits::Open));
                     captureClockCorrected=clock.corrected;
+                    captureClockRetimed=clock.retimed;
                     if(clock.discontinuity)pkt.flags|=static_cast<pipeline::FrameFlags>(pipeline::FrameFlagBits::Discontinuity);
                     if(wasCorrecting!=clock.corrected)
-                        veyra::log::info("capture-preview-clock",std::format("source={} corrected={} driverPts100ns={} previewPts100ns={} nominalPeriod100ns={} (video scheduling only)",pkt.sequence,clock.corrected,driverPts100ns,clock.pts,capturePeriod));
+                        veyra::log::info("capture-preview-clock",std::format("source={} corrected={} historyReset={} driverPts100ns={} previewPts100ns={} nominalPeriod100ns={} (video scheduling only)",pkt.sequence,clock.corrected,clock.discontinuity,driverPts100ns,clock.pts,capturePeriod));
                     if(clock.corrected){
                         pkt.pts={clock.pts,10000000};
                         pkt.duration={capturePeriod,10000000};
@@ -2555,7 +2556,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Drop is a late capacity-one mailbox reader, not a source clock
                 // boundary. Resetting the half-rate sampler here accepted each
                 // dropped packet as a new first frame, defeating 60->30 under load.
-                const bool cadenceBoundary=presentationGenerationResetRequired(reset,pkt.flags);
+                const bool cadenceBoundary=presentationGenerationResetRequired(reset,pkt.flags)||captureClockRetimed;
                 if(cadenceBoundary)captureSampler.reset();
                 const int64_t samplePts100ns=captureClockCorrected?pkt.pts.to100ns():driverPts100ns;
                 if(dedupActive&&!rereadCached&&!pkt.pts.isUnknown()){
