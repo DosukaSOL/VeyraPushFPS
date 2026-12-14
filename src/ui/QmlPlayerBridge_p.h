@@ -544,11 +544,22 @@ struct QmlPlayerBridge::Impl {
     QVariantList ps5ProfileList;
     bool ps5Watching = false;
     bool ps5MicMuted = false, ps5MicNoticed = false, ps5MicLiveSeen = false;   // PushFPS voice chat
-    struct Ps5Outcome { std::wstring message; std::vector<std::pair<std::string, std::string>> hosts; std::wstring savedPath; bool refreshProfiles = false; };
+    struct Ps5Outcome {
+        std::wstring message;
+        std::vector<std::pair<std::string, std::string>> hosts;
+        std::wstring savedPath;
+        bool refreshProfiles = false;
+        bool readyToConnect = false;
+    };
     std::mutex ps5Mutex;
     Ps5Outcome ps5Outcome;
     std::atomic<bool> ps5Done{false};
     bool ps5Busy = false;
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    std::function<void()> ps5OpenAfterDiscovery;
+    std::atomic<bool> ps5WakePending{false};
+#endif
+    int ps5OpenGen = -1;
     // PushFPS: Sony sign-in for the Account ID. waiting = Sony's page was opened and an address is expected;
     // asking = the code is being traded at Sony. Nothing of the exchange is kept.
     bool ps5SignInWaiting = false;
@@ -628,6 +639,18 @@ struct QmlPlayerBridge::Impl {
     }
 #endif
     std::jthread ps5Worker;                  // last: joined before what it touches
+    void startPs5Worker(auto work) {
+        if (ps5Worker.joinable()) ps5Worker.join();
+        ps5Busy = true;
+        ps5Done = false;
+        ps5Worker = std::jthread([this, fn = std::move(work)](std::stop_token stop) mutable {
+            Ps5Outcome result;
+            try { result = fn(stop); }
+            catch (...) { result.message = L"操作失败；请检查网络、输入和可用磁盘空间。"; }
+            { std::lock_guard lock(ps5Mutex); ps5Outcome = std::move(result); }
+            ps5Done = true;
+        });
+    }
     // --- screen capture ---
     std::vector<source::ScreenCaptureTarget> screenList;
     bool screenFillActive = false;

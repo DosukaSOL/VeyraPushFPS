@@ -7075,6 +7075,24 @@
    "ru": "PS5 по-прежнему занят потоковой сессией; закончите другой поток или попробуйте позже. Не нужно снова спариваться."
   },
   {
+   "zh": "PS5 处于待机模式，正在唤醒…",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "zh-TW": "PS5 處於待機模式，正在喚醒…",
+   "en": "PS5 is in Rest Mode. Waking it up…",
+   "ja": "PS5 はレストモードです。起動しています…",
+   "ko": "PS5가 대기 모드에 있습니다. 깨우는 중…",
+   "nl": "De PS5 staat in rustmodus en wordt gewekt…",
+   "de": "Die PS5 ist im Ruhemodus. Sie wird aufgeweckt…",
+   "es": "La PS5 está en modo de reposo. Activándola…",
+   "fr": "La PS5 est en mode repos. Réveil en cours…",
+   "it": "PS5 in modalità di riposo. Riattivazione…",
+   "pt-BR": "O PS5 está no modo de repouso. Ativando…",
+   "tr": "PS5 dinlenme modunda. Uyandırılıyor…",
+   "ar": "جهاز PS5 في وضع السكون. جارٍ إيقاظه…",
+   "pl": "PS5 jest w trybie spoczynku. Wybudzanie…",
+   "ru": "PS5 в режиме покоя. Пробуждение…"
+  },
+  {
    "zh": "PS5 已结束或拒绝串流，请检查主机状态后重新连接。",
    "src": "src/source/RemotePlaySessionSource.cpp",
    "zh-TW": "PS5 已結束或拒絕串流，請檢查主機狀態後重新連接。",
@@ -32619,7 +32637,7 @@
   },
   {
    "zh": "已关闭当前硬件或包不支持的效果，参数仍保留：",
-   "src": "src/ui/QmlPlayerBridge.cpp",
+   "src": "src/ui/bridge/Preferences.cpp",
    "zh-TW": "已關閉目前硬體或套件不支援的效果，參數仍保留：",
    "en": "Unavailable effects have been disabled; their parameters are preserved: ",
    "ja": "非対応の効果を無効にしました。設定値は保持されています：",
@@ -33138,6 +33156,24 @@
    "ar": "أُلغيت موافقة المسؤول",
    "pl": "Anulowano zgodę administratora",
    "ru": "Подтверждение администратора отменено"
+  },
+  {
+   "zh": "已取消连接。",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "zh-TW": "已取消連線。",
+   "en": "Connection canceled.",
+   "ja": "接続をキャンセルしました。",
+   "ko": "연결이 취소되었습니다.",
+   "nl": "Verbinding geannuleerd.",
+   "de": "Verbindung abgebrochen.",
+   "es": "Se canceló la conexión.",
+   "fr": "La connexion a été annulée.",
+   "it": "Connessione annullata.",
+   "pt-BR": "Conexão cancelada.",
+   "tr": "Bağlantı iptal edildi.",
+   "ar": "تم إلغاء الاتصال.",
+   "pl": "Anulowano połączenie.",
+   "ru": "Подключение отменено."
   },
   {
    "zh": "已取消配对",
@@ -44087,7 +44123,7 @@
   },
   {
    "zh": "操作失败；请检查网络、输入和可用磁盘空间。",
-   "src": "src/ui/bridge/RemotePlay.cpp",
+   "src": "src/ui/QmlPlayerBridge_p.h",
    "zh-TW": "操作失敗；請檢查網路、輸入和可用磁盤空間。",
    "en": "The operation failed; check the network, input and free disk space.",
    "ja": "操作に失敗しました。ネットワーク、入力、ディスクの空き容量を確認してください。",
@@ -46137,6 +46173,24 @@
    "ar": "لم يتمكنوا من البدء في عملية التصدير",
    "pl": "Nie można zainicjalizować procesu eksportu",
    "ru": "Не удалось инициализировать процесс экспорта"
+  },
+  {
+   "zh": "无法向 PS5 发送唤醒请求，请检查网络后重试。",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "zh-TW": "無法向 PS5 傳送喚醒要求，請檢查網路後再試。",
+   "en": "Could not send the wake request to the PS5. Check the network and try again.",
+   "ja": "PS5 に起動リクエストを送信できませんでした。ネットワークを確認して再試行してください。",
+   "ko": "PS5에 깨우기 요청을 보낼 수 없습니다. 네트워크를 확인하고 다시 시도하세요.",
+   "nl": "Kan de PS5 niet wekken. Controleer het netwerk en probeer het opnieuw.",
+   "de": "Die Weckanfrage konnte nicht an die PS5 gesendet werden. Prüfe das Netzwerk und versuche es erneut.",
+   "es": "No se pudo enviar la solicitud de activación a la PS5. Comprueba la red y vuelve a intentarlo.",
+   "fr": "Impossible d’envoyer la demande de réveil à la PS5. Vérifiez le réseau et réessayez.",
+   "it": "Impossibile inviare la richiesta di riattivazione alla PS5. Controlla la rete e riprova.",
+   "pt-BR": "Não foi possível enviar a solicitação de ativação ao PS5. Verifique a rede e tente novamente.",
+   "tr": "PS5’e uyandırma isteği gönderilemedi. Ağı kontrol edip yeniden deneyin.",
+   "ar": "تعذّر إرسال طلب إيقاظ PS5. تحقق من الشبكة وحاول مجددًا.",
+   "pl": "Nie udało się wysłać żądania wybudzenia PS5. Sprawdź sieć i spróbuj ponownie.",
+   "ru": "Не удалось отправить запрос на пробуждение PS5. Проверьте сеть и повторите попытку."
   },
   {
    "zh": "无法启动 Windows 字幕读取器",
@@ -53391,6 +53445,24 @@
    "ar": "(ج) تحسين النواتج وحفظها",
    "pl": "Uszkodzenie i zapisanie wyjścia",
    "ru": "Смешивание и сохранение выхода"
+  },
+  {
+   "zh": "正在建立 PlayStation 连接…",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "zh-TW": "正在建立 PlayStation 連線…",
+   "en": "Establishing PlayStation connection…",
+   "ja": "PlayStation への接続を確立中…",
+   "ko": "PlayStation 연결 설정 중…",
+   "nl": "Verbinding maken met PlayStation…",
+   "de": "PlayStation-Verbindung wird hergestellt…",
+   "es": "Estableciendo conexión con PlayStation…",
+   "fr": "Établissement de la connexion PlayStation…",
+   "it": "Connessione alla PlayStation…",
+   "pt-BR": "Estabelecendo conexão com o PlayStation…",
+   "tr": "PlayStation bağlantısı kuruluyor…",
+   "ar": "جارٍ الاتصال بجهاز PlayStation…",
+   "pl": "Łączenie z PlayStation…",
+   "ru": "Установка подключения к PlayStation…"
   },
   {
    "zh": "正在建立串流…",
@@ -63309,6 +63381,24 @@
    "ar": "Shows each frame at a screen refresh and caps the output at the refresh rate, so every generated frame is shown and playing looks as smooth as a recording. On a G-SYNC/FreeSync screen it asks for variable refresh, which adds almost no delay",
    "pl": "Pokazuje każdą ramę w odświeżaniu ekranu i zamyka wyjście w tempie odświeżania, tak więc każda wygenerowana rama jest wyświetlana i gra wygląda tak gładko jak nagrywanie. Na ekranie G-SYNC / FreeSync prosi o odświeżanie zmiennych, co prawie nie powoduje opóźnienia",
    "ru": "Показывает каждый кадр при обновлении экрана и ограничивает выход с частотой обновления, поэтому каждый сгенерированный кадр отображается и воспроизведение выглядит так же гладко, как запись. На экране G-SYNC / FreeSync он запрашивает переменное обновление, которое почти не задерживается."
+  },
+  {
+   "zh": "等待 PS5 唤醒超时，请检查主机或手动开机后重试。",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "zh-TW": "等待 PS5 喚醒逾時，請檢查主機或手動開機後再試。",
+   "en": "The PS5 did not wake in time. Check the console or turn it on manually and try again.",
+   "ja": "PS5 の起動待ちがタイムアウトしました。本体を確認するか、手動で起動して再試行してください。",
+   "ko": "PS5가 제한 시간 안에 깨어나지 않았습니다. 본체를 확인하거나 직접 켠 후 다시 시도하세요.",
+   "nl": "De PS5 werd niet op tijd wakker. Controleer de console of zet deze handmatig aan en probeer het opnieuw.",
+   "de": "Die PS5 ist nicht rechtzeitig aufgewacht. Prüfe die Konsole oder schalte sie manuell ein und versuche es erneut.",
+   "es": "La PS5 no se activó a tiempo. Comprueba la consola o enciéndela manualmente y vuelve a intentarlo.",
+   "fr": "La PS5 ne s’est pas réveillée à temps. Vérifiez la console ou allumez-la manuellement, puis réessayez.",
+   "it": "Tempo di riattivazione della PS5 scaduto. Controlla la console o accendila manualmente e riprova.",
+   "pt-BR": "O PS5 não foi ativado a tempo. Verifique o console ou ligue-o manualmente e tente novamente.",
+   "tr": "PS5 zamanında uyanmadı. Konsolu kontrol edin veya elle açıp yeniden deneyin.",
+   "ar": "انتهت مهلة إيقاظ PS5. تحقق من الجهاز أو شغّله يدويًا وحاول مجددًا.",
+   "pl": "Upłynął limit czasu wybudzania PS5. Sprawdź konsolę lub włącz ją ręcznie i spróbuj ponownie.",
+   "ru": "PS5 не успела выйти из режима покоя. Проверьте консоль или включите её вручную и повторите попытку."
   },
   {
    "zh": "等待 PS5 登录 PIN 超时，请重新连接。",

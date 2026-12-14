@@ -1317,3 +1317,9 @@ Linux OBS filter work is adopted from andreanjoes PR #96 at
 validates malformed cube LUTs, clears failed LUT selections, samples LUT texel
 centres and preserves premultiplied transparency. OBS's public colour-filter
 shader was consulted for the alpha contract; no OBS DLL is bundled here.
+
+## Console streaming changes from Veyra-NRVideo
+
+Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0, with the existing chiaki-ng AGPL-3.0 terms for Remote Play. The individual commits list the affected paths. No vendor binaries are included.
+
+- S01 (`93d3b844d9b2933370e1e41bc366fc3aae15edd7`). Adapt Shawn’s standby probe and cancellable wake to the existing source opening generation, PushFPS pairing, microphone and controller flow.
