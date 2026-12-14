@@ -1436,3 +1436,5 @@ See licenses/xbox/webview2.txt for the static loader terms and
 licenses/xbox/veyra-xbox-player.js.LICENSE.txt for the player, events and three.
 
 - S08 (`085056bbdfaf7293f6023ba013680af7a8ff05e9`, `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`, `f0c2d62795e9501af1b54d1b45078ee83718ad4c`, `079b7f622e81f2e395743eef20647235c1aaa4e2`). Add the optional WebView2 host, MIT XStreaming-player script, HQ requests and stream selection. Adapt V2 to the PushFPS decoder, 4 ms controller mixer and 1440p request. Use native V1 for HDMI controls and when the WebView2 SDK or runtime is absent. The SDK stays outside Git.
+
+- S09 (`9a5e50abaf24755755bb4617998cf487b75696eb`, `4bd4dcad9595b0a8236420c595909b5e47e925a2`). Keep four-channel audio on the unique DualSense endpoint. Route haptics to rate-limited motor envelopes after endpoint loss or a failed write, defer to legacy rumble, and retry native audio after device changes. Keep PushFPS pad selection, focus and calibration behavior, and update the boundary fixture to exercise its ControllerQueue.

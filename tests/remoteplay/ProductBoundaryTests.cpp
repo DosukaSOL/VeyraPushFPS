@@ -22,22 +22,21 @@ static bool slowConsumer(){
     for(int tick=0;tick<625;++tick){
         const auto now=base+tick*80000LL;
         remoteplay::ControllerState held;held.inputActive=true;held.r2=255;held.rightX=int16_t(tick%100);
-        s.controller(held);s.controllerStamp_=now;s.pendingControllers_.back().first=now;
-        highWater=std::max(highWater,s.pendingControllers_.size());
+        s.controllers_.push(held,now);
+        highWater=std::max(highWater,s.controllers_.pending());
         if(tick%2==0){const auto out=s.takeControllerLocked(now);if(!out.inputActive||out.r2!=255)++neutral;if(out.rightX!=held.rightX)++lagged;}
     }
     std::cout<<"HELD_RT_SLOW_CONSUMER neutral="<<neutral<<" lagged="<<lagged<<" highWater="<<highWater<<"\n";
     // A stale edge before a fresh held state must not synthesize a release.
-    s.pendingControllers_.clear();
+    s.controllers_.clear();
     remoteplay::ControllerState old;old.inputActive=true;old.buttons=remoteplay::ControllerState::Cross;
     auto current=old;current.buttons=0;current.r2=255;
     auto pressed=current;
     pressed.buttons=remoteplay::ControllerState::Circle;
     pressed.touches[0].id=2;
-    s.pendingControllers_.push_back({base,old});
-    s.pendingControllers_.push_back({base+1100000,pressed});
-    s.pendingControllers_.push_back({base+1200000,current});
-    s.controllerStamp_=base+1200000;
+    s.controllers_.push(old,base);
+    s.controllers_.push(pressed,base+1100000);
+    s.controllers_.push(current,base+1200000);
     const bool fresh=s.takeControllerLocked(base+1200000)==pressed
                      &&s.takeControllerLocked(base+1200000)==current;
     const bool stale=s.takeControllerLocked(base+2300001)==remoteplay::ControllerState{};
@@ -49,16 +48,16 @@ static bool slowConsumer(){
         motion.motionTimestampUs=i;motion.motionSamples[0].timestampUs=i;
         s.controller(motion);
     }
-    const auto sensor=s.pendingControllers_.back().second;
+    const auto sensor=s.takeControllerLocked(remoteplay::monotonic100ns());
     const bool ordered=sensor.motionSampleCount==16&&sensor.motionSamples[0].timestampUs==5&&sensor.motionSamples[15].timestampUs==20;
-    s.pendingControllers_.clear();auto released=current;released.r2=0;
+    s.controllers_.clear();auto released=current;released.r2=0;
     s.controller(released);s.controller(current);s.controller(released);
     const auto tapTime=remoteplay::monotonic100ns();
     const auto beforeTap=s.takeControllerLocked(tapTime),duringTap=s.takeControllerLocked(tapTime),afterTap=s.takeControllerLocked(tapTime);
     const bool triggerEdges=beforeTap.r2==0&&duringTap.r2==255&&afterTap.r2==0;
-    s.pendingControllers_.clear();
+    s.controllers_.clear();
     for(int i=0;i<40;++i){auto edge=current;edge.buttons=(i%2)?remoteplay::ControllerState::Cross:0;s.controller(edge);}
-    const bool bounded=s.pendingControllers_.size()<=16;
+    const bool bounded=s.controllers_.pending()<=16;
     std::cout<<"INPUT_SAFETY fresh_after_stale="<<fresh<<" stale_producer_release="<<stale<<" focus_release="<<focus<<" bounded_ordered_motion="<<ordered<<" trigger_edges="<<triggerEdges<<" bounded_edges="<<bounded<<"\n";
     return neutral==0&&lagged==0&&fresh&&stale&&focus&&ordered&&triggerEdges&&bounded;
 }
@@ -79,7 +78,7 @@ static void mailbox(){
     s.controller(down);auto up=down;up.touches[0].id=-1;s.controller(up);
     if(s.takeControllerLocked(now).touches[0].id!=1||s.takeControllerLocked(now).touches[0].id!=-1)throw std::runtime_error("input edges overwritten by decoder owner");
     for(int i=0;i<40;++i)s.controller(down);
-    if(s.pendingControllers_.size()>16||s.takeControllerLocked(now+2000000)!=remoteplay::ControllerState{})throw std::runtime_error("input queue bound or stale release");
+    if(s.controllers_.pending()>16||s.takeControllerLocked(now+2000000)!=remoteplay::ControllerState{})throw std::runtime_error("input queue bound or stale release");
     AVFrame* raw=av_frame_alloc();raw->width=16;raw->height=16;raw->format=AV_PIX_FMT_YUV420P;
     if(av_frame_get_buffer(raw,32)<0)throw std::bad_alloc();
     pipeline::FramePacket packet;SourceInfo info;info.width=16;info.height=16;
@@ -120,8 +119,44 @@ static void controlOnlyBoundary(){
 };
 }
 
+std::array<int16_t, 240> hapticTestSignal(double frequency) {
+    std::array<int16_t, 240> samples{};
+    for (size_t i = 0; i < samples.size() / 2; ++i) {
+        const auto amplitude = int16_t(std::sin(6.283185307179586 * frequency * double(i) / 3000.0) * 15000.0);
+        samples[2 * i] = amplitude;
+        samples[2 * i + 1] = int16_t(-amplitude);
+    }
+    return samples;
+}
+
+bool hapticsFilter() {
+    using namespace veyra::remoteplay;
+    HapticsRumbleFallback low, high;
+    const auto bass = hapticTestSignal(30.0), texture = hapticTestSignal(500.0);
+    const auto heavy = low.feed(bass, 100000);
+    const auto light = high.feed(texture, 100000);
+    if (!heavy || !light || heavy->low <= 2 * heavy->high || light->high <= 2 * light->low) return false;
+
+    // Even a large change in payload cannot bypass the motor write limit.
+    if (low.feed(texture, 150000)) return false;
+    low.noteLegacyRumble(true, 300000);
+    if (low.feed(bass, 10000000)) return false;
+    low.noteLegacyRumble(false, 10000000);
+    if (!low.feed(bass, 10160000)) return false;
+
+    const std::array<int16_t, 240> quiet{};
+    unsigned stops = 0;
+    for (int64_t time = 10360000; time <= 16360000; time += 200000) {
+        const auto motors = low.feed(quiet, time);
+        if (motors && motors->low == 0 && motors->high == 0) ++stops;
+    }
+    return stops == 1 && !low.active();
+}
+
 int virtualInput(){
     using namespace veyra::remoteplay;
+    // Keep the virtual fixture isolated from real playback devices.
+    SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER,"dummy",SDL_HINT_OVERRIDE);
     if(!SDL_InitSubSystem(SDL_INIT_GAMEPAD))return 20;
     SDL_VirtualJoystickDesc desc;SDL_INIT_INTERFACE(&desc);desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;
     desc.vendor_id=0x054c;desc.product_id=0x0ce6;desc.name="Veyra isolated input fixture";
@@ -129,9 +164,13 @@ int virtualInput(){
     SDL_VirtualJoystickTouchpadDesc touch{};touch.nfingers=2;desc.ntouchpads=1;desc.touchpads=&touch;
     SDL_VirtualJoystickSensorDesc sensors[2]={{SDL_SENSOR_GYRO,120},{SDL_SENSOR_ACCEL,120}};desc.nsensors=2;desc.sensors=sensors;
     desc.SetSensorsEnabled=[](void*,bool){return true;};
-    struct Fixture {unsigned rumble=0,led=0;Uint8 rgb[3]{};int player=-1;} fixture;desc.userdata=&fixture;
+    struct Fixture {unsigned rumble=0,led=0;Uint16 low=0,high=0;Uint8 rgb[3]{};int player=-1;} fixture;desc.userdata=&fixture;
     unsigned& rumbleCalls=fixture.rumble;
-    desc.Rumble=[](void* p,Uint16,Uint16){++static_cast<Fixture*>(p)->rumble;return true;};
+    desc.Rumble=[](void* p,Uint16 low,Uint16 high){
+        auto& state=*static_cast<Fixture*>(p);
+        ++state.rumble;state.low=low;state.high=high;
+        return true;
+    };
     desc.SetLED=[](void* p,Uint8 r,Uint8 g,Uint8 b){auto& f=*static_cast<Fixture*>(p);++f.led;f.rgb[0]=r;f.rgb[1]=g;f.rgb[2]=b;return true;};
     desc.SetPlayerIndex=[](void* p,int index){static_cast<Fixture*>(p)->player=index;};
     desc.SendEffect=[](void*,const void*,int){return true;};
@@ -160,6 +199,26 @@ int virtualInput(){
     auto calibrated=input.poll(true);ok&=std::abs(calibrated.gyro[0])<1e-5&&std::abs(calibrated.gyro[2])<1e-5;
     ControllerFeedback f;f.rumble=true;f.left=5;input.feedback(f,true);ok&=rumbleCalls>0;
     const auto before=rumbleCalls;ok&=input.poll(false)==ControllerState{};ok&=rumbleCalls>before;
+    const auto bass=hapticTestSignal(30.0);
+    ControllerFeedback native;
+    native.haptics.assign(bass.begin(),bass.end());
+    const auto beforeFallback=rumbleCalls;
+    input.feedback(native,true);
+    const bool motorBands = rumbleCalls == beforeFallback + 1 && fixture.low > fixture.high &&
+                            !input.capabilities().haptics;
+    ControllerFeedback legacy=native;
+    legacy.rumble=true;legacy.left=5;legacy.right=0;
+    input.feedback(legacy,true);
+    const auto afterLegacy=rumbleCalls;
+    input.feedback(native,true);
+    const bool legacyExclusive=afterLegacy==beforeFallback+2&&rumbleCalls==afterLegacy&&
+        fixture.low==uint16_t(5*257)&&fixture.high==0;
+    input.poll(false);
+    const bool released=fixture.low==0&&fixture.high==0;
+    const bool filter=hapticsFilter();
+    ok&=motorBands&&legacyExclusive&&released&&filter;
+    std::cout<<"VIRTUAL_HAPTICS two_motor="<<motorBands<<" legacy_exclusive="<<legacyExclusive
+             <<" focus_stop="<<released<<" filter="<<filter<<std::endl;
     // Console light bar / player indicator: applied when focused; a change while unfocused
     // is kept and applied when focus returns.
     ControllerFeedback lights;lights.led=true;lights.ledColor={255,64,0};lights.playerIndex=true;lights.player=2;
@@ -227,6 +286,8 @@ int followInput(){
     std::cout<<"FOLLOW_INPUT last_pressed_switch_focus_detach_off="<<ok<<" REAL_PS5_NOT_TESTED=1\n";return ok?0:34;
 }
 int main(int argc,char** argv){
+    if(argc==2&&std::string_view(argv[1])=="--queue")
+        return veyra::source::RemotePlaySessionSourceTestAccess::slowConsumer()?0:44;
     if(argc==2&&std::string_view(argv[1])=="--virtual")return virtualInput();
     if(argc==2&&std::string_view(argv[1])=="--follow")return followInput();
     if(argc==2&&std::string_view(argv[1])=="--control-stress"){
