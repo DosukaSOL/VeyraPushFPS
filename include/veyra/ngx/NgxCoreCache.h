@@ -19,6 +19,7 @@ public:
         int fgBackend = 0;
         unsigned fgMultiplier = 1;
         std::wstring dlssgDirectory; // DLSS-G performance-mode runtime, searched first
+        std::wstring vsrDirectory;   // The runtime search path changes with native VSR.
         bool operator==(const Key&) const = default;
     };
     ~NgxCoreCache();

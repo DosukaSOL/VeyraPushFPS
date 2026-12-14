@@ -58,7 +58,7 @@ std::string PresetStore::serialize()const{
     // v35 reject a second value outside RTX Video SR, so it gets its own version
     // (implying the v35 layout).
     // v37 carries the final mask and the shape bit for either kind of mask.
-    const bool picture=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){return p.settings.smartSr||amdVideoSr(p.settings.videoSrQuality)||amdVideoSr(p.settings.dualSrQuality)||p.settings.videoSrQuality==kVideoSrXess||p.settings.dualSrQuality==kVideoSrXess;});
+    const bool picture=std::any_of(entries_.begin(),entries_.end(),[](const auto& p){return deblurVideoSr(p.settings.videoSrQuality)||deblurVideoSr(p.settings.dualSrQuality)||p.settings.vsrStrength!=100||p.settings.smartSr||amdVideoSr(p.settings.videoSrQuality)||amdVideoSr(p.settings.dualSrQuality)||p.settings.videoSrQuality==kVideoSrXess||p.settings.dualSrQuality==kVideoSrXess;});
     const bool exclusion=picture||std::any_of(entries_.begin(),entries_.end(),[](const auto& p){
         return p.settings.exclusion!=ProtectionSettings{}||std::any_of(p.settings.protection.regions.begin(),
             p.settings.protection.regions.end(),[](const auto& region){return region.ellipse;});
@@ -103,7 +103,7 @@ std::string PresetStore::serialize()const{
         if(srStage||dual||exclusion)o<<' '<<uint32_t(s.srPrescale)<<' '<<uint32_t(s.srOutput);
         if(dual||exclusion)o<<' '<<s.dualSrEnabled<<' '<<uint32_t(s.dualSrTarget)<<' '<<s.dualSrQuality;
         if(exclusion){o<<' ';writeProtection(o,s.exclusion);}
-        if(picture)o<<' '<<s.smartSr;
+        if(picture)o<<' '<<s.vsrStrength<<' '<<s.smartSr;
         o<<'\n';
     }return o.str();
 }
@@ -187,7 +187,7 @@ bool PresetStore::parse(const std::string& data,std::vector<UserPreset>& out,std
         p.name=wide(n);if(!nameOk(p.name)||std::any_of(out.begin(),out.end(),[&](auto& a){return a.name==p.name;})||nr<0||nr>1||sr<0||sr>1)return false;
         s.nr=nr;s.sr=sr;s.nrPolicy=static_cast<pipeline::NrSizePolicy>(policy);s.flow=static_cast<FlowQuality>(flow);s.content=static_cast<ContentRate>(content);
         if(version>=37&&!readProtection(in,s.exclusion))return false;
-        if(version>=38){int smart=0;if(!(in>>smart)||smart<0||smart>1)return false;s.smartSr=smart!=0;}
+        if(version>=38){int smart=0;if(!(in>>s.vsrStrength>>smart)||s.vsrStrength>100||smart<0||smart>1)return false;s.smartSr=smart!=0;}
         if(!s.validate().empty())return false;out.push_back(std::move(p));
     }
     in>>std::ws;if(!in.eof())return false;

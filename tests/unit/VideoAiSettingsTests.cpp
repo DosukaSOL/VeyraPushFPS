@@ -46,12 +46,12 @@ int wmain(int argc,wchar_t** argv){
 
     // Stored values: 0 DLSS, 5 FSR, and the three RTX Video SR families.
     for(uint32_t q=0;q<40;++q){
-        const bool rtx=(q>=1&&q<=4)||(q>=16&&q<=19)||q==21||q==23;
+        const bool rtx=(q>=1&&q<=4)||(q>=12&&q<=15)||(q>=16&&q<=19)||q==21||q==23;
         check(rtxVideoSr(q)==rtx,"RTX Video SR family values");
-        check(validVideoSrQuality(q)==(rtx||q==0||q==kVideoSrFsr),"stored SR quality table");
+        check(validVideoSrQuality(q)==(rtx||q==0||q==kVideoSrFsr||q==kVideoSrNis||q==kVideoSrXess||q==kVideoSrAmf10),"stored SR quality table");
         EnhancementSettings s;s.sr=true;s.videoSrQuality=q;
         check(s.validate().empty()==validVideoSrQuality(q),"validation accepts exactly the stored SR qualities");
-        check(ngxVideoSr(q)==(q>=1&&q<=4)&&vfxVideoSr(q)==(rtx&&q>4),"standard runs on NGX, the others on Video Effects");
+        check(ngxVideoSr(q)==(q>=1&&q<=4)&&vfxVideoSr(q)==(rtx&&q>=16),"standard runs on NGX, the others on Video Effects");
     }
     check(vfxVideoSrNeedsAmpere(21)&&vfxVideoSrNeedsAmpere(23)&&!vfxVideoSrNeedsAmpere(16)&&!vfxVideoSrNeedsAmpere(19)&&!vfxVideoSrNeedsAmpere(4),
           "only the streaming family needs Ampere");
@@ -60,7 +60,7 @@ int wmain(int argc,wchar_t** argv){
         check(videoSrQualityFor(VideoSrFamily::Standard,tier)==tier,"standard tiers are 1..4");
         check(videoSrQualityFor(VideoSrFamily::HighBitrate,tier)==15+tier,"high bitrate tiers are 16..19");
         check(videoSrQualityFor(VideoSrFamily::Streaming,tier)==(tier<=2?21u:23u),"streaming has medium and ultra only");
-        for(auto family:{VideoSrFamily::Standard,VideoSrFamily::HighBitrate}){
+        for(auto family:{VideoSrFamily::Standard,VideoSrFamily::HighBitrate,VideoSrFamily::Deblur}){
             const auto q=videoSrQualityFor(family,tier);
             check(videoSrFamily(q)==family&&videoSrTier(q)==tier,"family and tier round trip");
         }

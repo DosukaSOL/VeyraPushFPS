@@ -198,6 +198,7 @@ struct ChainExecutionRequest {
     // Smart SR: SR has its step at the same size too, and the list order runs
     // anti-aliasing behind it (SR reads the source's own scaled picture).
     bool smartSr = false;
+    bool nativeDeblur = false;
 };
 struct ChainExecutionStep {
     EffectType type = EffectType::NrEnhance;
@@ -230,6 +231,7 @@ struct ChainGlobalSettings {
     uint32_t dlssSrModel = 0;   // EnhancementSettings::dlssSrModel
     pipeline::SrPrescale srPrescale = pipeline::SrPrescale::Off;   // EnhancementSettings::srPrescale
     pipeline::SrOutput srOutput = pipeline::SrOutput::Target;      // EnhancementSettings::srOutput
+    uint32_t vsrStrength = 100;
     bool smartSr = false;                                           // EnhancementSettings::smartSr
     bool dualSrEnabled = false;
     pipeline::SrTarget dualSrTarget = pipeline::SrTarget::Uhd4K;

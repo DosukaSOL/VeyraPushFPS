@@ -255,6 +255,7 @@ void QmlPlayerBridge::setExportTrimEnd(double seconds) {
 }
 
 QString QmlPlayerBridge::srTargetLabel() const {
+    if (engine::deblurVideoSr(settings().videoSrQuality)) return QStringLiteral("1:1");
     // The label follows the SR target, because that is what sets the output size.
     switch (srTargetIndex()) {
     case 1: return QStringLiteral("2K");

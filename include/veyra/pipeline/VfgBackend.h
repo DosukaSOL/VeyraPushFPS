@@ -16,6 +16,7 @@ public:
     VfgBackend(const VfgBackend&)=delete;
     VfgBackend& operator=(const VfgBackend&)=delete;
     static std::wstring runtimeDirectory(const std::wstring& runtimeRoot);
+    static std::wstring nativeVsrDirectory(const std::wstring& runtimeRoot);
     static bool runtimeAvailable(const std::wstring& runtimeRoot);
     // quality 0-5 as engine::EnhancementSettings::vfgQuality; a mixed tier
     // loads a second effect with the second model on the same CUDA stream.

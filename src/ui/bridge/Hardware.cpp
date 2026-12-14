@@ -132,7 +132,9 @@ static QVariantMap scanEffectCapabilities() {
         if (cap.value("available").toBool()) { cap["available"] = false; cap["reason"] = QObject::tr("需要 AMD HIP 7 驱动运行组件"); out["nr4"] = cap; }
     }
     add("sr0", H::Nvidia, exists(nr / "nvngx_dlss.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
-    for (int i = 1; i <= 4; ++i) add("sr" + QString::number(i), H::Nvidia, exists(nr / "nvngx_vsr.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
+    const bool nativeVsr=!pipeline::VfgBackend::nativeVsrDirectory(nr.wstring()).empty();
+    for(int i=12;i<=15;++i)add("sr"+QString::number(i),H::Nvidia,nativeVsr,QObject::tr("需要 NVIDIA RTX 显卡"));
+    for (int i = 1; i <= 4; ++i) add("sr" + QString::number(i), H::Nvidia, nativeVsr || exists(nr / "nvngx_vsr.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
     // RTX Video SR high bitrate / streaming: Video Effects VideoSuperRes, from the VFG runtime directory.
     const bool vfxSr = pipeline::VfxSrBackend::runtimeAvailable(nr.wstring());
     for (int q : {16, 17, 18, 19}) add("sr" + QString::number(q), H::Nvidia, vfxSr, QObject::tr("需要 NVIDIA RTX 显卡"));
@@ -207,7 +209,7 @@ QString unavailableEffects(const engine::EnhancementSettings& settings) {
     if (settings.nr) requested << "nr" + QString::number(int(engine::currentNrRuntime(settings.nrRuntime)));
     if (settings.sr) requested << "sr" + QString::number(settings.videoSrQuality);
     // Double SR runs a second pass with its own backend (any SR algorithm).
-    if (settings.sr && settings.dualSrEnabled) requested << "sr" + QString::number(settings.dualSrQuality);
+    if (settings.sr && settings.dualSrEnabled && !engine::deblurVideoSr(settings.videoSrQuality)) requested << "sr" + QString::number(settings.dualSrQuality);
     if (settings.multiplier > 1) requested << fgEffectId(settings.frameGenerationBackend);
     if (settings.videoHdr.enabled) requested << "hdr";
     for (const auto& id : requested) {
@@ -258,9 +260,11 @@ QString disableUnavailableEffects(engine::ChainConfiguration& configuration) {
         // A double SR second algorithm this card cannot run (a profile moved from
         // an NVIDIA card) follows the base algorithm, or double SR turns off.
         const auto runs = [&](uint32_t quality) { return caps.value("sr" + QString::number(quality)).toMap().value("available").toBool(); };
-        if (globals.dualSrEnabled && !runs(globals.dualSrQuality)) {
+        if (globals.dualSrEnabled && (!runs(globals.dualSrQuality)||globals.dualSrQuality==engine::kVideoSrNis||
+                                     engine::deblurVideoSr(globals.dualSrQuality))) {
             const auto saved = globals.dualSrQuality;
-            if (runs(globals.videoSrQuality)) globals.dualSrQuality = globals.videoSrQuality;
+            if (runs(globals.videoSrQuality)&&globals.videoSrQuality!=engine::kVideoSrNis&&!engine::deblurVideoSr(globals.videoSrQuality))
+                globals.dualSrQuality = globals.videoSrQuality;
             else globals.dualSrEnabled = false;
             veyra::log::warn("effect-availability", std::format("double SR second quality={} unavailable; second={} enabled={}",
                 saved, globals.dualSrQuality, globals.dualSrEnabled));
@@ -311,6 +315,7 @@ QVariantList QmlPlayerBridge::srBackendChoices() const {
     // separately. Availability follows each family's runtime.
     struct Entry { QString id; int capability; QString label; };
     for (const auto& entry : std::initializer_list<Entry>{{"0", 0, "DLSS SR"}, {"rtx", 4, tr("RTX 视频超分 · 标准")},
+            {"rtx-db", 12, tr("RTX 视频超分 · 1:1 AI 去模糊")},
             {"rtx-hb", 16, tr("RTX 视频超分 · 高码率")}, {"rtx-st", 21, tr("RTX 视频超分 · 流媒体")},
             {"5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · 自动兼容") : QString("FSR 3.1")},
             {QString::number(engine::kVideoSrAmf10), engine::kVideoSrAmf10, QStringLiteral("AMD AMF VideoSR 1.0")},

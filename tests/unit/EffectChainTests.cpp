@@ -2089,6 +2089,12 @@ int main() {
             check(d.enableSr&&d.videoSrQuality==kVideoSrAmf10,"AMF can run on AMD without NR");
             xess.dualSrEnabled=true; xess.dualSrQuality=kVideoSrFsr;
             check(dualSrRuns(xess,false,false,false,true)&&!dualSrRuns(xess,true),"AMF mixed dual pass is AMD-only");
+            file.nvidiaAdapter=true; file.amdAdapter=false; file.uncompressedSource=true;
+            xess.videoSrQuality=13; xess.vsrStrength=50;
+            auto native=describeStages(file,xess,d);
+            check(d.enableSr&&!d.dualSr&&!native.srApplied&&native.base==native.source&&d.vsrStrength==.5f,
+                "Deblur restores uncompressed video at 1:1 and ignores the saved second pass");
+            xess.vsrStrength=101; check(!xess.validate().empty(),"reject VSR strengths over 100 percent");
         }
         s.videoSrQuality=kVideoSrFsr;describeStages(r,s,d);check(d.dualSr&&s.activeVideoSettings().dualSrEnabled&&d.videoSrQuality==kVideoSrFsr&&d.dualSrQuality==1,
             "an FSR base runs double SR with its own second pass");

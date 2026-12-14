@@ -8659,6 +8659,24 @@
    "ru": "RTX Video Super Resolution"
   },
   {
+   "zh": "RTX 视频超分 · 1:1 AI 去模糊",
+   "src": "src/ui/bridge/Hardware.cpp",
+   "zh-TW": "RTX 影片超解析 · 1:1 AI 去模糊",
+   "en": "RTX Video SR · 1:1 AI Deblur",
+   "ja": "RTX ビデオ超解像 · 1:1 AI デブラー",
+   "ko": "RTX 비디오 초해상도 · 1:1 AI 디블러",
+   "nl": "RTX Video SR · 1:1 AI-ontscherping corrigeren",
+   "de": "RTX Video SR · 1:1 KI-Entschärfung",
+   "es": "RTX Video SR · Desenfoque IA 1:1",
+   "fr": "RTX Video SR · Défloutage IA 1:1",
+   "it": "RTX Video SR · Nitidezza IA 1:1",
+   "pt-BR": "RTX Video SR · Desfoque IA 1:1",
+   "tr": "RTX Video SR · 1:1 AI Bulanıklık Giderme",
+   "ar": "RTX Video SR · إزالة التمويه بالذكاء الاصطناعي 1:1",
+   "pl": "RTX Video SR · Usuwanie rozmycia AI 1:1",
+   "ru": "RTX Video SR · ИИ-деблюр 1:1"
+  },
+  {
    "zh": "RTX 视频超分 · 标准",
    "src": "src/ui/bridge/Hardware.cpp",
    "zh-TW": "RTX 影片超解析 · 標準",
@@ -9575,6 +9593,24 @@
    "ar": "VRR أو تمزق الصورة",
    "pl": "VRR lub tearing",
    "ru": "VRR или разрывы"
+  },
+  {
+   "zh": "VSR 强度",
+   "src": "qml/SrStageEditor.qml",
+   "zh-TW": "VSR 強度",
+   "en": "VSR strength",
+   "ja": "VSR 強度",
+   "ko": "VSR 강도",
+   "nl": "VSR-sterkte",
+   "de": "VSR-Stärke",
+   "es": "Intensidad de VSR",
+   "fr": "Intensité VSR",
+   "it": "Intensità VSR",
+   "pt-BR": "Intensidade do VSR",
+   "tr": "VSR gücü",
+   "ar": "شدة VSR",
+   "pl": "Siła VSR",
+   "ru": "Интенсивность VSR"
   },
   {
    "zh": "Veyra 与 PushFPS 的合作版本，由 Likely7 与 DosukaSOL 共同制作",

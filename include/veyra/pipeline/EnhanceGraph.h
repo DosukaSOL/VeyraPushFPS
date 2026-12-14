@@ -156,6 +156,7 @@ struct EnhanceGraphDesc {
     // render extent. Without one, a raw frame already at the work size is copied
     // (smartSrNativeCopy, the skip of uncompressed sources) and anything else keeps SR.
     // smartSrBlocked: asked for, but a stage ahead of SR changes the picture.
+    float vsrStrength=1.f;
     bool smartSr=false,smartSrNativeCopy=false,smartSrBlocked=false;
     uint32_t firstSrWidth=0,firstSrHeight=0,dualSrQuality=engine::kDefaultVideoSrQuality;
     uint32_t finalSrQuality()const{return dualSr?dualSrQuality:videoSrQuality;}
