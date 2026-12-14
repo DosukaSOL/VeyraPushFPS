@@ -475,7 +475,7 @@ bool EnhanceGraph::createAntiAlias(uint32_t parameter,uint32_t width,uint32_t he
             // NR reuse may replace nrFlow_ with motion spanning two source frames.
             // DLAA always consumes motion from this frame to its immediate predecessor.
             const bool sharedMotion=(width==nvofW_&&height==nvofH_)||
-                (baseFlow_&&width==workW_&&height==workH_);
+                (hasBaseFlow_&&width==workW_&&height==workH_);
             if(!sharedMotion)d.adaptedMotion=makeTexture(context_.device(),width,height,DXGI_FORMAT_R16G16_FLOAT,true);
             created=d.zeroMotion&&d.depth&&(sharedMotion||d.adaptedMotion)&&
                 (!desc_.hdrWorking()||createSignedHdrRestore(d.hdr,width,height));
@@ -551,7 +551,7 @@ bool EnhanceGraph::dispatchDlaa(ID3D12GraphicsCommandList* list,const SlotPass& 
     ID3D12Resource* motion=nullptr;const char* field="none";
     if(frameFlowValid_){
         if(flowTex_&&d.width==nvofW_&&d.height==nvofH_){motion=flowTex_.Get();field="optical flow";}
-        else if(baseFlow_&&d.width==workW_&&d.height==workH_){motion=baseFlow_.Get();field="work-size flow";}
+        else if(hasBaseFlow_&&d.width==workW_&&d.height==workH_){motion=baseFlow_.Get();field="work-size flow";}
         else if(d.adaptedMotion){motion=d.adaptedMotion.Get();field="DLAA-size flow";}
     }
     const bool motionValid=motion!=nullptr;
@@ -905,6 +905,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc)
     const size_t dSize = dPitch_ * workH_;
     nv12Buf_.resize(lumaSize_ + chromaSize_);
 
+    hasGraphState_=true;
     if(!gpuTimer_.initialize(context_.device(),ring_.queue()))veyra::log::warn("gpu-timestamp","GPU timing unavailable");
     if (!createResources()) return false;
     if (!initZeroAndDepthTextures()) return false;
@@ -1044,11 +1045,16 @@ bool EnhanceGraph::createResources()
         if(!interNrProtectionRgba_)return false;
     }
     nrFlow_=makeTexture(context_.device(),nrW_,nrH_,DXGI_FORMAT_R16G16_FLOAT,true);
-    baseFlow_=makeTexture(context_.device(),workW_,workH_,DXGI_FORMAT_R16G16_FLOAT,true);
+    // Refined FG has its own work-size motion. DLAA can use the source flow
+    // directly or its own adapter when no shared work-size motion was requested.
+    const bool needBaseFlow=(desc_.enableSr&&desc_.srUsesFlow())||
+        (desc_.dualSr&&desc_.dualSrQuality==0)||(!flowRefine_&&desc_.fgUsesFlow());
+    if(needBaseFlow)baseFlow_=makeTexture(context_.device(),workW_,workH_,DXGI_FORMAT_R16G16_FLOAT,true);
     if(presentSinkFg())for(auto& motion:presentMotion_){motion=makeTexture(context_.device(),workW_,workH_,DXGI_FORMAT_R16G16_FLOAT,false);if(!motion)return false;}
-    if(!residualRgba_||!nrFlow_||!baseFlow_)return false;
+    if(!residualRgba_||!nrFlow_||(needBaseFlow&&!baseFlow_))return false;
     // FG with optical-flow motion (XeSS present sink, graph DLSS/FSR/ANR): refined NVOF or
     // FidelityFX vectors (FlowRefine/FlowFill) - the refinement reads their grid vectors.
+    hasBaseFlow_=baseFlow_!=nullptr;
     if(flowRefine_){
         fgFlowRefined_=makeTexture(context_.device(),nvofW_,nvofH_,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
         fgFlowFilled_=makeTexture(context_.device(),nvofW_,nvofH_,DXGI_FORMAT_R16G16_FLOAT,true);
@@ -2563,7 +2569,7 @@ bool EnhanceGraph::createViews()
     }
     stagedSrv(flowTex_.Get(),DXGI_FORMAT_R16G16_FLOAT,flowAdaptPass_,0);
     makeUav(context_.device(),nrFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,1));
-    makeUav(context_.device(),baseFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,2));
+    if(hasBaseFlow_)makeUav(context_.device(),baseFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,2));
     for(size_t i=0;i<nrInstances_.size();++i)
         makeUav(context_.device(),nrInstances_[i]->motion(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,3+UINT(i)));
     if(firstSrFlow_)makeUav(context_.device(),firstSrFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(flowAdaptPass_,firstSrFlowSet()));
@@ -3750,7 +3756,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             flowAdaptPass_.bind(list,c,gpuHandleOf(flowAdaptPass_,0).ptr,gpuHandleOf(flowAdaptPass_,descriptor).ptr);
             list->Dispatch((w+15)/16,(h+15)/16,1);tracker_.uavBarrier(list,output);tracker_.transition(list,output,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         };
-        adapt(nrFlow_.Get(),nrW_,nrH_,1);adapt(baseFlow_.Get(),workW_,workH_,2);
+        adapt(nrFlow_.Get(),nrW_,nrH_,1);
+        if(hasBaseFlow_)adapt(baseFlow_.Get(),workW_,workH_,2);
         // Double SR temporal passes: a first DLSS SR pass in first-result pixels,
         // a second FSR pass in SR-input (render) pixels.
         if(firstSrFlow_){const Extent e=firstSrFlowExtent();adapt(firstSrFlow_.Get(),e.width,e.height,firstSrFlowSet());}
@@ -3863,7 +3870,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(engine::rtxVideoSr(desc_.dualSrQuality)){if(!finalVideoSr())return false;}
         else{
             if(desc_.dualSrQuality==0&&srBackend_&&srBackend_->created()){
-                if(!dlss(*srBackend_,srPrescaled_.Get(),validMotion?baseFlow_.Get():zero,workRgba_.Get()))return false;
+                if(!dlss(*srBackend_,srPrescaled_.Get(),validMotion&&hasBaseFlow_?baseFlow_.Get():zero,workRgba_.Get()))return false;
             }else if(desc_.dualSrQuality==engine::kVideoSrFsr&&fsrSrBackend_&&fsrSrBackend_->created()){
                 if(!fsr(*fsrSrBackend_,srPrescaled_.Get(),validMotion?secondSrFlow_.Get():zero,workRgba_.Get(),srInW_,srInH_,workW_,workH_))return false;
             }else{failedBackend_=engine::FailedBackend::Sr;veyra::log::error("dual-sr","second SR pass has no backend");return false;}
@@ -3925,7 +3932,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(list,ed.color,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         ed.output = target;
         ed.depth = nrZeroDepth_.Get();
-        ed.motionVectors = haveFlow&&desc_.srUsesFlow()?baseFlow_.Get():nrZeroMotion_.Get();
+        ed.motionVectors = haveFlow&&desc_.srUsesFlow()&&hasBaseFlow_?baseFlow_.Get():nrZeroMotion_.Get();
         if(desc_.srMotionProbe)ed.motionVectors=desc_.srMotionProbe;
         ed.reset = reset;
         if (!srBackend_->evaluate(list, ngxParams_, ed, st)) {
@@ -4353,7 +4360,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(presentSinkFg()){
         // Test-only: fgMotionProbe (never set by the product) also feeds the XeSS
         // present path, held in COMMON, same current->previous pixel convention.
-        auto* input=desc_.fgMotionProbe&&!reset?desc_.fgMotionProbe:desc_.fgUsesFlow()&&haveFlow&&!reset?(flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nrZeroMotion_.Get();
+        auto* input=desc_.fgMotionProbe&&!reset?desc_.fgMotionProbe:desc_.fgUsesFlow()&&haveFlow&&!reset?(flowRefine_?fgBaseFlow_.Get():hasBaseFlow_?baseFlow_.Get():nrZeroMotion_.Get()):nrZeroMotion_.Get();
         tracker_.transition(list,input,D3D12_RESOURCE_STATE_COPY_SOURCE);
         tracker_.transition(list,presentMotion_[parity].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
         list->CopyResource(presentMotion_[parity].Get(),input);
@@ -4636,7 +4643,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         }
         auto* flist=ring_.acquireNext(slot,st); if(!flist)return false;
         // 边缘神盾: the refined vectors, same current->previous work-pixel units as baseFlow_.
-        auto* motion=desc_.fgMotionProbe?desc_.fgMotionProbe:(haveFlow&&desc_.fgUsesFlow()?(flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nrZeroMotion_.Get());
+        auto* motion=desc_.fgMotionProbe?desc_.fgMotionProbe:(haveFlow&&desc_.fgUsesFlow()?(flowRefine_?fgBaseFlow_.Get():hasBaseFlow_?baseFlow_.Get():nrZeroMotion_.Get()):nrZeroMotion_.Get());
         // PushFPS Crosshair Hold: the picture DLSS frame generation and FSR are given is the real frame with the
         // overlay's bars filled in (fgInput is the real frame itself without the pass, and every statement below
         // is then what it always was). The motion and depth they are given are still worked out from the real
@@ -5049,23 +5056,36 @@ void EnhanceGraph::shutdown()
 {
     pausedNrCacheValid_=pausedNrResidualOnly_=false;pausedNrFrame_=nullptr;
     lastAppliedSettings_.reset();pausedNrSettings_.reset();
-    if (!initialized_ && !coreHost_ && !nrAdapter_ && !nvof_ && !srcRgba_) return;
-    for(unsigned i=0;i<2;++i)if(presentationFences_[i]){
+    if (!hasGraphState_ && !initialized_ && !coreHost_ && !nrAdapter_ && !nvof_ && !srcRgba_) return;
+    if(ring_.initialized())for(unsigned i=0;i<2;++i)if(presentationFences_[i]){
         const HRESULT hr=ring_.queue()->Wait(presentationFences_[i].Get(),presentationValues_[i]);
         if(FAILED(hr))veyra::log::error("graph",std::format("presentation teardown wait hr=0x{:X}",unsigned(hr)));
     }
-    (void)ring_.drainQueue();(void)ring_.discardRecording();
+    bool drained=!ring_.initialized()||ring_.drainQueue();
+    uint32_t removed=0;
+    if(!drained&&context_.checkDeviceAlive(removed)){
+        // The execution ring signals the context fence after all queued work,
+        // including the waits above. Retry only the outstanding point.
+        const auto target=ring_.lastSignaledValue();
+        for(unsigned retry=0;retry<2&&!drained&&context_.checkDeviceAlive(removed);++retry)
+            drained=context_.waitForFenceValue(target,2000);
+    }
+    const bool deferBusyGpuTeardown=!drained&&context_.checkDeviceAlive(removed);
+    if(deferBusyGpuTeardown)
+        log::error("graph","GPU queue still busy after bounded retry; retaining in-flight provider contexts until process exit");
+    if(ring_.initialized())(void)ring_.discardRecording();
     presentationFences_={};presentationValues_={};
     for(auto& input:hardwareInputFrames_)input.reset();
     Status st = Status::Ok;
     if (nv12Ctx_ != nullptr) { sws_freeContext(nv12Ctx_); nv12Ctx_ = nullptr; }
-    bool featuresReleased=true;
+    bool featuresReleased=!deferBusyGpuTeardown;
 
     // Release every layer's handle before the session goes away. The snippet
     // requires release before Shutdown1, and each handle was created on this
     // same session, so the order is simply back-to-front of creation.
     for(auto& layer:nrInstances_){
-        layer->amd.reset(); // drain HIP while the borrowed graph input/queue still exist
+        if(deferBusyGpuTeardown)(void)layer->amd.release();
+        else layer->amd.reset(); // drain HIP while the borrowed graph input/queue still exist
         if(layer->handle()==nullptr)continue;
         uint64_t layerResult=0;uint32_t layerSeh=0;
         const bool safe=nrAdapter_->snippetReleaseFeature(layer->handle(),layerResult,layerSeh);
@@ -5075,6 +5095,14 @@ void EnhanceGraph::shutdown()
     for(auto& layer:nrAutoPool_)if(layer&&layer->handle()){
         uint64_t result=0;uint32_t seh=0;const bool safe=nrAdapter_->snippetReleaseFeature(layer->handle(),result,seh);
         featuresReleased=featuresReleased&&safe&&result==uint64_t(NVSDK_NGX_Result_Success)&&seh==0;layer->setHandle(nullptr);
+    }
+    // Destroying an active vendor context after a timed-out queue drain can
+    // dereference resources from a still executing command list. Never reuse
+    // that context. Normal shutdown and device removal still free everything.
+    if(deferBusyGpuTeardown){
+        (void)gpuDis_.release(); (void)amdOf_.release();
+        (void)fsrSrBackend_.release(); (void)firstFsrSrBackend_.release();
+        (void)fsrFgBackend_.release(); (void)amfFrc_.release();
     }
     gpuDis_.reset();
     amdOf_.reset();
@@ -5153,7 +5181,7 @@ void EnhanceGraph::shutdown()
     }
     log::info("graph", "shutdown: core retention/device health check begin");
     const bool retainCore=coreCache_&&coreCache_->owns(coreHost_)&&initialized_&&featuresReleased&&coreHost_->healthy()&&
-        failedBackend_==engine::FailedBackend::None&&SUCCEEDED(context_.device()->GetDeviceRemovedReason())&&
+        failedBackend_==engine::FailedBackend::None&&context_.device()&&SUCCEEDED(context_.device()->GetDeviceRemovedReason())&&
         coreHost_->liveParameterBlockCount()==0;
     log::info("graph", std::format("shutdown: core retention/device health check complete retain={}", retainCore));
     if(retainCore){
@@ -5183,7 +5211,7 @@ void EnhanceGraph::shutdown()
     for(auto& layer:nrInstances_)layer->close();
     nrInstances_.clear();
     for(auto& layer:nrAutoPool_)layer.reset();nrAutoLevel_=0;nrAutoPoolReady_=nrAutoResetPending_=false;
-    residualRgba_.Reset();preSrProtectionRgba_.Reset();interNrProtectionRgba_.Reset();nrFlow_.Reset();baseFlow_.Reset();
+    residualRgba_.Reset();preSrProtectionRgba_.Reset();interNrProtectionRgba_.Reset();nrFlow_.Reset();baseFlow_.Reset();hasBaseFlow_=false;
     fgFlowRefined_.Reset();fgFlowFilled_.Reset();fgBaseFlow_.Reset();flowRefinePass_={};flowFillPass_={};fgFlowAdaptPass_={};flowRefine_=flowConsistency_=false;
     fgFlowClaims_.Reset();fgFlowAgreement_.Reset();flowClaimPass_={};flowClaims_=false;
     for(unsigned i=0;i<kGeneratedPoolSlots;++i){if(fgDisableMapped_[i]&&fgDisableReadback_[i]){D3D12_RANGE written{0,0};fgDisableReadback_[i]->Unmap(0,&written);}fgDisableMapped_[i]=nullptr;fgDisable_[i].Reset();fgDisableReadback_[i].Reset();generatedLeases_[i].reset();genFrame_[i].Reset();}for(auto& lease:realLeases_)lease.reset();fgDisableInit_.Reset();
@@ -5255,7 +5283,7 @@ void EnhanceGraph::shutdown()
     srBackend_.reset();
     nrAdapter_.reset();
     coreHost_.reset();
-    gpuTimer_.close();initialized_ = false;
+    gpuTimer_.close();initialized_ = false;hasGraphState_ = false;
     veyra::log::info("graph", "shutdown complete (ordered)");
     (void)st;
 }
