@@ -97,6 +97,7 @@ public:
     // the picture reaches the screen (DXGI frame statistics; see PresentSink::DisplayLatencySummary).
     gfx::ScanoutTelemetry scanoutTelemetry() const { return sink_.scanoutTelemetry(); }
     void resetScanoutPace() { sink_.resetScanoutPace(); }
+    int64_t displaySampleMs() const { return lastDisplaySampleMs_; }
     const gfx::PresentSink::DisplayLatencySummary& displayLatency() const { return lastDisplayLatency_; }
     // Test-only buffer reference for lossless HDR readback. Drains the private
     // queue; caller drains the shared queue and releases before resize/close.
@@ -191,6 +192,7 @@ private:
     pipeline::FrameIdentity probeIdentity_{};
     std::chrono::steady_clock::time_point probeNext_{};
     gfx::PresentSink::DisplayLatencySummary lastDisplayLatency_{};
+    int64_t lastDisplaySampleMs_ = -1;
     HdrCurveCoverage liveCoverage_{};
     // Custom: Dolby Vision level 1 for the frame being presented. Purely
     // additive: the blit uses it only when the follow switch is on.

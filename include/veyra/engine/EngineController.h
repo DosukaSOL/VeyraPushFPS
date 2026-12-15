@@ -219,6 +219,7 @@ struct PlayerSnapshot {
     // PushFPS: Present call to the vblank that showed the frame (milliseconds, -1 unknown), and how the
     // picture reaches the screen: 0 composed by the desktop, 1 an overlay plane, 2 directly, -1 unknown.
     double presentToScanoutMs=-1,presentToScanoutP95Ms=-1;int compositionMode=-1;
+    int64_t displaySampleMs=-1; // steady clock of the last measured DXGI interval
     uint64_t captureRateSkipped=0,processedCompleted=0;
     bool captureHalfRate=false;
     bool captureSampledBlack=false; // Sparse CPU-source samples, not no-signal detection.
@@ -258,7 +259,7 @@ struct PlayerSnapshot {
     int fgMultiFrameMax=0;
     bool fgCapabilityKnown=false;
     // DLSS-G performance mode of the active graph (EnhanceGraph::dlssgLiteState):
-    // 0 not requested, 1 active, 2 runtime missing, 3 GPU keeps the default runtime.
+    // 0 not requested, 1 active, 2 runtime missing, 3 GPU requires stock, 4 rejected, using stock.
     uint32_t dlssgLiteState=0;
     // XeSS frame-generation ceiling (generated frames; 1 = stock 2X, 3 = 4X).
     // 0 = no XeSS session has reported yet; the settings UI then falls back to

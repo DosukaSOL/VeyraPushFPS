@@ -354,6 +354,8 @@ void QmlPlayerBridge::startGpuSampler() {
                 samples.push_back({std::move(name), items[i].FmtValue.doubleValue});
             }
             impl->gpuUtil = pushGpuLoad(samples, luidKey);
+            impl->gpuSampleMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
         }
         PdhCloseQuery(query);
     });
@@ -546,8 +548,35 @@ void QmlPlayerBridge::updateRunStatus() {
         i.frameTimes.push_back(1000.0 / submitFps());
         while (i.frameTimes.size() > 48) i.frameTimes.pop_front();
     } else if (!s.running && !i.frameTimes.empty()) i.frameTimes.clear();
-    const QString text = detail.join(QStringLiteral(" · "));
+    // Sample the existing PDH and DXGI telemetry. Stale values, adaptive
+    // multiplier changes and a single slow frame do not justify a warning.
+    const int64_t gpuSampleMs = i.gpuSampleMs.load();
     const double gpu = i.gpuUtil.load();
+    const auto priority = gfx::gpuPriorityStatus();
+    const bool steady = active && !s.failed && !s.applying && !s.remoteRecovering &&
+        f.rateWindowReady && s.seekRequested == s.seekPresented && i.compareMode == 0 &&
+        !(s.network.active && (s.network.holding() || s.network.state == media::NetworkStats::State::Reconnecting));
+    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const bool notify = i.gpuGuard.update({
+        {s.sessionId, s.applied.revision, i.gpuMonitorLuid.load(), i.presentation.fullscreen, int(priority.requested)},
+        steady, nowMs, gpuSampleMs, s.displaySampleMs, gpu, s.presentToScanoutP95Ms,
+        refreshHz > 1 ? refreshHz : refresh, s.compositionMode});
+    QString gpuNotice;
+    using Reason = engine::GpuOverloadGuard::Reason;
+    if (steady && i.gpuGuard.reason() != Reason::None) {
+        switch (i.gpuGuard.reason()) {
+        case Reason::GpuUtil: gpuNotice = tr("GPU 持续满载，建议降低增强强度或关闭其他高负载程序"); break;
+        case Reason::ScanoutWait: gpuNotice = tr("上屏等待持续偏高，建议降低补帧倍率或限制输出帧率"); break;
+        case Reason::DwmComposition: gpuNotice = tr("全屏画面持续经过桌面合成，可尝试关闭悬浮窗"); break;
+        default: break;
+        }
+        detail.prepend(gpuNotice);
+        if (notify) veyra::log::info("gpu-advisory", std::format(
+            "reason={} gpu={:.1f} scanoutP95Ms={:.2f} composition={} requested={} actual={}",
+            int(i.gpuGuard.reason()), gpu, s.presentToScanoutP95Ms, s.compositionMode, int(priority.requested), priority.actual));
+    }
+    const QString text = detail.join(QStringLiteral(" · "));
     const double target=active&&f.rateWindowReady&&rate.targetFps>0?rate.targetFps:-1;
     const bool changed = ratioChanged || active || status != i.runStatus || level != i.runLevel || text != i.runDetail || options!=i.runOptions || std::abs(target-i.effectiveOutputFps)>.05 || std::abs(gpu - i.gpuPublished) > 0.05 ||
                          fgHint != i.fgDisplayHint || vrrLevel != i.vrrState || vrrAmd != i.vrrAmd || displayChecking != i.displayChecking ||
@@ -557,6 +586,7 @@ void QmlPlayerBridge::updateRunStatus() {
     i.displayHdr=hdr;i.displayRefreshHz=refreshHz;
     if (changed) emit perfChanged();
     if (!recheckNotice.isEmpty()) emit notice(recheckNotice, recheckFailed);
+    else if (notify && !gpuNotice.isEmpty()) emit notice(gpuNotice, false);
     syncAutoWindowsHdr();
 }
 

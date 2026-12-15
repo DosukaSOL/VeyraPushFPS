@@ -79,6 +79,7 @@ class QProcess;
 #include "veyra/RuntimePaths.h"
 #include "veyra/pipeline/VfgBackend.h"
 #include "veyra/gfx/GpuSchedulingPriority.h"
+#include "veyra/engine/GpuOverloadGuard.h"
 #include "veyra/engine/ColorLookStore.h"
 #include "veyra/engine/ColorLut.h"
 #include "veyra/engine/Subtitles.h"
@@ -736,6 +737,8 @@ struct QmlPlayerBridge::Impl {
     std::optional<bool> autoHdrSavedState,autoHdrPendingWant;
     std::chrono::steady_clock::time_point autoHdrPendingSince{},autoHdrCooldownUntil{};
     std::atomic<double> gpuUtil{-1.0};
+    std::atomic<int64_t> gpuSampleMs{-1};
+    engine::GpuOverloadGuard gpuGuard;
     // Hardware adapters in Windows' high-performance order (discrete first). The
     // sampler only counts engines of the adapter whose LUID is in gpuMonitorLuid
     // (0: every adapter, the old behaviour, used only when none was found).
