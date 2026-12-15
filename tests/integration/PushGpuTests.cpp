@@ -82,7 +82,8 @@ struct Gpu {
         }
         ComPtr<IDXGIFactory6> factory;
         if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)))) return false;
-        for (UINT i = 0; !device; ++i) {
+        const bool forceWarp = GetEnvironmentVariableW(L"VEYRA_PUSH_GPU_WARP", nullptr, 0) > 0;
+        for (UINT i = 0; !device && !forceWarp; ++i) {
             ComPtr<IDXGIAdapter1> a;
             if (factory->EnumAdapterByGpuPreference(i, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&a)) == DXGI_ERROR_NOT_FOUND) break;
             DXGI_ADAPTER_DESC1 d{}; a->GetDesc1(&d);
@@ -159,7 +160,11 @@ ComPtr<ID3D12Resource> recordFill(Gpu& gpu, const Plane& p, const std::vector<ui
     auto upload = makeBuffer(gpu.device.Get(), uint64_t(p.pitch()) * p.h, D3D12_HEAP_TYPE_UPLOAD);
     if (!upload) return nullptr;
     uint8_t* mapped = nullptr;
-    upload->Map(0, nullptr, reinterpret_cast<void**>(&mapped));
+    const auto mappedResult = upload->Map(0, nullptr, reinterpret_cast<void**>(&mapped));
+    if (FAILED(mappedResult) || !mapped) {
+        check(false, std::format("fixture upload Map failed with HRESULT 0x{:08X}", unsigned(mappedResult)));
+        return {};
+    }
     for (uint32_t y = 0; y < p.h; ++y) std::memcpy(mapped + size_t(y) * p.pitch(), pixels.data() + size_t(y) * p.w * p.bpp, size_t(p.w) * p.bpp);
     upload->Unmap(0, nullptr);
     D3D12_RESOURCE_BARRIER b{}; b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION; b.Transition.pResource = p.texture.Get();
@@ -181,6 +186,10 @@ ComPtr<ID3D12Resource> recordFill(Gpu& gpu, const Plane& p, const std::vector<ui
 // Records a readback of the plane (currently in `state`, left there) into a new buffer.
 ComPtr<ID3D12Resource> recordRead(Gpu& gpu, const Plane& p, D3D12_RESOURCE_STATES state) {
     auto readback = makeBuffer(gpu.device.Get(), uint64_t(p.pitch()) * p.h, D3D12_HEAP_TYPE_READBACK);
+    if (!readback) {
+        check(false, "fixture readback allocation failed");
+        return {};
+    }
     D3D12_RESOURCE_BARRIER b{}; b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION; b.Transition.pResource = p.texture.Get();
     b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     if (state != D3D12_RESOURCE_STATE_COPY_SOURCE) {
@@ -200,7 +209,12 @@ ComPtr<ID3D12Resource> recordRead(Gpu& gpu, const Plane& p, D3D12_RESOURCE_STATE
 std::vector<uint8_t> mapRead(const Plane& p, ID3D12Resource* readback) {
     std::vector<uint8_t> out(size_t(p.w) * p.h * p.bpp);
     uint8_t* mapped = nullptr;
-    if (FAILED(readback->Map(0, nullptr, reinterpret_cast<void**>(&mapped)))) return {};
+    if (!readback) return {};
+    const auto mappedResult = readback->Map(0, nullptr, reinterpret_cast<void**>(&mapped));
+    if (FAILED(mappedResult) || !mapped) {
+        check(false, std::format("fixture readback Map failed with HRESULT 0x{:08X}", unsigned(mappedResult)));
+        return {};
+    }
     for (uint32_t y = 0; y < p.h; ++y) std::memcpy(out.data() + size_t(y) * p.w * p.bpp, mapped + size_t(y) * p.pitch(), size_t(p.w) * p.bpp);
     const D3D12_RANGE none{0, 0};
     readback->Unmap(0, &none);
@@ -2553,14 +2567,27 @@ void testSubtitlePair(Gpu& gpu) {
     auto* device = gpu.device.Get();
     Plane real[2]{{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}, {pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}};
     Plane generated{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4};
+    if (!real[0].texture || !real[1].texture || !generated.texture) {
+        check(false, "subtitle pair: fixture textures");
+        return;
+    }
     pipeline::PushOverlayPass owner;
     pipeline::SubtitleHold band;
-    check(owner.initialize(device, W, H, F, 0), "subtitle hold: the crosshair pass whose input it shares");
+    if (!owner.initialize(device, W, H, F, 0)) {
+        check(false, "subtitle pair: initialize the shared crosshair input");
+        return;
+    }
     ID3D12Resource* shared[2] = {owner.input(0), owner.input(1)};
-    check(band.initialize(device, W, H, F, 0, shared), "subtitle hold: the pass is created in the band");
+    if (!band.initialize(device, W, H, F, 0, shared)) {
+        check(false, "subtitle pair: initialize both subtitle lines");
+        return;
+    }
     check(band.input(0) == owner.input(0) && band.input(1) == owner.input(1), "subtitle hold: it fills the same two frames");
     pipeline::DescriptorStager stager;
-    check(stager.initialize(device, 512), "subtitle hold: staging heap");
+    if (!stager.initialize(device, 512)) {
+        check(false, "subtitle pair: staging heap");
+        return;
+    }
     ID3D12Resource* reals[2] = {real[0].texture.Get(), real[1].texture.Get()};
     ID3D12Resource* gens[1] = {generated.texture.Get()};
     owner.createViews(device, stager, reals, gens, 1);
@@ -2609,23 +2636,36 @@ void testSubtitlePair(Gpu& gpu) {
     for (int frame = 0; frame < 10; ++frame) {
         const unsigned parity = unsigned(frame & 1);
         const auto px = picture(6 * frame);
-        gpu.begin();
+        if (!gpu.begin()) { check(false, "subtitle pair: begin the command list"); return; }
         auto up = recordFill(gpu, real[parity], px, states.get(real[parity].texture.Get()), D3D12_RESOURCE_STATE_COMMON);
         states.set(real[parity].texture.Get(), D3D12_RESOURCE_STATE_COMMON);
-        if (!owner.update(gpu.list.Get(), states, parity, !frame) ||
+        if (!up || !owner.update(gpu.list.Get(), states, parity, !frame) ||
             !band.update(gpu.list.Get(), states, parity, !frame)) {
             check(false, "subtitle pair: shared frame update"); return;
         }
-        if (!frame) { check(gpu.submitAndWait(), "subtitle pair: reset"); continue; }
+        if (!frame) {
+            if (!gpu.submitAndWait()) { check(false, "subtitle pair: reset"); return; }
+            continue;
+        }
         auto blank = recordFill(gpu, generated, std::vector<uint8_t>(size_t(W) * H * 4, 128),
                                 states.get(generated.texture.Get()), D3D12_RESOURCE_STATE_COMMON);
         states.set(generated.texture.Get(), D3D12_RESOURCE_STATE_COMMON);
-        check(band.compose(gpu.list.Get(), states, 0, parity, 0.5f), "subtitle pair: compose");
+        if (!blank || !band.compose(gpu.list.Get(), states, 0, parity, 0.5f)) {
+            check(false, "subtitle pair: compose");
+            return;
+        }
         auto ri = recordRead(gpu, input[parity], states.get(input[parity].texture.Get()));
         auto ro = recordRead(gpu, generated, states.get(generated.texture.Get()));
-        if (!gpu.submitAndWait()) { check(false, "subtitle pair: submit"); return; }
+        if (!ri || !ro || !gpu.submitAndWait()) {
+            check(false, "subtitle pair: submit and readback for input " + std::to_string(frame));
+            return;
+        }
         const auto out = mapRead(generated, ro.Get());
         const auto filled = mapRead(input[parity], ri.Get());
+        if (out.size() != size_t(W) * H * 4 || filled.size() != out.size()) {
+            check(false, "subtitle pair: map both buffers for input " + std::to_string(frame));
+            return;
+        }
         for (int y = 0; y < int(H); ++y) for (int x = 0; x < int(W); ++x) {
             const size_t k = (size_t(y) * W + x) * 4;
             if (x < int(zone.x) || y < int(zone.y) || x >= int(zone.x + zone.w) || y >= int(zone.y + zone.h))
@@ -2658,6 +2698,7 @@ void testOverlay(Gpu& gpu) {
 }
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Gpu gpu;
     if (!gpu.create()) { std::printf("FAIL no D3D12 device\n"); return 1; }
     std::printf("INFO adapter %s debug=%d\n", gpu.adapter.c_str(), gpu.debug ? 1 : 0);
