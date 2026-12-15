@@ -75,8 +75,41 @@ public:
         const auto it = states_.find(r);
         return it != states_.end() ? it->second : D3D12_RESOURCE_STATE_COMMON;
     }
+    void queueTransition(ID3D12GraphicsCommandList* list, ID3D12Resource* r,
+                         D3D12_RESOURCE_STATES to) {
+        const D3D12_RESOURCE_STATES from = get(r);
+        if (from == to) return;
+        if (pendingCount_ == kMaxBatch) flushBarriers(list);
+        auto& b = pending_[pendingCount_++];
+        b = {};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b.Transition.pResource = r;
+        b.Transition.StateBefore = from;
+        b.Transition.StateAfter = to;
+        b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        set(r, to);
+    }
+    void queueUavBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+        if (pendingCount_ == kMaxBatch) flushBarriers(list);
+        auto& b = pending_[pendingCount_++];
+        b = {};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        b.UAV.pResource = r;
+    }
+    // Prepares a resource for a UAV dispatch: transitions to UAV if needed,
+    // or emits a UAV barrier if it is already in UAV from an earlier pass.
+    void queueUavAccess(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+        if (get(r) == D3D12_RESOURCE_STATE_UNORDERED_ACCESS) queueUavBarrier(list, r);
+        else queueTransition(list, r, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    }
+    void flushBarriers(ID3D12GraphicsCommandList* list) {
+        if (pendingCount_ == 0) return;
+        list->ResourceBarrier(pendingCount_, pending_);
+        pendingCount_ = 0;
+    }
     void transition(ID3D12GraphicsCommandList* list, ID3D12Resource* r,
                     D3D12_RESOURCE_STATES to) {
+        if (pendingCount_ > 0) flushBarriers(list);
         const D3D12_RESOURCE_STATES from = get(r);
         if (from == to) return;
         D3D12_RESOURCE_BARRIER b{};
@@ -89,6 +122,7 @@ public:
         set(r, to);
     }
     void uavBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* r) {
+        if (pendingCount_ > 0) flushBarriers(list);
         D3D12_RESOURCE_BARRIER b{};
         b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
         b.UAV.pResource = r;
@@ -96,6 +130,9 @@ public:
     }
 
 private:
+    static constexpr UINT kMaxBatch = 32;
+    D3D12_RESOURCE_BARRIER pending_[kMaxBatch]{};
+    UINT pendingCount_ = 0;
     std::unordered_map<ID3D12Resource*, D3D12_RESOURCE_STATES> states_;
 };
 
@@ -239,6 +276,20 @@ struct ComputePass {
         }
     }
 };
+
+inline bool supportsTypedUavLoad(ID3D12Device* device, DXGI_FORMAT format)
+{
+    if (!device || format == DXGI_FORMAT_UNKNOWN) return false;
+    D3D12_FEATURE_DATA_D3D12_OPTIONS opts{};
+    if (FAILED(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &opts, sizeof(opts))) ||
+        !opts.TypedUAVLoadAdditionalFormats) {
+        return false;
+    }
+    D3D12_FEATURE_DATA_FORMAT_SUPPORT fmt{format};
+    return SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &fmt, sizeof(fmt))) &&
+        (fmt.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_LOAD) &&
+        (fmt.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE);
+}
 
 inline void makeSrv(ID3D12Device* device, ID3D12Resource* resource, DXGI_FORMAT fmt,
                     const D3D12_CPU_DESCRIPTOR_HANDLE& handle)

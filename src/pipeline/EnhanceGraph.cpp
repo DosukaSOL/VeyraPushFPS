@@ -914,8 +914,8 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc)
     if (!initVfg()) return false;
     if (!initAmfFrc()) return false;
     if (!initPushFlow()) return false;
-    if (!initHudLock()) return false;
     if (!initOverlay()) return false;
+    if (!initHudLock()) return false;
     if(nrEnabled_&&GetEnvironmentVariableW(L"VEYRA_TEST_NR_INIT_FAILURE",nullptr,0)){
         failedBackend_=engine::FailedBackend::Nr;
         veyra::log::error("backend-recovery-test","test-only NR initialization rejection before SDK call; not a hardware failure");return false;
@@ -1585,12 +1585,30 @@ bool EnhanceGraph::initNis() {
 // PushFPS: Live HUD Lock (PushHudLock). Graph frame generation only (XeSS generates
 // inside its presenter); a pass that cannot be created leaves frame generation as it was.
 bool EnhanceGraph::initHudLock() {
+    hudInpaint_.reset();
     hudLock_.reset();
-    // PushFPS 4.0: one pass serves Live HUD Lock (a setting) and the still rule (PushHudStill.h, on
-    // unless switched off). With the lock alone it does what it did before.
-    if((!desc_.hudLock&&!desc_.hudStill)||!fgEnabled_||presentSinkFg())return true;
+    if ((!desc_.hudLock && !desc_.hudStill) || !fgEnabled_ || presentSinkFg()) return true;
+    // Prediction and its dual recording consume the unmodified real pair. Use the compose-only
+    // lock for those paths, and also on devices without typed UAV loads for the output format.
+    if (desc_.hudLock && !(pushFlow_ && desc_.pushFlowPredict)) {
+        auto pass = std::make_unique<HudLock>();
+        ID3D12Resource* shared[2] = {};
+        if (overlay_ || subtitles_) {
+            for (unsigned i = 0; i < 2; ++i)
+                shared[i] = overlay_ ? overlay_->input(i) : subtitles_->input(i);
+        }
+        if (pass->initialize(context_.device(), workW_, workH_, outputFormat(),
+                             hdr10Output() ? 2u : desc_.hdrOutput ? 1u : 0u,
+                             true, true, true, shared, true) && pass->input(0) && pass->input(1)) {
+            hudInpaint_ = std::move(pass);
+        } else {
+            veyra::log::warn("hud-lock", "using compose-only protection for this output");
+        }
+    }
+    const bool copyLock = desc_.hudLock && !hudInpaint_;
+    if (!copyLock && !desc_.hudStill) return true;
     auto pass=std::make_unique<PushHudLock>();
-    if(!pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,desc_.hudLock,desc_.hudStill)){
+    if(!pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,copyLock,desc_.hudStill)){
         veyra::log::error("hud-lock",std::format("HUD protection unavailable at {}x{} (lock={} still={}); frame generation runs without it",workW_,workH_,desc_.hudLock,desc_.hudStill));
         return true;
     }
@@ -1611,11 +1629,12 @@ bool EnhanceGraph::initOverlay() {
             desc_.subtitleHold,fgEnabled_,int(desc_.frameGenerationBackend),presentSinkFg()));
         return true;
     }
-    const auto band=overlay::subtitleZoneFor(workW_,workH_);
+    const auto band=subtitle::subtitleZoneFor(workW_,workH_);
     const auto centre=overlay::zoneFor(workW_,workH_);
     const bool overlaps=overlay_&&band.x<centre.x+centre.w&&centre.x<band.x+band.w&&band.y<centre.y+centre.h&&centre.y<band.y+band.h;
-    auto pass=std::make_unique<PushOverlayPass>();
-    if(overlaps||!pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,&band,overlay_.get(),"subtitle-hold")){
+    auto pass=std::make_unique<SubtitleHold>();
+    ID3D12Resource* shared[2] = {overlay_ ? overlay_->input(0) : nullptr, overlay_ ? overlay_->input(1) : nullptr};
+    if(overlaps||!pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,overlay_ ? shared : nullptr)){
         veyra::log::error("subtitle-hold",std::format("unavailable at {}x{}{}; frame generation runs without it",workW_,workH_,overlaps?" (the band meets the crosshair's zone)":""));
         return true;
     }
@@ -1639,6 +1658,7 @@ bool EnhanceGraph::initCrosshairPass() {
     return true;
 }
 ID3D12Resource* EnhanceGraph::fgInput(unsigned parity) const {
+    if (hudInpaint_) return hudInpaint_->input(parity);
     return overlay_?overlay_->input(parity):subtitles_?subtitles_->input(parity):videoFrame_[parity].Get();
 }
 void EnhanceGraph::composeOverlay(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned parity,float t){
@@ -1647,7 +1667,9 @@ void EnhanceGraph::composeOverlay(ID3D12GraphicsCommandList* list,unsigned gener
     if(subtitles_&&subtitles_->composes(generatedSlot)&&!subtitles_->compose(list,tracker_,generatedSlot,parity,t))
         veyra::log::warn("subtitle-hold",std::format("compose skipped slot={} parity={}",generatedSlot,parity));
 }
-void EnhanceGraph::composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity){
+void EnhanceGraph::composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,float t){
+    if (hudInpaint_ && !hudInpaint_->compose(list, tracker_, generatedSlot, heldParity, false, t))
+        veyra::log::warn("hud-lock", std::format("restoration skipped slot={} held={}", generatedSlot, heldParity));
     if(hudLock_&&!hudLock_->compose(list,tracker_,generatedSlot,heldParity))
         veyra::log::warn("hud-lock",std::format("compose skipped slot={} held={}",generatedSlot,heldParity));
 }
@@ -2415,11 +2437,12 @@ bool EnhanceGraph::createViews()
     bindSignedHdrRestore(firstSrHdrRestore_,srStageInput(),firstSrLinear_.Get());
     bindSignedHdrRestore(srHdrRestore_,desc_.dualSr?srPrescaled_.Get():srStageInput(),workRgba_.Get());
     if(nisPass_)nisPass_->createViews(context_.device(),stager_,srStageInput(),workRgba_.Get());
-    if(hudLock_){
+    if(hudLock_||hudInpaint_){
         ID3D12Resource* const real[2]={videoFrame_[0].Get(),videoFrame_[1].Get()};
         std::array<ID3D12Resource*,kGeneratedPoolSlots> generated{};
         for(size_t i=0;i<kGeneratedPoolSlots;++i)generated[i]=genFrame_[i].Get();
-        hudLock_->createViews(context_.device(),stager_,real,generated.data(),unsigned(generated.size()));
+        if(hudInpaint_)hudInpaint_->createViews(context_.device(),stager_,real,generated.data(),unsigned(generated.size()));
+        if(hudLock_)hudLock_->createViews(context_.device(),stager_,real,generated.data(),unsigned(generated.size()));
     }
     if(overlay_){
         ID3D12Resource* const real[2]={videoFrame_[0].Get(),videoFrame_[1].Get()};
@@ -2431,7 +2454,7 @@ bool EnhanceGraph::createViews()
         ID3D12Resource* const real[2]={videoFrame_[0].Get(),videoFrame_[1].Get()};
         std::array<ID3D12Resource*,kGeneratedPoolSlots> generated{};
         for(size_t i=0;i<kGeneratedPoolSlots;++i)generated[i]=genFrame_[i].Get();
-        subtitles_->createViews(context_.device(),stager_,real,generated.data(),unsigned(generated.size()));
+        subtitles_->createViews(context_.device(),stager_,real,generated.data(),unsigned(generated.size()),real);
     }
     // Descriptor initialization is DEFAULT ON since the RAW-upload-SRV removal
     // (2026-09-06): texture SRV/UAV views keep the device alive and NVOF
@@ -4407,12 +4430,33 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(overlay_&&!overlay_->update(list,tracker_,parity,reset||!prevValid_))veyra::log::warn("crosshair-hold","update skipped");
     // Subtitle Hold after it: with Crosshair Hold it fills the copy that pass has just made.
     if(subtitles_&&!subtitles_->update(list,tracker_,parity,reset||!prevValid_))veyra::log::warn("subtitle-hold","update skipped");
+    // Crosshair and subtitle passes have already populated the shared copy. Only masked pixels
+    // are changed here. Real output, manual exclusion boxes and the recording stay on the original.
+    if (hudInpaint_ && !hudInpaint_->update(list, tracker_, parity, reset || !prevValid_)) {
+        veyra::log::error("hud-lock", "cannot prepare the current pair");
+        return false;
+    }
     if((runFg||vfgRecordOnly)&&vfgBackend_){
         // First timestamp precedes the producer signal/CUDA dependency wait;
         // the matching end follows the consumer copy. The direct-queue span
         // therefore includes actual cross-queue work, not CPU wall time.
         if(runFg){gpuTimer_.mark(list,GpuStage::FgBatch);gpuTimer_.mark(list,GpuStage::Fg1);}
         tracker_.transition(list,fgInput(parity),D3D12_RESOURCE_STATE_COPY_SOURCE);
+        // Stage 5 can revise the older mask after the new real frame arrives. Refresh only
+        // that band on the same queue before shot-change detection and the CUDA hand-off.
+        if (subtitles_ && !resetFg && prevValid_) {
+            const auto z = subtitles_->zone();
+            auto* before = fgInput(1 - parity);
+            const D3D12_BOX box{z.x, z.y, 0, z.x + z.w, z.y + z.h, 1};
+            tracker_.transition(list, before, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            const bool updated = vfgBackend_->refreshInputRegion(list, before, 1 - parity, box);
+            tracker_.transition(list, before, D3D12_RESOURCE_STATE_COMMON);
+            if (!updated) {
+                veyra::log::error("subtitle-hold", "VFG previous input refresh failed");
+                failedBackend_ = engine::FailedBackend::Fg;
+                return false;
+            }
+        }
         // The same list tests A/B for a shot change on the GPU (VfgBackend);
         // a reset pair has no valid A and is bypassed by ShotChange instead.
         if(!vfgBackend_->capture(list,fgInput(parity),parity,!resetFg)){failedBackend_=engine::FailedBackend::Fg;return false;}
@@ -4427,7 +4471,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     }
     if(!composeExclusion(list,parity,parity,presentSinkFg()))return false;
     // Live HUD Lock learns from this real frame against the previous one (enhanced colours).
-    if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
+    if(hudLock_&&!hudLock_->update(list,tracker_,parity,reset||!prevValid_))veyra::log::warn("hud-lock","update skipped");
     // PushFlow 2's Dual: a recording runs one frame behind the screen, so while this real frame is shown it
     // takes the one before it, as it was shown. That frame's own texture is reused two frames on, so it
     // is copied here, in the list this real frame is made in (its fence then covers the copy).
@@ -4551,7 +4595,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.transition(flist,fgInput(1-parity),D3D12_RESOURCE_STATE_COMMON);
             tracker_.transition(flist,fgInput(parity),D3D12_RESOURCE_STATE_COMMON);
             composeOverlay(flist,generatedSlot,parity,float(sub)/float(outputMultiplier));
-            composeHudLock(flist,generatedSlot,1-parity);
+            composeHudLock(flist,generatedSlot,1-parity,float(sub)/float(outputMultiplier));
             if(!composeExclusion(flist,generatedSlot+2,1-parity,false))return false;
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
             if(sub==fgCalls){gpuTimer_.mark(flist,GpuStage::Fg1,true);gpuTimer_.mark(flist,GpuStage::FgBatch,true);gpuTimer_.resolve(flist);}
@@ -4603,7 +4647,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
             if(!vfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),generatedSlot)){failedBackend_=engine::FailedBackend::Fg;return false;}
             if(!resetFg)composeOverlay(flist,generatedSlot,parity,float(sub)/float(outputMultiplier));
-            composeHudLock(flist,generatedSlot,resetFg?parity:1-parity);
+            composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,float(sub)/float(outputMultiplier));
             if(!composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false))return false;
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
             const auto timingStage=GpuStage(unsigned(GpuStage::Fg1)+sub-1);gpuTimer_.mark(flist,timingStage,true);
@@ -4696,7 +4740,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // PushFPS Crosshair Hold: the overlay back over what the method made (never a reset pair; there is no pass
         // for ANR, whose output only exists once this list is submitted).
         if(!resetFg)composeOverlay(flist,generatedSlot,parity,float(sub)/float(outputMultiplier));
-        composeHudLock(flist,generatedSlot,resetFg?parity:1-parity);
+        composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,float(sub)/float(outputMultiplier));
         if(!composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false))return false;
         tracker_.transition(flist,videoFrame_[parity].Get(),D3D12_RESOURCE_STATE_COMMON);
         tracker_.transition(flist,colour,D3D12_RESOURCE_STATE_COMMON);
@@ -5219,6 +5263,7 @@ void EnhanceGraph::shutdown()
     neuralTex_.Reset();
     proxyTex_.Reset();
     exclusionPass_={};exclusionScratch_.Reset();
+    hudInpaint_.reset();
     hudLock_.reset();
     subtitles_.reset();
     overlay_.reset();

@@ -1317,3 +1317,23 @@ Linux OBS filter work is adopted from andreanjoes PR #96 at
 validates malformed cube LUTs, clears failed LUT selections, samples LUT texel
 centres and preserves premultiplied transparency. OBS's public colour-filter
 shader was consulted for the alpha contract; no OBS DLL is bundled here.
+
+### H01 · Veyra integration
+
+Adapted HudLockWeight.hlsli and HudLockUpdate.hlsl for the PushHudLock shaders. Motion proof occupies w, leaving z for the independent still rule. PushGpuTests covers stationary scenery, resumed movement and reset.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### H02 · Veyra integration
+
+Adapted the HudLock CPU pass, bounded StateTracker barriers, six HudLock shaders and HudLockGpuTests. EnhanceGraph now shares pre-generation textures with Crosshair Hold and Subtitle Hold, retaining the PushFPS still rule and the copy fallback for prediction or unsupported formats.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### H03 · Veyra integration
+
+Adapted the three PushOverlay shaders and SubtitleHold pass from Veyra as separate subtitle shaders and rules. Keep the original PushFPS reticle algorithm, shared inputs and sampled pixel counters. PushGpuTests exercises both lines and verifies the band boundary.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### X01 · Veyra integration
+
+Adapted the subtitle-only changes to the three SubtitleHold shaders, rules and pass, including the bounded VfgBackend input refresh in EnhanceGraph. The reticle and the optional still detector are unchanged.
+Source: Likely7/Veyra-NRVideo, commit b61e188c13944e12411510672425c8495e2d43db (GPL-3.0).

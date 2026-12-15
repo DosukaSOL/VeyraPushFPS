@@ -7,7 +7,9 @@
 #include "veyra/pipeline/AntiAliasPass.h"
 #include "veyra/pipeline/NisPass.h"
 #include "veyra/pipeline/PushHudLock.h"
+#include "veyra/pipeline/HudLock.h"
 #include "veyra/pipeline/PushOverlayPass.h"
+#include "veyra/pipeline/SubtitleHold.h"
 #include "veyra/pipeline/BeautyPass.h"
 #include "veyra/beauty/FaceTracker.h"
 #include "veyra/pipeline/NrInstance.h"
@@ -837,7 +839,7 @@ public:
     // PushFPS Live HUD Lock as it actually runs: 0 not asked for, 1 running, 2 asked for but its pass
     // could not be created (frame generation runs without it), 3 asked for but this frame generation
     // has no graph frames to lock (off, or XeSS generating inside its presenter).
-    int hudLockState() const { if(!desc_.hudLock)return 0; if(hudLock_&&hudLock_->lockActive())return 1; if(!fgEnabled_||presentSinkFg())return 3; return 2; }
+    int hudLockState() const { if(!desc_.hudLock)return 0; if(hudInpaint_||(hudLock_&&hudLock_->lockActive()))return 1; if(!fgEnabled_||presentSinkFg())return 3; return 2; }
     // The still rule the same way: 0 not asked for, 1 running, 2 could not start, 3 nothing for it to do
     // (no frame generation in the graph, or a method that presents its own frames).
     // PushFPS Crosshair Hold: 0 not asked, 1 running, 2 asked but the pass could not be made, 3 not with this method or without frame generation.
@@ -1273,11 +1275,12 @@ private:
     bool pushFlowPredictPaused_=false;
     std::unique_ptr<gfx::FsrSrBackend> fsrSrBackend_;
     std::unique_ptr<NisPass> nisPass_;  // PushFPS: NVIDIA Image Scaling SR
-    std::unique_ptr<PushHudLock> hudLock_;  // PushFPS: Live HUD Lock
+    std::unique_ptr<HudLock> hudInpaint_; // typed UAV path, shares the overlay input when present
+    std::unique_ptr<PushHudLock> hudLock_; // independent still rule and copy-based lock fallback
     std::unique_ptr<PushOverlayPass> overlay_;  // PushFPS: Crosshair Hold
-    std::unique_ptr<PushOverlayPass> subtitles_; // PushFPS: Subtitle Hold (fills overlay_'s input when both run)
+    std::unique_ptr<SubtitleHold> subtitles_; // PushFPS: Subtitle Hold (fills overlay_'s input when both run)
     bool initHudLock();
-    void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity);
+    void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,float t=0.5f);
     // PushFPS Crosshair Hold: the frame a method is given for real frame `parity` (the real frame itself without the pass).
     bool initOverlay();
     bool initCrosshairPass();
