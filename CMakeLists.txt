@@ -1821,6 +1821,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_sources(veyra_qml_bridge PRIVATE
     src/ui/bridge/PushFps.cpp
     src/ui/bridge/PushTools.cpp
+    src/diagnostics/PushFrameTimeline.cpp
     src/ui/bridge/PushStream.cpp
     src/ui/bridge/PushControl.cpp
     src/ui/bridge/PushKbm.cpp
@@ -1927,6 +1928,12 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_compile_definitions(veyra_capture_probe_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_include_directories(veyra_capture_probe_tests PRIVATE ${FFMPEG_INCLUDE_DIRS})
   target_link_libraries(veyra_capture_probe_tests PRIVATE veyra_qml_bridge)
+
+  add_executable(veyra_push_frame_timeline_tests
+    tests/unit/PushFrameTimelineTests.cpp src/diagnostics/PushFrameTimeline.cpp)
+  target_link_libraries(veyra_push_frame_timeline_tests PRIVATE Qt6::Core veyra_base)
+  add_test(NAME veyra_push_frame_timeline_tests COMMAND veyra_push_frame_timeline_tests)
+
   add_executable(veyra_playlist_tests tests/unit/PlaylistModelTests.cpp src/ui/PlaylistModel.cpp include/veyra/ui/PlaylistModel.h)
   set_target_properties(veyra_playlist_tests PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_playlist_tests PRIVATE cxx_std_20)

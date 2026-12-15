@@ -2404,7 +2404,7 @@ VPage {
                         VRow {
                             objectName: "set-perfreport"
                             label: qsTr("性能报告")
-                            hint: qsTr("复制这次播放的实际数据：显卡和驱动、设置、游戏帧率、补出的帧率和软件延迟。里面没有任何个人信息，可以附在反馈或硬件报告里")
+                            hint: qsTr("复制显卡、驱动、设置、帧率和软件延迟。播放时附最近最多 120 帧的提交时序、卡顿标记与补帧决策。仅复制到本机剪贴板，不含路径或账号")
                             VButton { objectName: "set-perfreport-copy"; text: qsTr("复制"); onClicked: veyra.pushCopyPerformanceReport() }
                         }
                         // PushFPS: Check my setup (PushDiagnoseDialog.qml).

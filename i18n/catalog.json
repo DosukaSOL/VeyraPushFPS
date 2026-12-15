@@ -29702,6 +29702,24 @@
    "ru": "Копировать файл"
   },
   {
+   "zh": "复制显卡、驱动、设置、帧率和软件延迟。播放时附最近最多 120 帧的提交时序、卡顿标记与补帧决策。仅复制到本机剪贴板，不含路径或账号",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "複製顯示卡、驅動程式、設定、影格率與軟體延遲。播放時附上最近最多 120 幀的提交時序、卡頓標記和補幀決策。僅複製到本機剪貼簿，不含路徑或帳號",
+   "en": "Copy GPU, driver, settings, frame rates and software latency. During playback, include submission timing, hitch markers and frame generation decisions for up to 120 recent frames. Copies to the local clipboard only. No paths or accounts.",
+   "ja": "GPU、ドライバー、設定、フレームレートとソフトウェア遅延をコピーします。再生中は直近最大 120 フレームの送信タイミング、カクつきの印、フレーム生成の判定も含みます。パスやアカウントは含めず、ローカルのクリップボードにのみコピーします。",
+   "ko": "GPU, 드라이버, 설정, 프레임 속도와 소프트웨어 지연 시간을 복사합니다. 재생 중에는 최근 최대 120프레임의 제출 시점, 끊김 표시, 프레임 생성 결정도 포함됩니다. 경로나 계정 정보 없이 로컬 클립보드에만 복사합니다.",
+   "nl": "Kopieer GPU, stuurprogramma, instellingen, beeldsnelheden en softwarevertraging. Tijdens het afspelen ook de indieningstijden, haperingen en keuzes voor framegeneratie van maximaal 120 recente frames. Alleen naar het lokale klembord, zonder paden of accounts.",
+   "de": "GPU, Treiber, Einstellungen, Bildraten und Softwarelatenz kopieren. Während der Wiedergabe mit Übergabezeiten, Rucklern und Entscheidungen zur Zwischenbildberechnung für bis zu 120 aktuelle Bilder. Nur in die lokale Zwischenablage, ohne Pfade oder Konten.",
+   "es": "Copia GPU, controlador, ajustes, tasas de fotogramas y latencia del software. Durante la reproducción incluye tiempos de entrega, tirones y decisiones de generación de hasta 120 fotogramas recientes. Solo al portapapeles local, sin rutas ni cuentas.",
+   "fr": "Copie le GPU, le pilote, les réglages, les fréquences d’images et la latence logicielle. En lecture, inclut les temps de soumission, les saccades et les choix de génération des 120 dernières images au maximum. Presse-papiers local uniquement, sans chemins ni comptes.",
+   "it": "Copia GPU, driver, impostazioni, frequenze dei fotogrammi e latenza software. Durante la riproduzione include tempi di invio, scatti e decisioni sulla generazione per gli ultimi 120 fotogrammi al massimo. Solo negli appunti locali, senza percorsi o account.",
+   "pt-BR": "Copia GPU, driver, configurações, taxas de quadros e latência do software. Durante a reprodução, inclui tempos de envio, travamentos e decisões de geração dos últimos 120 quadros, no máximo. Apenas na área de transferência local, sem caminhos ou contas.",
+   "tr": "GPU, sürücü, ayarlar, kare hızları ve yazılım gecikmesini kopyalar. Oynatma sırasında en son 120 kareye kadar gönderim zamanları, takılma işaretleri ve kare oluşturma kararları da eklenir. Yol ve hesap bilgileri olmadan yalnızca yerel panoya kopyalanır.",
+   "ar": "انسخ معلومات بطاقة الرسومات وبرنامج التشغيل والإعدادات ومعدلات الإطارات وزمن تأخير البرنامج. أثناء التشغيل يشمل التقرير توقيت الإرسال وعلامات التقطّع وقرارات توليد الإطارات لآخر 120 إطارًا كحد أقصى. يُنسخ إلى الحافظة المحلية فقط، دون مسارات أو حسابات.",
+   "pl": "Kopiuje dane GPU, sterownika, ustawień, liczby klatek i opóźnienia oprogramowania. Podczas odtwarzania dodaje czasy przekazania, oznaczenia zacięć i decyzje o generowaniu dla maksymalnie 120 ostatnich klatek. Tylko do lokalnego schowka, bez ścieżek i kont.",
+   "ru": "Копирует данные о видеокарте, драйвере, настройках, частоте кадров и программной задержке. При воспроизведении добавляет время отправки, отметки рывков и решения о генерации для последних 120 кадров или меньше. Только в локальный буфер обмена, без путей и учётных записей."
+  },
+  {
    "zh": "复制此层",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "複製此層",
@@ -29790,24 +29808,6 @@
    "ar": "مقاييس مسار النسخ",
    "pl": "Kopiuj parametry ścieżki",
    "ru": "Копии параметров трека"
-  },
-  {
-   "zh": "复制这次播放的实际数据：显卡和驱动、设置、游戏帧率、补出的帧率和软件延迟。里面没有任何个人信息，可以附在反馈或硬件报告里",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "複製這次播放的實際資料：顯示卡和驅動程式、設定、遊戲幀率、補出的幀率和軟體延遲。裡面沒有任何個人資訊，可以附在回饋或硬體報告裡",
-   "en": "Copies what this session really does: graphics card and driver, settings, the game's frame rate, the generated frames and the software delay. It holds nothing personal, so you can attach it to a bug report or a hardware report",
-   "ja": "この再生の実測データをコピーします：グラフィックカードとドライバー、設定、ゲームのフレームレート、生成フレーム、ソフトウェア遅延。個人情報は含まれないので、フィードバックやハードウェア報告に添付できます",
-   "ko": "이 세션이 실제로 하는 일을 복사합니다. 그래픽 카드와 드라이버, 설정, 게임의 프레임률, 생성된 프레임, 소프트웨어 지연입니다. 개인 정보는 들어 있지 않으므로 버그 보고나 하드웨어 보고에 첨부할 수 있습니다",
-   "nl": "Kopieert wat deze sessie echt doet: grafische kaart en stuurprogramma, instellingen, de frame rate van het spel, de gegenereerde frames en de software vertraging. Het bevat niets persoonlijks, dus je kunt het toevoegen aan een foutrapport of een hardwarerapport",
-   "de": "Kopiert, was diese Sitzung wirklich tut: Grafikkarte und Treiber, Einstellungen, die Bildrate des Spiels, die generierten Bilder und die Softwareverzögerung. Es enthält nichts Persönliches, so dass Sie es an einen Fehlerbericht oder einen Hardwarebericht anhängen können",
-   "es": "Copia lo que esta sesión realmente hace: tarjeta gráfica y controlador, ajustes, la tasa de marco del juego, los marcos generados y el retraso del software. No tiene nada personal, así que puede adjuntarlo a un informe de fallos o un informe de hardware",
-   "fr": "Copie ce que cette session fait vraiment: carte graphique et pilote, paramètres, le taux d'image du jeu, les images générées et le retard logiciel. Il ne contient rien de personnel, de sorte que vous pouvez le joindre à un rapport de bogue ou un rapport matériel",
-   "it": "Copie ciò che questa sessione fa davvero: scheda grafica e driver, impostazioni, frame rate del gioco, cornici generate e ritardo software. Non contiene niente di personale, quindi puoi collegarlo a un bug report o a un rapporto hardware",
-   "pt-BR": "Copia o que esta sessão realmente faz: placa gráfica e driver, configurações, taxa de quadros do jogo, os quadros gerados e o atraso do software. Não é nada pessoal, então você pode anexá-lo a um relatório de erro ou um relatório de hardware",
-   "tr": "Bu seansın gerçekte ne yaptığını Copies: Grafik kartı ve sürücü, ayarlar, oyunun çerçeve oranı, üretilen çerçeveler ve yazılım gecikmesi. Kişisel bir şey yok, bu yüzden bir hata raporuna veya bir donanım raporuna bağlanabilirsiniz",
-   "ar": "نسخ ما تقوم به هذه الجلسة حقا: بطاقة الرسوم البيانية والسائق، والسياقات، ومعدل إطار اللعبة، والأطر المولدة، وتأخير البرمجيات. لا تملك شيئاً شخصياً لذا يمكنك أن ترفقه بتقرير حشرة أو تقرير معدات",
-   "pl": "Kopiuje to, co ta sesja naprawdę robi: karta graficzna i sterownik, ustawienia, szybkość frame gry, generowane ramki i opóźnienie oprogramowania. To nic osobistego, więc można dołączyć go do raportu o błędzie lub raportu o sprzęcie",
-   "ru": "Копии того, что на самом деле делает эта сессия: графическая карта и драйвер, настройки, частота кадров игры, сгенерированные кадры и задержка программного обеспечения. Он не содержит ничего личного, поэтому вы можете прикрепить его к отчету об ошибке или аппаратному отчету."
   },
   {
    "zh": "复用方式",

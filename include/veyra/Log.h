@@ -61,6 +61,7 @@ public:
     static void diagnosticContext(diagnostics::DiagnosticEvent);
     void recordFrame(diagnostics::FrameTraceEvent event);
     std::pair<size_t,uint64_t> frameTraceSize();
+    std::vector<diagnostics::FrameTraceEvent> frameTraceTail(size_t limit);
 
 private:
     void shutdown();
