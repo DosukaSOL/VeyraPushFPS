@@ -26,6 +26,9 @@
 #include <future>
 #include "veyra/ui/QmlExportQueueModel.h"
 #include "veyra/ui/PlaylistModel.h"
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPointer>
 #include "veyra/ui/UpdateChecker.h"
 #include "veyra/ui/UiLanguage.h"
 #include <QQmlEngine>
@@ -76,6 +79,7 @@ class QProcess;
 #include "veyra/RuntimePaths.h"
 #include "veyra/pipeline/VfgBackend.h"
 #include "veyra/gfx/GpuSchedulingPriority.h"
+#include "veyra/engine/GpuOverloadGuard.h"
 #include "veyra/engine/ColorLookStore.h"
 #include "veyra/engine/ColorLut.h"
 #include "veyra/engine/Subtitles.h"
@@ -100,6 +104,7 @@ class QProcess;
 #include "veyra/remoteplay/ProfileStore.h"
 #include "veyra/remoteplay/PushPairingInput.h"
 #include "veyra/remoteplay/PushPadRemap.h"
+#include "veyra/ui/PsnService.h"
 #include "veyra/remoteplay/PushPsnSignIn.h"
 #include <QLocale>
 #include <QNetworkAccessManager>
@@ -151,6 +156,7 @@ namespace Gdiplus { using std::min; using std::max; }
 #include "veyra/ngx/NrArchitecturePolicy.h"
 #include "veyra/ngx/FgCompatibilitySession.h"
 #include "veyra/source/CaptureCardSource.h"
+#include "veyra/ui/CaptureProbe.h"
 #include "veyra/source/DeckLinkCapture.h"
 #include "veyra/source/CaptureSignalProbe.h"
 #include "veyra/source/ScreenCaptureSource.h"
@@ -214,7 +220,18 @@ namespace bridge_detail {
 struct DisplayChangeFilter final : QAbstractNativeEventFilter {
     bool* changed = nullptr;
     bool nativeEventFilter(const QByteArray& type, void* message, qintptr*) override {
-        if (changed && type == "windows_generic_MSG" && static_cast<const MSG*>(message)->message == WM_DISPLAYCHANGE) *changed = true;
+        if (type != "windows_generic_MSG") return false;
+        const auto* msg = static_cast<const MSG*>(message);
+        if (msg->message == WM_DISPLAYCHANGE && changed) *changed = true;
+        // The presentation surface is a child of the window in the native move loop.
+        if (msg->message == WM_ENTERSIZEMOVE) SetPropW(msg->hwnd, L"Veyra.InteractiveMove", reinterpret_cast<HANDLE>(1));
+        if (msg->message == WM_EXITSIZEMOVE || msg->message == WM_CANCELMODE) RemovePropW(msg->hwnd, L"Veyra.InteractiveMove");
+        if (msg->message == WM_DPICHANGED)
+            SetPropW(msg->hwnd, L"Veyra.ResizeDeferUntil", reinterpret_cast<HANDLE>(uintptr_t(GetTickCount64() + 150)));
+        if (msg->message == WM_DESTROY) {
+            RemovePropW(msg->hwnd, L"Veyra.InteractiveMove");
+            RemovePropW(msg->hwnd, L"Veyra.ResizeDeferUntil");
+        }
         return false;
     }
 };
@@ -390,6 +407,10 @@ struct QmlPlayerBridge::Impl {
     // Where the user's own files live (the facade resolves the same default).
     std::filesystem::path dataDir;
     PlaylistModel* playlist = nullptr;
+    QNetworkAccessManager* m3uNam = nullptr;
+    QPointer<QNetworkReply> m3uReply;
+    uint64_t m3uFetchGen = 0;
+    bool m3uBusy = false;
     QString playlistPath;
     uint64_t playlistSession = 0, playlistCompletedSession = 0;
     // --- subtitles (ported from the Win32 shell, same semantics) ---
@@ -478,7 +499,15 @@ struct QmlPlayerBridge::Impl {
     double resumeAt = 0;
     std::vector<sink::RenderEndpoint> audioEndpoints;
     // --- capture connection (P4-e) ---
-    struct CaptureQuery { int kind = 0; std::wstring device,requestedResolution; std::vector<source::CaptureDevice> video, audio; std::vector<source::CaptureFormat> formats;source::CaptureFormatQueryInfo info; };
+    struct CaptureQuery : CaptureProbeResult {
+        int kind = 0;
+        std::wstring device, requestedResolution;
+    };
+    // Independent of the formats request. Cache only against a stable device
+    // path, and invalidate even an in-flight reply when the list is refreshed.
+    std::future<CaptureProbeResult> captureSurroundProbe;
+    std::pair<int,std::wstring> captureSurroundTarget{};
+    bool captureSurroundRequested=false;
     std::future<CaptureQuery> captureQuery;
     std::optional<std::pair<int,std::wstring>> captureNextQuery;
     bool captureBusy = false, captureListed = false, captureResumePending = false;
@@ -529,6 +558,7 @@ struct QmlPlayerBridge::Impl {
     std::wstring captureResolutionChoice, captureRateChoice;
     std::wstring captureRequestedResolution;
     int captureAudioChoice = source::kCaptureAudioDisabled;
+    unsigned captureAudioChannels = 0;
     bool captureVirtualAudioInstalled = false;
     VirtualCaptureAudioSetup* captureVirtualAudioSetup = nullptr;
     bool captureAudioMissing = false;
@@ -537,6 +567,14 @@ struct QmlPlayerBridge::Impl {
     double captureFps = 0;
     QString captureStatus;
     ui::CapturePreferences capturePrefs;
+    QString loadingCaptureProfile;
+    bool writeCaptureProfiles(const QVariantMap& profiles) {
+        const auto previous = prefs;
+        prefs.insert(QStringLiteral("captureProfiles"), profiles);
+        if (savePrefs()) return true;
+        prefs = previous;
+        return false;
+    }
     // --- PS5 Remote Play ---
     QVariantMap ps5Form;
     QString ps5Status;
@@ -544,11 +582,23 @@ struct QmlPlayerBridge::Impl {
     QVariantList ps5ProfileList;
     bool ps5Watching = false;
     bool ps5MicMuted = false, ps5MicNoticed = false, ps5MicLiveSeen = false;   // PushFPS voice chat
-    struct Ps5Outcome { std::wstring message; std::vector<std::pair<std::string, std::string>> hosts; std::wstring savedPath; bool refreshProfiles = false; };
+    struct Ps5Outcome {
+        std::wstring message;
+        std::vector<std::pair<std::string, std::string>> hosts;
+        std::wstring savedPath;
+        bool refreshProfiles = false;
+        bool readyToConnect = false;
+    };
     std::mutex ps5Mutex;
     Ps5Outcome ps5Outcome;
     std::atomic<bool> ps5Done{false};
     bool ps5Busy = false;
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    std::unique_ptr<PsnService> psn;
+    std::function<void()> ps5OpenAfterDiscovery;
+    std::atomic<bool> ps5WakePending{false};
+#endif
+    int ps5OpenGen = -1;
     // PushFPS: Sony sign-in for the Account ID. waiting = Sony's page was opened and an address is expected;
     // asking = the code is being traded at Sony. Nothing of the exchange is kept.
     bool ps5SignInWaiting = false;
@@ -628,6 +678,18 @@ struct QmlPlayerBridge::Impl {
     }
 #endif
     std::jthread ps5Worker;                  // last: joined before what it touches
+    void startPs5Worker(auto work) {
+        if (ps5Worker.joinable()) ps5Worker.join();
+        ps5Busy = true;
+        ps5Done = false;
+        ps5Worker = std::jthread([this, fn = std::move(work)](std::stop_token stop) mutable {
+            Ps5Outcome result;
+            try { result = fn(stop); }
+            catch (...) { result.message = L"操作失败；请检查网络、输入和可用磁盘空间。"; }
+            { std::lock_guard lock(ps5Mutex); ps5Outcome = std::move(result); }
+            ps5Done = true;
+        });
+    }
     // --- screen capture ---
     std::vector<source::ScreenCaptureTarget> screenList;
     bool screenFillActive = false;
@@ -675,6 +737,8 @@ struct QmlPlayerBridge::Impl {
     std::optional<bool> autoHdrSavedState,autoHdrPendingWant;
     std::chrono::steady_clock::time_point autoHdrPendingSince{},autoHdrCooldownUntil{};
     std::atomic<double> gpuUtil{-1.0};
+    std::atomic<int64_t> gpuSampleMs{-1};
+    engine::GpuOverloadGuard gpuGuard;
     // Hardware adapters in Windows' high-performance order (discrete first). The
     // sampler only counts engines of the adapter whose LUID is in gpuMonitorLuid
     // (0: every adapter, the old behaviour, used only when none was found).
@@ -763,6 +827,11 @@ struct QmlPlayerBridge::Impl {
     std::deque<double> frameTimes;           // frame interval ms, newest last
     // --- design gap: presentation, compare, aspect ---
     engine::PresentationSettings presentation;
+    // Resume after a refused choice while retaining the last successful preset.
+    std::wstring lastAppliedPresetName, hotkeyFailedPreset, hotkeyFailedAnchor;
+    uint32_t hotkeyFailedMultiplier = 0, hotkeyFailedFrom = 0;
+    QString hotkeyFailedBackend;
+    int hotkeyFailedStep = 0;
     int compareMode = 0;
     bool compareBase = false;
     double compareSplit = 0.5;
@@ -860,8 +929,9 @@ struct QmlPlayerBridge::Impl {
         captureFps=capturePrefs.requestedFps;
         captureColor=capturePrefs.colorForDevice(captureDevice);
         captureAudioChoice=source::kCaptureAudioDisabled;
+        captureAudioChannels=capturePrefs.audioChannels;
         captureAudioMissing=false;
-        if(capturePrefs.audioMode==source::kCaptureAudioFromVideoDevice)captureAudioChoice=source::kCaptureAudioFromVideoDevice;
+        if(source::captureAudioIsEmbedded(capturePrefs.audioMode))captureAudioChoice=capturePrefs.audioMode;
         else if(!capturePrefs.audioPath.empty()){
             captureAudioMissing=true;
             for(size_t k=0;k<captureAudio.size();++k)
@@ -891,6 +961,7 @@ struct QmlPlayerBridge::Impl {
             const auto* audio=captureAudioChoice>=0&&size_t(captureAudioChoice)<captureAudio.size()?&captureAudio[size_t(captureAudioChoice)]:nullptr;
             capturePrefs.audioPath=audio?audio->path:std::wstring{};
             capturePrefs.audioMode=audio?audio->audioMode():captureAudioChoice;
+            capturePrefs.audioChannels=captureAudioChannels;
         }
         if(ui::CapturePreferenceStore(dataDir).save(capturePrefs))return true;
         veyra::log::error("capture-ui","capture settings could not be saved");return false;
@@ -958,7 +1029,7 @@ struct QmlPlayerBridge::Impl {
         }
         settings.exportBitrateMbps = exportBitrateMbps;
         if (exportResolutionIndex >= 0) {
-            settings.sr = exportResolutionIndex != 0;
+            if(!engine::deblurVideoSr(settings.videoSrQuality))settings.sr = exportResolutionIndex != 0;
             if (settings.sr) {
                 switch (exportResolutionIndex) {
                 case 1: settings.srTarget = pipeline::SrTarget::Qhd; break;
@@ -1124,6 +1195,9 @@ struct QmlPlayerBridge::Impl {
                 s.srTarget = previous.srTarget; s.videoSrQuality = previous.videoSrQuality;
                 s.dlssSrModel = previous.dlssSrModel;
                 s.srPrescale = previous.srPrescale; s.srOutput = previous.srOutput;
+                s.smartSr = previous.smartSr;
+                s.vsrStrength = previous.vsrStrength;
+                s.fsrSrVersion = previous.fsrSrVersion; s.fsrSrSharpness = previous.fsrSrSharpness;
                 s.dualSrEnabled=previous.dualSrEnabled;s.dualSrTarget=previous.dualSrTarget;s.dualSrQuality=previous.dualSrQuality;
             }
             if (!projected->firstOf(engine::EffectType::FrameGeneration)){
@@ -1168,6 +1242,8 @@ struct QmlPlayerBridge::Impl {
 #ifdef VEYRA_ENABLE_XBOX
     QTimer* xboxTimer = nullptr;
     uint64_t xboxPadSession = 0;   // PushFPS 4.5.9: the session the controller timer was started for
+    bool xboxPadControl = false;
+    uint64_t xboxPadGeneration = 0;
     bool xboxWasActive = false;
     int xboxStatsTicks = 0;
     std::unique_ptr<ui::XboxModel> xbox;   // last: joins its worker first

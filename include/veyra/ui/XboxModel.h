@@ -32,7 +32,9 @@ public:
     ~XboxModel() override;
 
     void setLaunchHandler(LaunchFn handler) { launch_ = std::move(handler); }
+    void updateControl(bool available, bool requested, const QString& detail);
     void updateStream(bool active, const source::XboxStats& stats);
+    std::optional<source::XboxConnectDesc> controlRequest(const QString& host) const;
 
     QVariantMap state() const;
     QVariantList consoles() const { return consoles_; }
@@ -67,6 +69,10 @@ private:
     QString selected_, status_, code_, verificationUri_, lastId_, lastName_;
     bool busy_ = false, gamepad_ = true, softwareDecode_ = false, loaded_ = false, streamActive_ = false, signingIn_ = false;
     QVariantMap stream_;
+    bool controlAvailable_ = false, controlActive_ = false;
+    QString controlDetail_;
+    int transportEngine_ = 1;
+    bool webAvailable_ = false, webHq_ = false;
     int streamSize_ = 0;   // PushFPS 4.5.3: 0 automatic, 1080, 1440 (xbox::PushStreamSize)
     std::atomic<bool> cancel_{false};
     std::jthread worker_;

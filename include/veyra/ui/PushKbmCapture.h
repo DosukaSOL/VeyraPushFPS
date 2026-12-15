@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 DosukaSOL and the PushFPS contributors. Part of PushFPS, a modified version of Veyra.
 #pragma once
+#include "veyra/remoteplay/ConsoleProfiles.h"
 // PushFPS: the keyboard and mouse of this PC as a controller for the console a session plays
 // (remoteplay/PushKbm.h has the translation). Pattern of MoonlightInputCapture: while captured, the app
 // window's keyboard and mouse messages are read by the native event filter before Qt sees them, the mouse
@@ -43,7 +44,12 @@ public:
     // The window the picture is drawn in (a child of the top-level window): its middle is where the
     // hidden cursor is held while captured. None: the middle of the top-level window.
     void setPicture(HWND picture) { picture_ = picture; }
-    void setSettings(const remoteplay::kbm::Settings& settings);
+    void setSettings(const remoteplay::kbm::Settings& settings, const remoteplay::kbm::Settings& drive,
+                     bool profiles, bool startDriving, bool byTrigger);
+    void triggerHint(const remoteplay::ControllerFeedback& feedback) {
+        if (captured_) profiles_.observe(feedback, nowUs());
+    }
+    bool driving() const { return profiles_.driving(); }
     const remoteplay::kbm::Settings& settings() const { return mixer_.settings(); }
     // A session can take the keyboard and mouse now; false also ends a capture.
     void setAvailable(bool available);
@@ -68,6 +74,8 @@ public:
     static QString inputName(std::uint16_t code);
 
 signals:
+    void profileChanged(bool driving);
+    void calibrated(bool driving, int percent);
     void capturedChanged(bool captured);
     void input();                                           // a key, button or the wheel changed: send it now
     void moved();                                           // the mouse moved (up to thousands a second)
@@ -82,6 +90,7 @@ private:
     bool keyMessage(UINT msg, WPARAM wParam, LPARAM lParam);
     static std::int64_t nowUs();
 
+    remoteplay::kbm::ConsoleProfiles profiles_;
     remoteplay::kbm::Mixer mixer_;
     HWND window_ = nullptr;
     HWND picture_ = nullptr;

@@ -1,3 +1,4 @@
+#include "veyra/engine/NrFineTuneSettings.h"
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 DosukaSOL and the PushFPS contributors. Part of PushFPS, a modified version of Veyra.
 //
@@ -28,6 +29,7 @@
 #include "veyra/pipeline/PushHudStill.h"
 #include "veyra/pipeline/PushOverlay.h"
 #include "veyra/pipeline/PushOverlayPass.h"
+#include "veyra/pipeline/SubtitleHold.h"
 #include "veyra/pipeline/PushAmbientPass.h"
 #include "veyra/pipeline/PushEnhanceShape.h"
 #include "veyra/engine/PushAmbient.h"
@@ -81,7 +83,8 @@ struct Gpu {
         }
         ComPtr<IDXGIFactory6> factory;
         if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)))) return false;
-        for (UINT i = 0; !device; ++i) {
+        const bool forceWarp = GetEnvironmentVariableW(L"VEYRA_PUSH_GPU_WARP", nullptr, 0) > 0;
+        for (UINT i = 0; !device && !forceWarp; ++i) {
             ComPtr<IDXGIAdapter1> a;
             if (factory->EnumAdapterByGpuPreference(i, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&a)) == DXGI_ERROR_NOT_FOUND) break;
             DXGI_ADAPTER_DESC1 d{}; a->GetDesc1(&d);
@@ -158,7 +161,11 @@ ComPtr<ID3D12Resource> recordFill(Gpu& gpu, const Plane& p, const std::vector<ui
     auto upload = makeBuffer(gpu.device.Get(), uint64_t(p.pitch()) * p.h, D3D12_HEAP_TYPE_UPLOAD);
     if (!upload) return nullptr;
     uint8_t* mapped = nullptr;
-    upload->Map(0, nullptr, reinterpret_cast<void**>(&mapped));
+    const auto mappedResult = upload->Map(0, nullptr, reinterpret_cast<void**>(&mapped));
+    if (FAILED(mappedResult) || !mapped) {
+        check(false, std::format("fixture upload Map failed with HRESULT 0x{:08X}", unsigned(mappedResult)));
+        return {};
+    }
     for (uint32_t y = 0; y < p.h; ++y) std::memcpy(mapped + size_t(y) * p.pitch(), pixels.data() + size_t(y) * p.w * p.bpp, size_t(p.w) * p.bpp);
     upload->Unmap(0, nullptr);
     D3D12_RESOURCE_BARRIER b{}; b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION; b.Transition.pResource = p.texture.Get();
@@ -180,6 +187,10 @@ ComPtr<ID3D12Resource> recordFill(Gpu& gpu, const Plane& p, const std::vector<ui
 // Records a readback of the plane (currently in `state`, left there) into a new buffer.
 ComPtr<ID3D12Resource> recordRead(Gpu& gpu, const Plane& p, D3D12_RESOURCE_STATES state) {
     auto readback = makeBuffer(gpu.device.Get(), uint64_t(p.pitch()) * p.h, D3D12_HEAP_TYPE_READBACK);
+    if (!readback) {
+        check(false, "fixture readback allocation failed");
+        return {};
+    }
     D3D12_RESOURCE_BARRIER b{}; b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION; b.Transition.pResource = p.texture.Get();
     b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     if (state != D3D12_RESOURCE_STATE_COPY_SOURCE) {
@@ -199,7 +210,12 @@ ComPtr<ID3D12Resource> recordRead(Gpu& gpu, const Plane& p, D3D12_RESOURCE_STATE
 std::vector<uint8_t> mapRead(const Plane& p, ID3D12Resource* readback) {
     std::vector<uint8_t> out(size_t(p.w) * p.h * p.bpp);
     uint8_t* mapped = nullptr;
-    if (FAILED(readback->Map(0, nullptr, reinterpret_cast<void**>(&mapped)))) return {};
+    if (!readback) return {};
+    const auto mappedResult = readback->Map(0, nullptr, reinterpret_cast<void**>(&mapped));
+    if (FAILED(mappedResult) || !mapped) {
+        check(false, std::format("fixture readback Map failed with HRESULT 0x{:08X}", unsigned(mappedResult)));
+        return {};
+    }
     for (uint32_t y = 0; y < p.h; ++y) std::memcpy(out.data() + size_t(y) * p.w * p.bpp, mapped + size_t(y) * p.pitch(), size_t(p.w) * p.bpp);
     const D3D12_RANGE none{0, 0};
     readback->Unmap(0, &none);
@@ -1176,7 +1192,7 @@ void testHudStill(Gpu& gpu) {
 }
 
 void testHudLock(Gpu& gpu) {
-    constexpr uint32_t W = 256, H = 144;
+    constexpr uint32_t W = 384, H = 192;
     constexpr DXGI_FORMAT F = DXGI_FORMAT_R8G8B8A8_UNORM;
     auto* device = gpu.device.Get();
     Plane real[2]{{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}, {pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}};
@@ -1196,7 +1212,7 @@ void testHudLock(Gpu& gpu) {
         for (uint32_t y = 0; y < H; ++y)
             for (uint32_t x = 0; x < W; ++x) {
                 uint8_t v;
-                if (hud && hudAt(x, y)) v = ((x / 3) % 2) ? 230 : 25;
+                if (hud && (hudAt(x, y) || (x >= 145 && x < 230 && y >= 72 && y < 120))) v = ((x / 3) % 2) ? 230 : 25;
                 else {
                     uint32_t h = uint32_t(int(x) + shift) * 374761393u + uint32_t(int(y) + shift / 3) * 668265263u;
                     h = (h ^ (h >> 13)) * 1274126177u;
@@ -1244,6 +1260,23 @@ void testHudLock(Gpu& gpu) {
     std::printf("INFO hud lock: HUD pixels from the real frame %d/%d, moving pixels kept %d/%d\n", hudHeld, hudTotal, bgKept, bgTotal);
     check(hudHeld >= hudTotal * 95 / 100, "hud lock: the HUD comes from the held real frame");
     check(bgKept == bgTotal, "hud lock: the moving picture keeps the generated pixels");
+    // The equally sharp, equally stationary centre patch is scenery. A paused map must also
+    // lose its corner proof before the player drags it.
+    for (int n = 0; n < 5; ++n) {
+        const unsigned parity = unsigned(i++) & 1u;
+        gpu.begin();
+        auto up = recordFill(gpu, real[parity], last, states.get(real[parity].texture.Get()), D3D12_RESOURCE_STATE_COMMON);
+        states.set(real[parity].texture.Get(), D3D12_RESOURCE_STATE_COMMON);
+        check(lock.update(gpu.list.Get(), states, parity, false) && gpu.submitAndWait(), "hud lock: stopped map update");
+    }
+    check(generatedFrame(unsigned(i - 1) & 1u, out), "hud lock: compose a stopped map");
+    int frozen = 0;
+    for (size_t k = 0; k < out.size(); k += 4) frozen += out[k] != 128;
+    check(frozen == 0, "hud lock: no stale overlay when scenery stops moving");
+    // Re-arm so the disappearance check also covers an active lock.
+    for (int n = 0; n < 16; ++n, ++i) check(realFrame(i, true, false), "hud lock: resume");
+    check(generatedFrame(unsigned(i - 1) & 1u, out) && out[(20 * W + 60) * 4] == last[(20 * W + 60) * 4],
+          "hud lock: the corner re-arms when motion resumes");
     // The HUD goes away (a menu closes): released on that very frame.
     check(realFrame(i, false, false), "hud lock: a frame without the HUD runs");
     check(generatedFrame(unsigned(i) & 1u, out), "hud lock: composed after the HUD went away");
@@ -1434,7 +1467,7 @@ void testEnhanceShape(Gpu& gpu) {
     pipeline::DescriptorStager stager;
     std::vector<uint8_t> cs;
     const bool made = base.texture && input.texture && fin.texture && out.texture && stager.initialize(device, 8) &&
-                      pass.loadShader("NrResidualComposite.dxil", cs) && pass.create(device, cs, 4, 3, 1, 40);
+                      pass.loadShader("NrResidualComposite.dxil", cs) && pass.create(device, cs, 4, 3, 1, veyra::engine::kNrResidualConstantCount);
     check(made, "enhance shape: the production composite shader loads");
     if (!made) return;
     stager.stageSrv(base.texture.Get(), nullptr, pass.heap.Get(), 0);
@@ -1482,7 +1515,7 @@ void testEnhanceShape(Gpu& gpu) {
         auto u2 = recordFill(gpu, fin, bytes(d.fin), inState, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         inState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         barrier(out.texture.Get(), outState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        float c[40]{};
+        float c[veyra::engine::kNrResidualConstantCount]{};
         c[0] = total; c[1] = 1; c[2] = 1; c[3] = color; c[4] = luminance; c[7] = hdr ? 1.0f : 0.0f; c[31] = hdr ? 1.0f : 0.0f;
         std::copy(shape.begin(), shape.end(), c + 36);
         pass.bind(gpu.list.Get(), c, pipeline::gpuHandleOf(pass, 0).ptr, pipeline::gpuHandleOf(pass, 3).ptr);
@@ -2525,15 +2558,148 @@ void testSubtitleBand(Gpu& gpu) {
     check(composeWrong == 0 && composeOutside == 0, "subtitle hold: the generated frame is composed as the rule composes it, and nothing else touched");
     check(held * 10 >= textPixels * 9, "subtitle hold: the line of text is held");
 }
+void testSubtitlePair(Gpu& gpu) {
+    namespace ov = pipeline::subtitle;
+    constexpr DXGI_FORMAT F = DXGI_FORMAT_R8G8B8A8_UNORM;
+    constexpr uint32_t W = 640, H = 1080;
+    const ov::Zone zone = ov::subtitleZoneFor(W, H);
+    const int ZW = int(zone.w), ZH = int(zone.h);
+    check(ZW == 448 && ZH == 288 && zone.y == 776 && zone.x == 96 && zone.y + zone.h <= H, "subtitle hold: the band at the bottom (" + std::to_string(ZW) + "x" + std::to_string(ZH) + ")");
+    auto* device = gpu.device.Get();
+    Plane real[2]{{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}, {pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}};
+    Plane generated{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4};
+    if (!real[0].texture || !real[1].texture || !generated.texture) {
+        check(false, "subtitle pair: fixture textures");
+        return;
+    }
+    pipeline::PushOverlayPass owner;
+    pipeline::SubtitleHold band;
+    if (!owner.initialize(device, W, H, F, 0)) {
+        check(false, "subtitle pair: initialize the shared crosshair input");
+        return;
+    }
+    ID3D12Resource* shared[2] = {owner.input(0), owner.input(1)};
+    if (!band.initialize(device, W, H, F, 0, shared)) {
+        check(false, "subtitle pair: initialize both subtitle lines");
+        return;
+    }
+    check(band.input(0) == owner.input(0) && band.input(1) == owner.input(1), "subtitle hold: it fills the same two frames");
+    pipeline::DescriptorStager stager;
+    if (!stager.initialize(device, 512)) {
+        check(false, "subtitle pair: staging heap");
+        return;
+    }
+    ID3D12Resource* reals[2] = {real[0].texture.Get(), real[1].texture.Get()};
+    ID3D12Resource* gens[1] = {generated.texture.Get()};
+    owner.createViews(device, stager, reals, gens, 1);
+    band.createViews(device, stager, reals, gens, 1, reals);
+    Plane input[2]{{ComPtr<ID3D12Resource>(band.input(0)), F, W, H, 4}, {ComPtr<ID3D12Resource>(band.input(1)), F, W, H, 4}};
+    const auto lattice = [](int x, int y, uint32_t salt) { uint32_t h = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u + salt * 2246822519u; h = (h ^ (h >> 13)) * 1274126177u; return int((h ^ (h >> 16)) & 255); };
+    const auto world = [&](int x, int y) {
+        int sum = 0, weight = 0;
+        for (int level = 0; level < 4; ++level) {
+            const int cell = 48 >> level, w = 8 >> level;
+            const int ix = x / cell, iy = y >= 0 ? y / cell : -((-y + cell - 1) / cell), fx = x - ix * cell, fy = y - iy * cell;
+            const int a = lattice(ix, iy, level), b = lattice(ix + 1, iy, level), c = lattice(ix, iy + 1, level), d = lattice(ix + 1, iy + 1, level);
+            sum += w * (((a * (cell - fx) + b * fx) * (cell - fy) + (c * (cell - fx) + d * fx) * fy) / (cell * cell)); weight += w;
+        }
+        return 40 + (sum / weight) * 130 / 255;
+    };
+    // Letters: three strokes of 2 px, 14 px high, 20 px apart, white with a dark outline, in the band's middle row.
+    const int textY = int(zone.y) + ZH / 2 - 7;
+    const auto textAt = [&](int x, int y) {
+        int kind = 0;
+        for (int letter = 0; letter < 14; ++letter) {
+            const int lx = int(zone.x) + 40 + letter * 22;
+            const int q[3][4] = {{lx, textY, lx + 2, textY + 14}, {lx, textY, lx + 10, textY + 2}, {lx + 8, textY + 6, lx + 10, textY + 14}};
+            for (const auto& r : q) {
+                if (x >= r[0] && x < r[2] && y >= r[1] && y < r[3]) return 2;
+                if (x >= r[0] - 1 && x < r[2] + 1 && y >= r[1] - 1 && y < r[3] + 1) kind = 1;
+            }
+        }
+        return kind;
+    };
+    const auto picture = [&](int shift) {
+        std::vector<uint8_t> px(size_t(W) * H * 4);
+        for (uint32_t y = 0; y < H; ++y)
+            for (uint32_t x = 0; x < W; ++x) {
+                int v = world(int(x), int(y) - shift);
+                const int k = std::max(textAt(int(x), int(y)), textAt(int(x), int(y) - 48)); if (k == 2) v = 240; else if (k == 1) v = v * 25 / 100;
+                uint8_t* p = px.data() + (size_t(y) * W + x) * 4; p[0] = p[1] = p[2] = uint8_t(v); p[3] = 255;
+            }
+        return px;
+    };
+
+    pipeline::StateTracker states;
+    band.setSampleEvery(1);
+    size_t retained[2]{}, glyphs[2]{}, erased[2]{};
+    bool outsideClean = true;
+    for (int frame = 0; frame < 10; ++frame) {
+        const unsigned parity = unsigned(frame & 1);
+        const auto px = picture(6 * frame);
+        if (!gpu.begin()) { check(false, "subtitle pair: begin the command list"); return; }
+        auto up = recordFill(gpu, real[parity], px, states.get(real[parity].texture.Get()), D3D12_RESOURCE_STATE_COMMON);
+        states.set(real[parity].texture.Get(), D3D12_RESOURCE_STATE_COMMON);
+        if (!up || !owner.update(gpu.list.Get(), states, parity, !frame) ||
+            !band.update(gpu.list.Get(), states, parity, !frame)) {
+            check(false, "subtitle pair: shared frame update"); return;
+        }
+        if (!frame) {
+            if (!gpu.submitAndWait()) { check(false, "subtitle pair: reset"); return; }
+            continue;
+        }
+        auto blank = recordFill(gpu, generated, std::vector<uint8_t>(size_t(W) * H * 4, 128),
+                                states.get(generated.texture.Get()), D3D12_RESOURCE_STATE_COMMON);
+        states.set(generated.texture.Get(), D3D12_RESOURCE_STATE_COMMON);
+        if (!blank || !band.compose(gpu.list.Get(), states, 0, parity, 0.5f)) {
+            check(false, "subtitle pair: compose");
+            return;
+        }
+        auto ri = recordRead(gpu, input[parity], states.get(input[parity].texture.Get()));
+        auto ro = recordRead(gpu, generated, states.get(generated.texture.Get()));
+        if (!ri || !ro || !gpu.submitAndWait()) {
+            check(false, "subtitle pair: submit and readback for input " + std::to_string(frame));
+            return;
+        }
+        const auto out = mapRead(generated, ro.Get());
+        const auto filled = mapRead(input[parity], ri.Get());
+        if (out.size() != size_t(W) * H * 4 || filled.size() != out.size()) {
+            check(false, "subtitle pair: map both buffers for input " + std::to_string(frame));
+            return;
+        }
+        for (int y = 0; y < int(H); ++y) for (int x = 0; x < int(W); ++x) {
+            const size_t k = (size_t(y) * W + x) * 4;
+            if (x < int(zone.x) || y < int(zone.y) || x >= int(zone.x + zone.w) || y >= int(zone.y + zone.h))
+                outsideClean &= out[k] == 128;
+            if (frame < 6) continue;
+            for (int row = 0; row < 2; ++row) if (textAt(x, y - 48 * row) == 2) {
+                ++glyphs[row];
+                retained[row] += out[k] >= 220;
+                erased[row] += filled[k] < 220;
+            }
+        }
+    }
+    band.harvest();
+    check(band.maskedPixels() > 0 && outsideClean, "subtitle pair: measured mask and untouched background outside the band");
+    for (int row = 0; row < 2; ++row) {
+        std::printf("INFO subtitle pair row %d: %zu filled, %zu restored of %zu\n", row, erased[row], retained[row], glyphs[row]);
+        check(glyphs[row] && erased[row] * 10 >= glyphs[row] * 9, "subtitle pair: both lines removed before generation");
+        check(glyphs[row] && retained[row] * 10 >= glyphs[row] * 9, "subtitle pair: both lines restored after generation");
+    }
+    check(!gpu.debugErrors(), "subtitle pair: no D3D12 debug errors");
+}
+
 void testOverlay(Gpu& gpu) {
     testOverlayAt(gpu, 2160);
     testOverlayAt(gpu, 1080);
     testSubtitleBand(gpu);
+    testSubtitlePair(gpu);
     pipeline::PushOverlayPass tiny;
     check(!tiny.initialize(gpu.device.Get(), 160, 90, DXGI_FORMAT_R8G8B8A8_UNORM, 0), "crosshair hold: a picture too small for a zone gets no pass");
 }
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     Gpu gpu;
     if (!gpu.create()) { std::printf("FAIL no D3D12 device\n"); return 1; }
     std::printf("INFO adapter %s debug=%d\n", gpu.adapter.c_str(), gpu.debug ? 1 : 0);

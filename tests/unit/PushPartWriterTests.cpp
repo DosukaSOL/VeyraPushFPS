@@ -159,7 +159,7 @@ struct Before {
         if (avcodec_parameters_copy(soundStream->codecpar, m.audio) < 0) return false;
         soundStream->time_base = AVRational{1, kRate};
         av_dict_set(&soundStream->metadata, "handler_name", "Veyra sound", 0);
-        if (avio_open(&mux->pb, path.string().c_str(), AVIO_FLAG_WRITE) < 0) return false;
+        if (avio_open(&mux->pb, reinterpret_cast<const char*>(path.u8string().c_str()), AVIO_FLAG_WRITE) < 0) return false;
         AVDictionary* options = nullptr;
         av_dict_set(&options, "movflags", "frag_keyframe+empty_moov+default_base_moof", 0);
         const int rc = avformat_write_header(mux, &options);
@@ -239,13 +239,14 @@ bool feed(const Material& m, int64_t lagUs, bool limitToVideo, VideoFn&& video, 
     return true;
 }
 
-Run record(const Material& m, const fs::path& dir, const std::string& name, recordparts::Limits limits, int64_t lagUs) {
+Run record(const Material& m, const fs::path& dir, const std::string& name, recordparts::Limits limits, int64_t lagUs, bool cfr = false) {
     Run run;
     PushPartWriter writer;
     PushPartWriter::Config config;
     config.video = m.video; config.fps = kFps; config.audioRate = kRate;
     config.sound.push_back({m.audio, "Veyra sound"});
     config.limits = limits;
+    config.cfr = cfr;
     config.nextPath = [&](unsigned number) { return (dir / (name + "-" + std::to_string(number) + ".mp4")).wstring(); };
     config.closed = [&](const PushPartWriter::Closed& c) { run.closed.push_back(c); };
     if (!writer.open(std::move(config), (dir / (name + ".mp4")).wstring())) { std::fprintf(stderr, "open failed\n"); return run; }
@@ -276,7 +277,7 @@ struct ReadBack {
 ReadBack read(const fs::path& path) {
     ReadBack out;
     AVFormatContext* in = nullptr;
-    if (avformat_open_input(&in, path.string().c_str(), nullptr, nullptr) < 0) return out;
+    if (avformat_open_input(&in, reinterpret_cast<const char*>(path.u8string().c_str()), nullptr, nullptr) < 0) return out;
     if (avformat_find_stream_info(in, nullptr) < 0) { avformat_close_input(&in); return out; }
     AVPacket* pkt = av_packet_alloc();
     while (av_read_frame(in, pkt) >= 0) {
@@ -322,7 +323,12 @@ bool hasBox(const fs::path& path, const char* name) {
 
 // Every picture and every sound packet of `m` is in exactly one part, in order and unchanged;
 // every part starts with a keyframe at its own time 0; sound lies in the part that holds its start.
-void whole(const Material& m, const Run& run, const char* what) {
+void whole(const Material& m, const Run& run, const char* what, bool cfr = false) {
+    // The source jitters by up to 0.67 ms. A CFR recording must remove that
+    // jitter while keeping every picture aligned to the original audio.
+    const auto pictureSeconds = [&](size_t i) {
+        return cfr ? double(i) / kFps : double(m.pictures[i].ptsUs) / 1e6;
+    };
     std::printf("%s: parts=%u closed=%zu lost=%llu ok=%d\n", what, run.parts, run.closed.size(), (unsigned long long)run.lost, run.ok);
     CHECK(run.ok);
     CHECK(run.closed.size() == run.parts);
@@ -343,7 +349,7 @@ void whole(const Material& m, const Run& run, const char* what) {
             // Its time in the file is its own. The first part is written as one file always was: the
             // sound's lead-in (one packet, 21.3 ms, before 0) moves everything after the first picture
             // by that much, sound and picture alike. A later part starts clean.
-            if (std::fabs(back.videoSeconds[i] + origin - double(m.pictures[v].ptsUs) / 1e6) > (k ? 0.0002 : 0.022)) pictures = false;
+            if (std::fabs(back.videoSeconds[i] + origin - pictureSeconds(v)) > ((k || cfr) ? 0.0002 : 0.022)) pictures = false;
         }
         for (size_t i = 0; i < back.sound.size(); ++i, ++a) {
             if (a >= m.sound.size() || back.sound[i] != m.sound[a].data) { sounds = false; continue; }
@@ -356,7 +362,7 @@ void whole(const Material& m, const Run& run, const char* what) {
             if (std::fabs(back.soundSeconds[i] + origin - start) > (k ? 0.0015 : 0.022)) placed = false;
             // Sound and picture keep their distance in every part: what one is moved by, the other is.
             if (!k && i == 5 && back.video.size() > 5 &&
-                std::fabs((back.soundSeconds[i] - start) - (back.videoSeconds[5] - double(m.pictures[v - back.video.size() + 5].ptsUs) / 1e6)) > 0.0002) placed = false;
+                std::fabs((back.soundSeconds[i] - start) - (back.videoSeconds[5] - pictureSeconds(v - back.video.size() + 5))) > 0.0002) placed = false;
         }
     }
     CHECK(pictures);
@@ -398,6 +404,24 @@ int main() {
         std::printf("one file: %zu bytes, before parts existed: %zu bytes\n", b.size(), a.size());
         CHECK(!a.empty() && a == b);
     }
+    // A cut keeps audio lead-in but must never change the CFR step. Check the
+    // timestamps demuxed from the actual files, not just the selection math.
+    {
+        recordparts::Limits limits; limits.afterUs = 3 * 1000000LL;
+        const auto run = record(m, dir, "cfr", limits, 5000, true);
+        whole(m, run, "fixed frame rate in parts", true);
+        CHECK(run.parts > 1);
+        for (const auto& part : run.closed) {
+            const auto back = read(fs::path(part.path));
+            bool exact = back.ok && !back.videoSeconds.empty();
+            for (size_t i = 1; i < back.videoSeconds.size(); ++i) {
+                const auto elapsed = back.videoSeconds[i] - back.videoSeconds[0];
+                if (std::abs(elapsed - double(i) / kFps) > 1e-7) exact = false;
+            }
+            CHECK(exact);
+        }
+    }
+
     // --- cut by time ------------------------------------------------------------------------------
     for (const int64_t lagUs : {int64_t(0), int64_t(5000), int64_t(60000), int64_t(250000)}) {
         recordparts::Limits limits; limits.afterUs = 3 * 1000000LL;

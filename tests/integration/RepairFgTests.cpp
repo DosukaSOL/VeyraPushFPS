@@ -10,6 +10,8 @@
 #include <cstring>
 #include <d3d12sdklayers.h>
 #include <filesystem>
+#include <functional>
+#include <fstream>
 #include <iostream>
 extern "C" {
 #include <libavutil/frame.h>
@@ -69,6 +71,58 @@ double translation(const veyra::sink::RgbaImage& previous,const veyra::sink::Rgb
 // Decode diagnostic RGB10/PQ readback to an 80-nit SDR reference so the same
 // geometric truth metric can test both provider programs. Product frames never
 // enter this CPU path. HDR range/color is checked separately by HDR tests.
+static bool readTexture(veyra::gfx::D3D12DeviceContext& ctx,veyra::gfx::CommandSlotRing& ring,
+                        ID3D12Resource* texture,D3D12_RESOURCE_STATES state,size_t pixelBytes,
+                        std::vector<uint8_t>& pixels,const D3D12_BOX* crop=nullptr) {
+    using namespace veyra;
+    if(!texture)return false;
+    auto desc=texture->GetDesc();
+    if(crop){desc.Width=crop->right-crop->left;desc.Height=crop->bottom-crop->top;}
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+    UINT64 bytes=0;
+    ctx.device()->GetCopyableFootprints(&desc,0,1,0,&footprint,nullptr,nullptr,&bytes);
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type=D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC buffer{};
+    buffer.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;
+    buffer.Width=bytes;
+    buffer.Height=buffer.DepthOrArraySize=buffer.MipLevels=buffer.SampleDesc.Count=1;
+    buffer.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    pipeline::ComPtr<ID3D12Resource> readback;
+    if(FAILED(ctx.device()->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&buffer,
+        D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&readback))))return false;
+
+    Status status;
+    unsigned slot=0;
+    auto* list=ring.acquireNext(slot,status);
+    if(!list)return false;
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition={texture,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,state,D3D12_RESOURCE_STATE_COPY_SOURCE};
+    list->ResourceBarrier(1,&barrier);
+    D3D12_TEXTURE_COPY_LOCATION source{},destination{};
+    source.pResource=texture;
+    source.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    destination.pResource=readback.Get();
+    destination.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    destination.PlacedFootprint=footprint;
+    list->CopyTextureRegion(&destination,0,0,0,&source,crop);
+    std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
+    list->ResourceBarrier(1,&barrier);
+    if(!ring.submitAndSignal(slot)||!ring.drainQueue())return false;
+    void* mapped=nullptr;
+    D3D12_RANGE range{0,SIZE_T(bytes)};
+    if(FAILED(readback->Map(0,&range,&mapped)))return false;
+    const auto payload=size_t(desc.Width)*pixelBytes;
+    pixels.resize(payload*desc.Height);
+    for(unsigned y=0;y<desc.Height;++y)
+        std::memcpy(pixels.data()+y*payload,static_cast<const uint8_t*>(mapped)+footprint.Offset+
+                    y*footprint.Footprint.RowPitch,payload);
+    D3D12_RANGE written{0,0};
+    readback->Unmap(0,&written);
+    return true;
+}
+
 static bool readImage(veyra::gfx::D3D12DeviceContext& ctx,veyra::gfx::CommandSlotRing& ring,ID3D12Resource* texture,veyra::sink::RgbaImage& image){
     using namespace veyra;
     const auto desc=texture->GetDesc();
@@ -89,9 +143,13 @@ static bool readImage(veyra::gfx::D3D12DeviceContext& ctx,veyra::gfx::CommandSlo
     D3D12_RANGE written{0,0};rb->Unmap(0,&written);return true;
 }
 #include "EffectExclusionCases.h"
+#include "BorderGuardCases.h"
+#include "FgAntiFlickerCases.h"
 int wmain(int argc,wchar_t** argv){
     const std::wstring modeWide=argc>1?argv[1]:L"off";
     const std::string mode(modeWide.begin(),modeWide.end());
+    if(mode.starts_with("border"))return borderGuardCases(argc,argv);
+    if(mode.starts_with("antiflicker"))return antiFlickerCases(argc,argv);
     if(mode.starts_with("exclusion"))return effectExclusionCases(argc,argv);
     using namespace veyra;CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;pipeline::EnhanceGraph graph(ctx,ring);

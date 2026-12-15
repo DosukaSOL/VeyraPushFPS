@@ -156,6 +156,17 @@ QVariantList QmlPlayerBridge::fgMultiplierChoices() const {
     return out;
 }
 
+int QmlPlayerBridge::vfgFlowResolution()const{return int(settings().vfgFlowResolution);}
+void QmlPlayerBridge::setVfgFlowResolution(int value){
+    const uint32_t r=uint32_t(std::max(0,value));
+    if(!engine::validVfgMediumFlowResolution(r))return;
+    auto s=settings();if(s.vfgFlowResolution==r)return;
+    s.vfgFlowResolution=r;
+    if(!impl_->commit(s)){emit notice(tr("VFG 渲染分辨率未被接受，原设置保留"),true);return;}
+    impl_->prefs[QStringLiteral("vfgFlowResolution")]=int(r);
+    if(!impl_->savePrefs())veyra::log::warn("ui-prefs","VFG flow resolution preference not saved");
+    emit settingsChanged();emitChainChanged();
+}
 int QmlPlayerBridge::vfgQuality()const{return int(settings().vfgQuality);}
 void QmlPlayerBridge::setVfgQuality(int value){
     if(value<0||uint32_t(value)>=engine::kVfgQualityCount)return;auto s=settings();if(s.vfgQuality==uint32_t(value))return;
@@ -216,6 +227,21 @@ void QmlPlayerBridge::setFlowQuality(int value) {
     if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受运动估算质量，原设置保留"), true); return; }
     emit settingsChanged();
 }
+int QmlPlayerBridge::nvidiaFlowGrid() const {return int(settings().nvidiaFlowGrid);}
+void QmlPlayerBridge::setNvidiaFlowGrid(int value){
+    if(!engine::validNvidiaFlowGrid(unsigned(value)))return;
+    auto s=settings();
+    if(s.nvidiaFlowGrid==unsigned(value))return;
+    s.nvidiaFlowGrid=unsigned(value);
+    if(impl_->commit(std::move(s)))emit settingsChanged();
+}
+bool QmlPlayerBridge::amdFlowObject() const {return settings().amdFlowObject;}
+void QmlPlayerBridge::setAmdFlowObject(bool value){
+    auto s=settings();
+    if(s.amdFlowObject==value)return;
+    s.amdFlowObject=value;
+    if(impl_->commit(std::move(s)))emit settingsChanged();
+}
 bool QmlPlayerBridge::amdFlowHalf() const { return settings().amdFlowHalfResolution; }
 void QmlPlayerBridge::setAmdFlowHalf(bool value) {
     auto s = settings();
@@ -244,6 +270,20 @@ void QmlPlayerBridge::setDlssgLite(bool value) {
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "DLSS performance mode not saved");
     emit settingsChanged();
 }
+bool QmlPlayerBridge::fgSmooth() const { return settings().fgSmooth; }
+void QmlPlayerBridge::setFgSmooth(bool value) {
+    auto s = settings();
+    const bool switchContent = value && s.content != engine::ContentRate::Capture60To30;
+    if (s.fgSmooth == value && !switchContent) return;
+    s.fgSmooth = value;
+    if (switchContent) s.content = engine::ContentRate::Capture60To30;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受补帧丝滑设置，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgSmooth")] = value;
+    if (switchContent) impl_->prefs[QStringLiteral("contentRate")] = int(engine::ContentRate::Capture60To30);
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "FG smooth not saved");
+    emit settingsChanged();
+}
+
 bool QmlPlayerBridge::vfgAutoRegulate() const { return settings().vfgAutoRegulate; }
 void QmlPlayerBridge::setVfgAutoRegulate(bool value) {
     auto s = settings();
@@ -277,6 +317,26 @@ void QmlPlayerBridge::setPacingRepair(bool value) {
     emit settingsChanged();
 }
 // PushFPS Live HUD Lock: a mask pass in the graph, so switching it rebuilds the graph.
+bool QmlPlayerBridge::edgeRepair() const { return settings().fgBorderGuard; }
+void QmlPlayerBridge::setEdgeRepair(bool value) {
+    auto s = settings();
+    if (s.fgBorderGuard == value) return;
+    s.fgBorderGuard = value;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受画面边缘修补，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgBorderGuard")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "screen-edge repair not saved");
+    emit settingsChanged();
+}
+bool QmlPlayerBridge::fgAntiFlicker() const { return settings().fgAntiFlicker; }
+void QmlPlayerBridge::setFgAntiFlicker(bool value) {
+    auto s = settings();
+    if (s.fgAntiFlicker == value) return;
+    s.fgAntiFlicker = value;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受补帧防闪烁，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgAntiFlicker")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "FG anti-flicker preference not saved");
+    emit settingsChanged();
+}
 bool QmlPlayerBridge::hudLock() const { return settings().hudLock; }
 void QmlPlayerBridge::setHudLock(bool value) {
     auto s = settings();
@@ -294,20 +354,25 @@ bool QmlPlayerBridge::dlssgLiteAvailable() const {
 QString QmlPlayerBridge::dlssgLiteHint() const {
     if (!dlssgLiteAvailable()) return tr("此软件包没有附带性能模式所需的 DLSS 帧生成 310.9.16 运行库");
     const auto& s = impl_->snapshot;
-    if (s.running && s.dlssgLiteState == 3) return tr("目前只支持 RTX 50 系列：40/30 系的多帧解锁只适用于原版运行库");
+    if (s.running && s.dlssgLiteState == 3) return tr("RTX 40 的 3 倍及以上、以及 RTX 30，继续使用原版运行库：多帧解锁只适用于它。RTX 40 的 2 倍可以打开性能模式");
+    if (s.running && s.dlssgLiteState == 4) return tr("性能模式运行库未能在这张显卡上启动，已改回原版 DLSS 补帧");
     if (s.running && s.dlssgLiteState == 1) return tr("生效中：NVIDIA DLSS 帧生成性能模式（测试版）");
-    return tr("NVIDIA 新增的性能模式（测试版）：补帧更省 GPU，高倍率更稳，画质可能略降；导出仍用标准模式");
+    return tr("NVIDIA 的 DLSS 补帧性能模式（测试版）：补帧更省 GPU，画质可能略降。RTX 40 仅在 2 倍时使用这份运行库，3 倍及以上仍用原版；导出仍用标准模式");
 }
 int QmlPlayerBridge::contentRate() const { return int(engine::currentContentRate(settings().content)); }
 void QmlPlayerBridge::setContentRate(int value) {
     if (value < 0 || value > int(engine::ContentRate::Capture60To30Original)) return;
     value=int(engine::currentContentRate(static_cast<engine::ContentRate>(value)));
     auto s = settings();
-    if (int(s.content) == value) return;
-    s.content = static_cast<engine::ContentRate>(value);
+    const auto nextContent = static_cast<engine::ContentRate>(value);
+    const bool clearSmooth = s.fgSmooth && nextContent != engine::ContentRate::Capture60To30;
+    if (s.content == nextContent && !clearSmooth) return;
+    s.content = nextContent;
+    if (clearSmooth) s.fgSmooth = false;
     if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受去除重复帧设置，原设置保留"), true); return; }
     // Shared cadence stays in shell preferences and can be included in presets.
     impl_->prefs[QStringLiteral("contentRate")] = value;
+    if (clearSmooth) impl_->prefs[QStringLiteral("fgSmooth")] = false;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "content cadence not saved");
     emit settingsChanged();
 }

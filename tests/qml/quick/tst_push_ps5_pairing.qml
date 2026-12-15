@@ -12,6 +12,7 @@ Item {
     width: 900; height: 1500
     QtObject {
         id: backend
+        property var psn: null
         property var ps5: ({host:"",account:"",profile:"",busy:false,active:false,quality:3,codec:0,bitrate:2,decode:0,sampling:1,status:""})
         property var ps5Profiles: []
         property var ps5Control: ({available:false,enabled:false})

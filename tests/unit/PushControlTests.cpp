@@ -27,6 +27,19 @@ int main() {
     CHECK(sameText("abc", "abc") && !sameText("abc", "abd") && !sameText("abc", "ab") && !sameText("", "a") && sameText("", ""));
 
     // Everything that may be asked.
+    CHECK(ask(ok("POST /v1/playlist/clear HTTP/1.1")).action == Action::PlaylistClear);
+    CHECK(ask(ok("POST /v1/playlist/next HTTP/1.1")).action == Action::PlaylistNext);
+    CHECK(ask(ok("POST /v1/playlist/prev HTTP/1.1")).action == Action::PlaylistPrev);
+    CHECK(ask(ok("POST /v1/playlist/append HTTP/1.1")).action == Action::PlaylistAppend);
+    CHECK(ask(ok("POST /v1/playlist/set HTTP/1.1")).action == Action::PlaylistSet);
+    CHECK(ask(ok("POST /v1/playlist/append/9 HTTP/1.1")).recent == 9);
+    CHECK(ask(ok("POST /v1/playlist/set/1 HTTP/1.1")).recent == 1);
+    CHECK(ask(ok("POST /v1/playlist/set/0 HTTP/1.1")).status == 404);
+    CHECK(ask(ok("POST /v1/playlist/set/x.mp4 HTTP/1.1")).status == 404);
+    CHECK(ask(ok("POST /v1/playlist/append/10 HTTP/1.1")).status == 404);
+    CHECK(ask(ok("GET /v1/playlist/clear HTTP/1.1")).status == 405);
+    CHECK(ask(request("POST /v1/playlist/clear HTTP/1.1", "Host: 127.0.0.1:18766\r\n")).status == 401);
+    CHECK(ask(ok("POST /v1/playlist/next HTTP/1.1", "Origin: null\r\n")).status == 403);
     CHECK(ask(ok("GET /v1/status HTTP/1.1")).status == 200 && ask(ok("GET /v1/status HTTP/1.1")).action == Action::Status);
     CHECK(ask(ok("POST /v1/record/start HTTP/1.1")).action == Action::RecordStart);
     CHECK(ask(ok("POST /v1/record/stop HTTP/1.1")).action == Action::RecordStop);
@@ -134,7 +147,10 @@ int main() {
         f.recording = true; f.recordingSeconds = 83; f.markers = 2; f.replay = true;
         CHECK(statusJson(f) == "{\"ok\":true,\"app\":\"PushFPS\",\"api\":1,\"version\":\"4.1.0\",\"playing\":true,\"source\":\"capture\","
                                "\"frameGeneration\":true,\"fps\":119.7,\"latencyMs\":14.2,\"recording\":true,\"recordingSeconds\":83,"
-                               "\"markers\":2,\"replay\":true,\"streaming\":false}");
+                               "\"markers\":2,\"replay\":true,\"streaming\":false,\"ended\":false,\"playlistIndex\":-1,"
+                               "\"playlistCount\":0,\"autoAdvance\":true,\"playlistBusy\":false}");
+        f.ended = true; f.playlistIndex = 2; f.playlistCount = 3;
+        CHECK(statusJson(f).find("\"ended\":true,\"playlistIndex\":2,\"playlistCount\":3") != std::string::npos);
         Facts odd;
         odd.version = "4.1\"}\r\n<script>C:\\Users\\name"; odd.source = "C:\\Users\\name\\video.mp4"; odd.fps = -1; odd.recordingSeconds = -5; odd.markers = 2000000000;
         const auto text = statusJson(odd);

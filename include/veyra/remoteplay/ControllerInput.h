@@ -1,7 +1,10 @@
 #pragma once
+#include "GyroToStick.h"
+#include "GamepadButtonMap.h"
 #include "Types.h"
 #include "TriggerFilter.h"
 #include "PushPadChoice.h"
+#include "HapticsRumbleFallback.h"
 #include <deque>
 #include <string>
 #include <vector>
@@ -19,7 +22,19 @@ public:
     // after a local pad still works. Off (default): the first pad found, and until a
     // button was pressed on it, the pad a button is pressed on (PushFPS: PushPadChoice.h).
     void setFollowLastPressed(bool on);
-    ControllerState poll(bool focused);
+    // Only Remote Play consumes these extra bindings. The normal PushFPS
+    // remapper still owns every existing physical button, including PS.
+    void setPs5Input(const GyroToStick::Config& cfg, int touchSource, bool clickOnly) {
+        if (gyroAim_.config() != cfg) {
+            gyroAim_.reset();
+            gyroAim_.setConfig(cfg);
+        }
+        ps5Buttons_ = GamepadButtonMap::identity();
+        if (touchSource >= GamepadButtonMap::Misc1 && touchSource < GamepadButtonMap::Count)
+            ps5Buttons_.set(touchSource, ControllerState::Touchpad);
+        touchClickOnly_ = clickOnly;
+    }
+    ControllerState poll(bool focused, bool ps5 = false);
     void feedback(ControllerFeedback,bool focused);
     void releaseEffects();
     bool calibrate();
@@ -27,9 +42,13 @@ public:
     struct Capabilities {bool connected=false,gyro=false,accel=false,touch=false,triggers=false,haptics=false,calibrating=false;std::string name;};
     Capabilities capabilities()const;
 private:
+    GamepadButtonMap ps5Buttons_ = GamepadButtonMap::identity();
+    GyroToStick gyroAim_;
+    bool touchClickOnly_ = false;
     void activate(SDL_Gamepad*);
     void deactivate();
     void applyLights();
+    void tryNativeHaptics(HostTime now);
     bool opened(uint32_t id)const;
     SDL_Gamepad* gamepad_=nullptr;
     std::vector<SDL_Gamepad*> others_; // open, not read: follow mode, or nothing pressed yet on the pad read
@@ -39,7 +58,12 @@ private:
     HostTime enumerateAt_=0;uint32_t preferredDevice_=0;
     std::array<int8_t,2> touchIds_{-1,-1};uint8_t nextTouchId_=0;
     bool gyro_=false,accel_=false,effectsActive_=false,audioInitialized_=false,hapticAttempted_=false;
+    HostTime hapticRetryAt_=0;
+    uint32_t hapticEndpoint_=0;
+    bool hapticWarned_=false, fallbackRumbleAvailable_=false, fallbackRumbleWarned_=false;
+    HapticsRumbleFallback hapticsFallback_;
     SDL_AudioStream* hapticStream_=nullptr;
+    std::vector<int16_t> hapticPcm_;
     // Console-set light bar and player indicator: kept while unfocused, applied to the read pad.
     std::array<uint8_t,3> ledColor_{};uint8_t player_=0;bool haveLed_=false,havePlayer_=false,lightsDirty_=false;
     std::array<ControllerState::Touch,2> touchState_{};

@@ -16,12 +16,13 @@ public:
     VfgBackend(const VfgBackend&)=delete;
     VfgBackend& operator=(const VfgBackend&)=delete;
     static std::wstring runtimeDirectory(const std::wstring& runtimeRoot);
+    static std::wstring nativeVsrDirectory(const std::wstring& runtimeRoot);
     static bool runtimeAvailable(const std::wstring& runtimeRoot);
     // quality 0-5 as engine::EnhancementSettings::vfgQuality; a mixed tier
     // loads a second effect with the second model on the same CUDA stream.
     bool initialize(gfx::D3D12DeviceContext&,const std::wstring& runtimeRoot,
                     unsigned width,unsigned height,DXGI_FORMAT,unsigned multiplier,unsigned quality,
-                    bool asynchronousSubmission=false,bool fastFallback=false);
+                    bool asynchronousSubmission=false,bool fastFallback=false,unsigned mediumFlowResolution=540);
     bool created() const;
     // Caller transitions encoded texture to COPY_SOURCE and back to COMMON.
     // Submit this list before generate(). Normal frames never CPU-wait here;
@@ -30,6 +31,8 @@ public:
     // the other parity's input (comparePrevious=false when the pair has no
     // valid A, e.g. after a reset); copyOutput() of the pair's subframes is
     // predicated on its result and shows the current input on a cut.
+    // Reconcile the previous frame's subtitle band before evaluating the next A/B pair.
+    bool refreshInputRegion(ID3D12GraphicsCommandList*,ID3D12Resource*,unsigned parity,const D3D12_BOX& box);
     bool capture(ID3D12GraphicsCommandList*,ID3D12Resource*,unsigned parity,bool comparePrevious=true);
     // Signals an OWNED producer fence and queues a GPU wait before copyOutput.
     // Preview offloads the serial CUDA wait/run/signal to a bounded worker;
@@ -38,6 +41,7 @@ public:
     bool generate(unsigned parity,unsigned subframe,unsigned multiplier,bool reset,bool fast=false);
     // A second effect is loaded: a mixed tier's second model, or with fastFallback
     // the next faster model, for pairs the chosen one would finish too late for.
+    int64_t cudaRunStartHost100ns() const;
     bool fastReady() const;
     // Poll after the corresponding consumer fence. A submitted copy is not
     // proof that the SDK accepted the generated frame.
@@ -47,6 +51,7 @@ public:
     // automatic detection is used instead). Between captures it is in
     // D3D12_RESOURCE_STATE_PREDICATION; uint32 layout: cut flag per parity at
     // 0/2, last SAD/histogram/compare per parity at 4/8, cut count at 12.
+    ID3D12Resource* shotChangeResults() const;
     ID3D12Resource* shotChangeResultsForTest() const;
     void shutdown();
 private:

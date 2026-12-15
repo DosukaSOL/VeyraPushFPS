@@ -1,4 +1,5 @@
 #include "veyra/pipeline/VfgBackend.h"
+#include "VfgMediumFlow.h"
 #include "veyra/pipeline/VfgAmpereCompat.h"
 #include "veyra/pipeline/FrameBatch.h"
 #include "veyra/pipeline/GpuPassUtils.h"
@@ -63,6 +64,25 @@ std::wstring VfgBackend::runtimeDirectory(const std::wstring& root){
     const std::array<fs::path,3> choices={fs::path(root)/L"vfg",fs::path(root).parent_path()/L"nvidia-vfg",fs::path(root)};
     for(const auto& directory:choices)if(regularFile(directory/L"NVVideoEffects.dll"))return directory.lexically_normal().wstring();
     return choices[0].lexically_normal().wstring();
+}
+// Detect the optional model-strength API without loading a module on the UI thread.
+std::wstring VfgBackend::nativeVsrDirectory(const std::wstring& root){
+    for(const auto& directory:{runtimeDirectory(root),root}){
+        if(!fs::path(directory).is_absolute())continue;
+        const auto dll=fs::path(directory)/L"nvngx_vsr.dll";
+        DWORD ignored=0;
+        const auto bytes=GetFileVersionInfoSizeW(dll.c_str(),&ignored);
+        if(!bytes)continue;
+        std::vector<uint8_t> data(bytes);
+        if(!GetFileVersionInfoW(dll.c_str(),0,bytes,data.data()))continue;
+        VS_FIXEDFILEINFO* info=nullptr;
+        UINT size=0;
+        if(!VerQueryValueW(data.data(),L"\\",reinterpret_cast<void**>(&info),&size)||
+           !info||size<sizeof(*info)||info->dwSignature!=VS_FFI_SIGNATURE)continue;
+        const auto version=(uint64_t(info->dwFileVersionMS)<<32)|info->dwFileVersionLS;
+        if(version>=0x0001000800030000ULL)return directory;
+    }
+    return {};
 }
 bool VfgBackend::runtimeAvailable(const std::wstring& root){
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
@@ -155,6 +175,74 @@ struct VfgBackend::Impl {
     unsigned outstanding=0;
     unsigned rejectRun=0,runCount=0; // process-local deterministic failure test
     double testRunDelayMs=0; // VEYRA_TEST_VFG_DELAY_MS: a slower GPU, on this worker only
+    // Estimate when the CUDA segment can start from both its producer fence and its launch.
+    // The optional watcher never blocks frame production, including during teardown.
+    std::thread runWatcher;
+    std::mutex watchMutex;
+    std::condition_variable watchChanged;
+    std::deque<uint64_t> watchValues;
+    bool watchStopping=false;
+    std::array<std::atomic<uint64_t>,16> launchValue{};
+    std::array<std::atomic<int64_t>,16> launchHost{};
+    std::atomic<int64_t> runStartHost{0}; // 0 while CUDA is idle
+    static int64_t hostNow100ns(){
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()/100;
+    }
+    void noteLaunch(uint64_t value){
+        const auto slot=size_t(value%launchHost.size());
+        launchHost[slot].store(hostNow100ns(),std::memory_order_relaxed);
+        launchValue[slot].store(value,std::memory_order_release);
+    }
+    int64_t launchedAt(uint64_t value)const{
+        const auto slot=size_t(value%launchHost.size());
+        return launchValue[slot].load(std::memory_order_acquire)==value?launchHost[slot].load(std::memory_order_relaxed):0;
+    }
+    void watchRuns(){
+        SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_TIME_CRITICAL);
+        HANDLE event=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+        if(!event)return;
+        const auto waitFence=[&](ID3D12Fence* fence,uint64_t value)->bool{
+            while(fence->GetCompletedValue()<value){
+                if(FAILED(fence->SetEventOnCompletion(value,event)))return false;
+                if(fence->GetCompletedValue()>=value)break;
+                WaitForSingleObject(event,20);
+                std::lock_guard lock(watchMutex);
+                if(watchStopping)return false;
+            }
+            return fence->GetCompletedValue()!=UINT64_MAX;
+        };
+        for(;;){
+            uint64_t value=0;
+            {
+                std::unique_lock lock(watchMutex);
+                watchChanged.wait(lock,[&]{return watchStopping||!watchValues.empty();});
+                if(watchStopping)break;
+                value=watchValues.front();watchValues.pop_front();
+            }
+            if(!waitFence(producer.Get(),value))break;
+            const auto signalled=hostNow100ns();
+            // The worker normally launches long before the GPU reaches the producer signal.
+            int64_t launched=launchedAt(value);
+            for(int spin=0;!launched&&spin<200&&!failed.load();++spin){Sleep(0);launched=launchedAt(value);}
+            const auto start=std::max(signalled,launched);
+            // A job that follows a still-running job continues the same CUDA run segment.
+            if(!(runStartHost.load(std::memory_order_relaxed)>0&&completion->GetCompletedValue()+1>=value&&
+                 completion->GetCompletedValue()<value&&launched&&launched<=signalled))
+                runStartHost.store(start,std::memory_order_release);
+            if(!waitFence(completion.Get(),value))break;
+            bool continues=false;
+            {
+                std::lock_guard lock(watchMutex);
+                if(!watchValues.empty()){
+                    const auto next=watchValues.front();
+                    continues=producer->GetCompletedValue()>=next&&launchedAt(next)!=0;
+                }
+            }
+            if(!continues)runStartHost.store(0,std::memory_order_release);
+        }
+        runStartHost.store(0,std::memory_order_release);
+        CloseHandle(event);
+    }
     bool profileCpu=false;
     std::array<double,13> cpuSum{},cpuMax{};
     std::array<unsigned,13> cpuSamples{};
@@ -359,7 +447,10 @@ struct VfgBackend::Impl {
         }
         if(ok){
             if(rejectRun&&++runCount==rejectRun){log::warn("vfg","injected VFG Run rejection (test hook)");ok=false;}
-            else ok=cv(cpuCall(9,[&]{return run(e.handle,1);}),"NvVFX_Run async");
+            else {
+                if (asynchronous) noteLaunch(value);
+                ok=cv(cpuCall(9,[&]{return run(e.handle,1);}),"NvVFX_Run async");
+            }
         }
         if(profiling){
             if(ok&&cu(cuEventRecordFn(events[2*profileSlot+1],stream),"profile cuEventRecord")){
@@ -471,9 +562,18 @@ struct VfgBackend::Impl {
             jobs.pop_back();return false;
         }
         queuedFence=value;
+        if (runWatcher.joinable()) {
+            std::lock_guard lock(watchMutex);
+            if (watchValues.size() == launchHost.size()) watchValues.pop_front();
+            watchValues.push_back(value);
+            watchChanged.notify_one();
+        }
         states[slot].store(SubmissionState::Pending);++outstanding;jobsChanged.notify_one();return true;
     }
     void stopWorker(){
+        {std::lock_guard lock(watchMutex);watchStopping=true;watchValues.clear();}
+        watchChanged.notify_all();
+        if(runWatcher.joinable())runWatcher.join();
         {std::lock_guard lock(jobsMutex);stopping=true;}
         jobsChanged.notify_one();if(worker.joinable())worker.join();
     }
@@ -482,7 +582,7 @@ struct VfgBackend::Impl {
 VfgBackend::VfgBackend():impl_(std::make_unique<Impl>()){}
 VfgBackend::~VfgBackend(){shutdown();}
 
-bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring& root,unsigned width,unsigned height,DXGI_FORMAT format,unsigned multiplier,unsigned quality,bool asynchronousSubmission,bool fastFallback){
+bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring& root,unsigned width,unsigned height,DXGI_FORMAT format,unsigned multiplier,unsigned quality,bool asynchronousSubmission,bool fastFallback,unsigned mediumFlowResolution){
     shutdown();
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
     auto& p=*impl_;
@@ -602,7 +702,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     // NvVFX_Run wait on the GPU (measured 2026-10-11: host 3.5 ms -> 0.13 ms per
     // 4K Run) and repeated per subframe (+0.2 ms GPU each).
     const unsigned automaticShotChange=p.gpuShotChange?0u:1u;
-    const auto createEffect=[&](Impl::Effect& e,const char* loadName){
+    const auto loadModel=[&](Impl::Effect& e,const char* loadName){
         if(!p.cv(p.create("VideoFrameGeneration",&e.handle),"NvVFX_CreateEffect")||
            !p.cv(p.setStream(e.handle,"CudaStream",p.stream),"SetCudaStream")||
            !p.cv(p.setU32(e.handle,"InputWidth",width),"InputWidth")||!p.cv(p.setU32(e.handle,"InputHeight",height),"InputHeight")||
@@ -611,6 +711,16 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
            !p.cv(p.loadEffect(e.handle),loadName)||!p.cv(p.setImage(e.handle,"DstImage0",p.outputs[0].image),"initial output")||
            !p.cv(p.setU32(e.handle,"FrameMultiplier",multiplier),"initial multiplier"))return false;
         e.boundMultiplier=multiplier;return true;
+    };
+    const auto createEffect=[&](Impl::Effect& e,const char* loadName){
+        // Only Mode 1 consumes this setting. No changes to the High model or to SDK files.
+        const auto requested=e.mode==1&&engine::vfgUsesMedium(quality)?mediumFlowResolution:540u;
+        return withVfgMediumFlow(requested,[&](unsigned resolution){
+            if(e.handle){p.destroy(e.handle);e.handle=nullptr;e.boundMultiplier=0;}
+            const bool ok=loadModel(e,loadName);
+            if(e.mode==1)log::info("vfg",std::format("Medium requestedFlow={} loadFlow={} loaded={}",requested,resolution,ok));
+            return ok;
+        });
     };
     for(unsigned i=0;i<(p.mixed?2u:1u);++i)if(!createEffect(p.effects[i],i?"NvVFX_Load second model":"NvVFX_Load"))return false;
     // Live 2X: the next faster model, for the pairs the engine picks (LivePresentationTiming.h).
@@ -633,10 +743,20 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     p.asynchronous=asynchronousSubmission;
     try{p.worker=std::thread([&p]{p.work();});}
     catch(...){log::error("vfg","VFG worker creation failed");return false;}
+    const bool sliceWatchDisabled=[]{
+        wchar_t value[64]{};
+        const bool guardOff=GetEnvironmentVariableW(L"VEYRA_TEST_CUDA_SLICE_GUARD",value,64)>0&&value[0]==L'0'&&value[1]==0;
+        const bool probeActive=GetEnvironmentVariableW(L"VEYRA_TEST_CUDA_SLICE_PROBE_MS",value,64)>0&&std::wcstod(value,nullptr)>0.0;
+        return guardOff&&!probeActive;
+    }();
+    if(p.asynchronous&&!sliceWatchDisabled){
+        try{p.runWatcher=std::thread([&p]{p.watchRuns();});}
+        catch(...){log::warn("vfg","CUDA run watcher unavailable; present slice guard off");}
+    }
     log::info("vfg",std::format("SDK submission={} capacity={} (CUDA work remains serial)",p.asynchronous?"bounded worker":"graph owner",kOutputs));
     p.ready=true;log::info("vfg","native VFG initialized; GPU-only D3D12 buffer/fence bridge");return true;
 #else
-    (void)context;(void)root;(void)width;(void)height;(void)format;(void)multiplier;(void)quality;(void)asynchronousSubmission;(void)fastFallback;
+    (void)context;(void)root;(void)width;(void)height;(void)format;(void)multiplier;(void)quality;(void)asynchronousSubmission;(void)fastFallback;(void)mediumFlowResolution;
     log::error("vfg","VFG unavailable: configure VEYRA_CUDA_DRIVER_INCLUDE_DIR");return false;
 #endif
 }
@@ -662,6 +782,31 @@ bool VfgBackend::capture(ID3D12GraphicsCommandList* list,ID3D12Resource* texture
     ++p.inputRevision;return true;
 #else
     (void)list;(void)texture;(void)parity;(void)comparePrevious;return false;
+#endif
+}
+bool VfgBackend::refreshInputRegion(ID3D12GraphicsCommandList* list,ID3D12Resource* texture,unsigned parity,const D3D12_BOX& box){
+#ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
+    auto& p=*impl_;if(!p.ready||p.failed.load()||!list||!texture||parity>1)return false;
+    if(box.left>=box.right||box.top>=box.bottom||box.right>p.width||box.bottom>p.height)return false;
+    const auto desc=texture->GetDesc();if(desc.Width!=p.width||desc.Height!=p.height||desc.Format!=p.format)return false;
+    auto* buffer=p.inputs[parity].resource.Get();
+    D3D12_RESOURCE_BARRIER barrier{};barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;barrier.Transition={buffer,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_DEST};
+    list->ResourceBarrier(1,&barrier);
+    D3D12_TEXTURE_COPY_LOCATION src{};src.pResource=texture;src.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    D3D12_TEXTURE_COPY_LOCATION dst{};dst.pResource=buffer;dst.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;dst.PlacedFootprint=p.footprint;
+    list->CopyTextureRegion(&dst,box.left,box.top,0,&src,&box);
+    std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
+    list->ResourceBarrier(1,&barrier);
+    return true;
+#else
+    (void)list;(void)texture;(void)parity;(void)box;return false;
+#endif
+}
+int64_t VfgBackend::cudaRunStartHost100ns()const{
+#ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
+    return impl_->ready&&!impl_->failed.load()?impl_->runStartHost.load(std::memory_order_acquire):0;
+#else
+    return 0;
 #endif
 }
 bool VfgBackend::fastReady()const{
@@ -724,7 +869,8 @@ bool VfgBackend::copyOutput(ID3D12GraphicsCommandList* list,ID3D12Resource* text
     (void)list;(void)texture;(void)slot;return false;
 #endif
 }
-ID3D12Resource* VfgBackend::shotChangeResultsForTest()const{
+ID3D12Resource* VfgBackend::shotChangeResultsForTest()const{return shotChangeResults();}
+ID3D12Resource* VfgBackend::shotChangeResults()const{
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
     return impl_->gpuShotChange?impl_->cutResults.Get():nullptr;
 #else

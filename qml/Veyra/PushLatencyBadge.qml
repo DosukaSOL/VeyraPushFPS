@@ -131,7 +131,8 @@ Rectangle {
         Text {
             visible: badge.stats.submitFps !== undefined && badge.stats.submitFps !== null
             text: qsTr("%1 FPS").arg(Number(badge.stats.submitFps).toFixed(0))
-                  + (badge.stats.submitLowFps !== undefined && badge.stats.submitLowFps !== null ? qsTr(" · 1% %1").arg(Number(badge.stats.submitLowFps).toFixed(0)) : "")
+                  + (Number(badge.stats.scanoutFps) > 0 ? " · DXGI " + Number(badge.stats.scanoutFps).toFixed(0) : "")
+                  + (badge.stats.scanoutLowFps !== undefined && badge.stats.scanoutLowFps !== null ? qsTr(" · 1% %1").arg(Number(badge.stats.scanoutLowFps).toFixed(0)) : "")
             color: Theme.contrast ? Theme.onVideo : Qt.rgba(1, 1, 1, 0.8); font.family: Theme.fontMono; font.pixelSize: 11 * badge.k
         }
     }

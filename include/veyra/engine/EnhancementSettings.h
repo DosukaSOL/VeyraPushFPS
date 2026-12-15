@@ -1,4 +1,5 @@
 #pragma once
+#include "veyra/engine/NrFineTuneSettings.h"
 #include "veyra/engine/VideoHdrSettings.h"
 #include "veyra/engine/HdrOutputTuning.h"
 #include <cmath>
@@ -10,6 +11,7 @@
 #include "veyra/source/CaptureBuffer.h"
 #include "veyra/engine/ColorSettings.h"
 #include "veyra/engine/AntiAliasSettings.h"
+#include "veyra/engine/VideoDenoiseSettings.h"
 #include "veyra/engine/BeautySettings.h"
 namespace veyra::engine {
 inline constexpr uint32_t kMaxColorInstances = 6;
@@ -76,6 +78,8 @@ inline constexpr uint32_t kVfgMultiplierChoices[]={1,2,3,4,5,6,7,8};
 // Every subframe is a full VFG inference (the SDK shares nothing between
 // them), so a pair costs one first-model run plus N-2 second-model runs.
 inline constexpr uint32_t kVfgQualityCount=6;
+constexpr bool validVfgMediumFlowResolution(uint32_t r){return r==540||r==720||r==864||r==1080;}
+constexpr bool vfgUsesMedium(uint32_t quality){return quality==1||quality==3||quality==5;}
 constexpr bool vfgMixedQuality(uint32_t quality){return quality>=3&&quality<kVfgQualityCount;}
 constexpr uint32_t vfgPrimaryMode(uint32_t quality){return quality<3?quality:quality==5?1u:2u;}
 constexpr uint32_t vfgSecondaryMode(uint32_t quality){return quality==3?1u:quality==4||quality==5?0u:vfgPrimaryMode(quality);}
@@ -96,6 +100,9 @@ inline constexpr uint32_t kVideoSrFsr=5;
 // upscaler with adaptive sharpening on every DirectX 12 GPU. Single SR only: double SR
 // and the supersample shrink keep their own backends. Sharpness: pipeline/NisSettings.h.
 inline constexpr uint32_t kVideoSrNis=6;
+inline constexpr uint32_t kVideoSrAmf10=25;
+constexpr bool amdVideoSr(uint32_t quality){return quality==kVideoSrAmf10;}
+inline constexpr uint32_t kVideoSrXess=27; // Keep PushFPS NIS at its existing ID 6.
 // Fresh SR selections use RTX Video SR medium; explicit saved selections retain
 // their numeric IDs. The UI seeds FSR separately on AMD/Intel adapters.
 inline constexpr uint32_t kDefaultVideoSrQuality=2;
@@ -108,26 +115,39 @@ inline constexpr uint32_t kDefaultVideoSrQuality=2;
 // Every family runs the supersample shrink; double SR takes every SR backend
 // (DLSS SR and FSR too, 2026-11-08). Only the standard family restores a source
 // already at the target size.
-enum class VideoSrFamily : uint32_t { Standard = 0, HighBitrate = 1, Streaming = 2 };
-inline constexpr uint32_t kVideoSrFamilyCount=3;
+enum class FsrSrVersion : uint8_t { Auto = 0, Fsr31 = 1, Fsr4 = 2 };
+inline constexpr uint32_t kFsrSrVersionCount=3;
+inline constexpr uint32_t kDefaultNvidiaFlowGrid=4;
+constexpr bool validNvidiaFlowGrid(uint32_t grid){return grid==1||grid==2||grid==4;}
+enum class VideoSrFamily : uint32_t { Standard = 0, HighBitrate = 1, Streaming = 2, Deblur = 3 };
+inline constexpr uint32_t kVideoSrFamilyCount=4;
+constexpr bool deblurVideoSr(uint32_t q){return q>=12&&q<=15;}
+constexpr bool nativeNgxVideoSr(uint32_t q){return (q>=1&&q<=4)||deblurVideoSr(q);}
 constexpr bool ngxVideoSr(uint32_t q){return q>=1&&q<=4;}
 constexpr bool vfxVideoSr(uint32_t q){return (q>=16&&q<=19)||q==21||q==23;}
 constexpr bool vfxVideoSrNeedsAmpere(uint32_t q){return q==21||q==23;}
-constexpr bool rtxVideoSr(uint32_t q){return ngxVideoSr(q)||vfxVideoSr(q);}
-constexpr bool validVideoSrQuality(uint32_t q){return q<=kVideoSrNis||vfxVideoSr(q);}
+constexpr bool rtxVideoSr(uint32_t q){return nativeNgxVideoSr(q)||vfxVideoSr(q);}
+constexpr bool validVideoSrQuality(uint32_t q){return q<=kVideoSrNis||deblurVideoSr(q)||vfxVideoSr(q)||q==kVideoSrXess||amdVideoSr(q);}
 // SR backends that run on any DirectX 12 adapter (FSR, NIS); the others need NVIDIA.
-constexpr bool vendorNeutralVideoSr(uint32_t q){return q==kVideoSrFsr||q==kVideoSrNis;}
+constexpr bool lowResolutionMotionSr(uint32_t q){return q==kVideoSrFsr||q==kVideoSrXess;}
+constexpr bool vendorNeutralVideoSr(uint32_t q){return lowResolutionMotionSr(q)||q==kVideoSrNis;}
+constexpr bool videoSrRunsOn(uint32_t q,bool nvidia,bool amd){
+    return amdVideoSr(q)?amd:nvidia||vendorNeutralVideoSr(q);
+}
+constexpr bool videoSrAvailableForSource(uint32_t q,bool stillImage,bool liveSource){
+    return q!=kVideoSrXess||(!stillImage&&!liveSource);
+}
 // DLSS SR and FSR are temporal: they read the SR motion source. RTX Video SR is spatial.
-constexpr bool temporalVideoSr(uint32_t q){return q==0||q==kVideoSrFsr;}
+constexpr bool temporalVideoSr(uint32_t q){return q==0||lowResolutionMotionSr(q);}
 inline constexpr uint32_t kVfxVideoSrQualities[]={16,17,18,19,21,23};
 constexpr VideoSrFamily videoSrFamily(uint32_t q){
-    return q>=16&&q<=19?VideoSrFamily::HighBitrate:q==21||q==23?VideoSrFamily::Streaming:VideoSrFamily::Standard;
+    return deblurVideoSr(q)?VideoSrFamily::Deblur:q>=16&&q<=19?VideoSrFamily::HighBitrate:q==21||q==23?VideoSrFamily::Streaming:VideoSrFamily::Standard;
 }
-constexpr uint32_t videoSrTier(uint32_t q){return q>=16&&q<=19?q-15:q==21?2u:q==23?4u:q;}
+constexpr uint32_t videoSrTier(uint32_t q){return deblurVideoSr(q)?q-11u:q>=16&&q<=19?q-15:q==21?2u:q==23?4u:q;}
 // Streaming has no low or high tier: low and medium give medium, high and ultra give ultra.
 constexpr uint32_t videoSrQualityFor(VideoSrFamily family,uint32_t tier){
     tier=tier<1?1u:tier>4?4u:tier;
-    return family==VideoSrFamily::HighBitrate?15u+tier:family==VideoSrFamily::Streaming?(tier<=2?21u:23u):tier;
+    return family==VideoSrFamily::Deblur?11u+tier:family==VideoSrFamily::HighBitrate?15u+tier:family==VideoSrFamily::Streaming?(tier<=2?21u:23u):tier;
 }
 // DLSS SR model (videoSrQuality 0 only): 0 = DLSS 4 transformer (preset K,
 // what DLSS SR always used here), 1 = DLSS 4.5 second-generation transformer
@@ -215,6 +235,7 @@ struct NrSettings {
     float intensity=1,tone=1,structure=1,skin=-1;
     int32_t style=0,autoMask=0,uiCorrection=0;
     bool performance=true; // SF: B/A; AMD 0.44: Small/Original. Create-time model choice.
+    bool hdrHighlightProtection = false; // NVIDIA NR HDR restore only.
     bool operator==(const NrSettings&) const = default;
 };
 // Create-time I32 contract, verified against both embedded models in the
@@ -266,6 +287,7 @@ struct NrCorrectionSettings {
 struct ResidualSettings {
     float total=1,darken=1,brighten=1,color=1,luminance=1;
     NrCorrectionSettings correction{};
+    NrFineTuneSettings fineTune{};
     bool operator==(const ResidualSettings&) const = default;
     bool extendedSchema() const {return total>2||correction!=NrCorrectionSettings{};}
 };
@@ -445,6 +467,14 @@ struct EnhancementSettings {
     // ignores it.
     pipeline::SrPrescale srPrescale=pipeline::SrPrescale::Off;
     pipeline::SrOutput srOutput=pipeline::SrOutput::Target;
+    // Smart SR (pipeline/SmartSr.h): a single standard RTX Video SR on live SDR or
+    // HDR10 video measures the render extent of a source that upscaled itself (console
+    // 4K output of a 1080p/1440p game), inverts that upscale and enlarges the
+    // render instead. Native frames keep the ordinary SR. Off by default.
+    bool smartSr=false;
+    FsrSrVersion fsrSrVersion=FsrSrVersion::Auto;
+    uint32_t fsrSrSharpness=0; // SDK RCAS, final FSR pass only
+    uint32_t vsrStrength=100; // VSR.ModelStrength on native 1.8.3 and later.
     bool dualSrEnabled=false;
     pipeline::SrTarget dualSrTarget=pipeline::SrTarget::Uhd4K;
     uint32_t dualSrQuality=kDefaultVideoSrQuality; // any SR value (DLSS SR, RTX Video SR family/tier, FSR), independent of the base
@@ -460,6 +490,7 @@ struct EnhancementSettings {
     FrameGenerationBackend frameGenerationBackend=FrameGenerationBackend::Dlss;
     // NvVFX Mode: Low=0, Medium=1 (default), High=2; mixed tiers 3-5, see vfgPrimaryMode().
     uint32_t vfgQuality=1;
+    uint32_t vfgFlowResolution=540;
     // Export target bitrate in Mbps; 0 keeps the encoder's constant-quality
     // default (NVENC CONSTQP / MFT quality mode). Only the export job consumes
     // it: preview never re-encodes.
@@ -473,6 +504,8 @@ struct EnhancementSettings {
     uint32_t additionalColorCount=0;
     // Spatial anti-aliasing (#53). Instance zero is the list card; a node chain may
     // hold a second instance. Fixed capacity for the export shared-memory POD.
+    bool videoDenoiseEnabled = false;
+    VideoDenoiseSettings videoDenoise;
     AntiAliasSettings antiAlias;
     std::array<AntiAliasSettings,kMaxAntiAliasInstances-1> additionalAntiAlias{};
     uint32_t additionalAntiAliasCount=0;
@@ -501,6 +534,8 @@ struct EnhancementSettings {
     FlowQuality flow=FlowQuality::Balanced;
     OpticalFlowBackend opticalFlowBackend=OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution=false;
+    uint32_t nvidiaFlowGrid=kDefaultNvidiaFlowGrid;
+    bool amdFlowObject=false;
     // UI "边缘神盾": refined optical-flow motion for frame generation (edge refinement and
     // the uncovered-background fill): DLSS, FSR and ANR, and XeSS with the optical-flow
     // source (2026-11-13; VFG estimates its own motion). A global control kept in shell
@@ -513,6 +548,7 @@ struct EnhancementSettings {
     // chosen one would miss its refresh or the budget (LivePresentationTiming.h).
     // A global control kept in shell preferences.
     bool vfgAutoRegulate=false;
+    bool fgSmooth=false;
     // PushFPS "自适应倍率": the multiplier is a ceiling and each source pair uses the
     // one whose output lands closest to the target (engine/PushAdaptiveFg.h). Changes
     // only the per-pair multiplier, never the graph, so it is left out of the
@@ -523,6 +559,8 @@ struct EnhancementSettings {
     bool pacingRepair=false;
     // PushFPS "实时 HUD 锁定": a per-pixel HUD mask found every frame, kept out of
     // frame generation (pipeline/PushHudLock.h).
+    bool fgBorderGuard=false;
+    bool fgAntiFlicker=false;
     bool hudLock=false;
     ContentRate content=ContentRate::Transport;
     AudioSyncMode audioSync=AudioSyncMode::Automatic;
@@ -558,12 +596,19 @@ struct EnhancementSettings {
         if(!sr){active.srTarget=defaults.srTarget;active.videoSrQuality=defaults.videoSrQuality;active.srMotion=defaults.srMotion;}
         // The DLSS SR model serves every DLSS SR pass, the second of a double SR too.
         if(!usesDlaa()&&(!sr||(videoSrQuality!=0&&!(dualSrEnabled&&dualSrQuality==0))))active.dlssSrModel=defaults.dlssSrModel;
-        if(!sr||!dualSrEnabled){
+        if(!sr||(videoSrQuality!=kVideoSrFsr&&!(dualSrEnabled&&dualSrQuality==kVideoSrFsr))){
+            active.fsrSrVersion=defaults.fsrSrVersion;active.fsrSrSharpness=0;
+        }
+        if(!sr||(!nativeNgxVideoSr(videoSrQuality)&&!(dualSrEnabled&&ngxVideoSr(dualSrQuality))))active.vsrStrength=defaults.vsrStrength;
+        if(deblurVideoSr(videoSrQuality))active.srTarget=defaults.srTarget;
+        if(!sr||!dualSrEnabled||deblurVideoSr(videoSrQuality)||deblurVideoSr(dualSrQuality)){
             active.srPrescale=defaults.srPrescale;
             active.dualSrEnabled=false;active.dualSrTarget=defaults.dualSrTarget;active.dualSrQuality=defaults.dualSrQuality;
         }
         // The supersample shrink belongs to a single RTX Video SR pass.
-        if(!sr||!rtxVideoSr(videoSrQuality)||dualSrEnabled)active.srOutput=defaults.srOutput;
+        if(!sr||!rtxVideoSr(videoSrQuality)||dualSrEnabled||deblurVideoSr(videoSrQuality))active.srOutput=defaults.srOutput;
+        // Smart SR runs with one standard RTX Video SR pass and no supersample shrink.
+        if(!sr||!ngxVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
         if(multiplier<=1){
             active.frameGenerationBackend=defaults.frameGenerationBackend;active.vfgQuality=defaults.vfgQuality;
             active.fgMotion=defaults.fgMotion;active.fgStrictAdmission=defaults.fgStrictAdmission;
@@ -572,6 +617,7 @@ struct EnhancementSettings {
         for(size_t i=0;i<active.additionalColors.size();++i)
             if(i>=additionalColorCount||!additionalColors[i].enabled)active.additionalColors[i]={};
         if(!videoHdr.enabled)active.videoHdr=defaults.videoHdr;
+        if(!videoDenoiseEnabled)active.videoDenoise={};
         active.antiAlias=antiAlias.active();
         for(size_t i=0;i<active.additionalAntiAlias.size();++i)
             active.additionalAntiAlias[i]=i<additionalAntiAliasCount?additionalAntiAlias[i].active():AntiAliasSettings{};
@@ -594,15 +640,24 @@ struct EnhancementSettings {
             (sr&&temporalSr()&&motionUsesFlow(srMotion))||
             (multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend));
         if(!flowUsed){active.flow=defaults.flow;active.opticalFlowBackend=defaults.opticalFlowBackend;active.amdFlowHalfResolution=defaults.amdFlowHalfResolution;}
+        if(!flowUsed||opticalFlowBackend!=OpticalFlowBackend::Nvidia)active.nvidiaFlowGrid=defaults.nvidiaFlowGrid;
+        if(!flowUsed||opticalFlowBackend!=OpticalFlowBackend::AmdFidelityFx||multiplier<=1)active.amdFlowObject=false;
         // Every frame generation that takes its motion from optical flow reads the refined
         // vectors (DLSS, FSR, ANR; XeSS only with the optical-flow source; never VFG).
         if(!(multiplier>1&&motionUsesFlow(fgMotion,frameGenerationBackend)))
             active.fgMotionRefine=defaults.fgMotionRefine;
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Dlss))active.dlssgLite=defaults.dlssgLite;
         if(!(multiplier>1&&frameGenerationBackend==FrameGenerationBackend::Vfg))active.vfgAutoRegulate=defaults.vfgAutoRegulate;
+        if(multiplier<=1||frameGenerationBackend!=FrameGenerationBackend::Vfg||!vfgUsesMedium(vfgQuality))
+            active.vfgFlowResolution=defaults.vfgFlowResolution;
+        if(multiplier!=2||frameGenerationBackend!=FrameGenerationBackend::Vfg||content!=ContentRate::Capture60To30)
+            active.fgSmooth=false;
         if(!(multiplier>2))active.fgAdaptive=defaults.fgAdaptive;
         if(!(multiplier>1))active.pacingRepair=defaults.pacingRepair;
         // XeSS generates inside its own presenter; HUD Lock works on graph frame generation.
+        if(multiplier<=1||frameGenerationBackend==FrameGenerationBackend::XeSS){
+            active.fgBorderGuard=false;active.fgAntiFlicker=false;
+        }
         if(!(multiplier>1&&frameGenerationBackend!=FrameGenerationBackend::XeSS))active.hudLock=defaults.hudLock;
         return active;
     }
@@ -616,6 +671,8 @@ struct EnhancementSettings {
     bool sameVideoConfiguration(const EnhancementSettings& other) const {
         auto video=activeVideoSettings();const auto target=other.activeVideoSettings();
         video.revision=target.revision;
+        video.vsrStrength=target.vsrStrength;
+        video.fsrSrSharpness=target.fsrSrSharpness;
         video.audioSync=target.audioSync;
         video.audioOffsetMs=target.audioOffsetMs;
         // Capture flip is applied per sample on the source's callback thread;
@@ -642,6 +699,7 @@ struct EnhancementSettings {
         }
         video.videoHdr=target.videoHdr;
         video.videoHdr.enabled=videoHdr.enabled;
+        video.videoDenoise=target.videoDenoise;
         // Anti-aliasing thresholds and history weights are uniforms; the method,
         // tier and temporal mode decide which passes exist.
         if(video.antiAlias.sameStructure(target.antiAlias))video.antiAlias=target.antiAlias;
@@ -684,7 +742,7 @@ struct EnhancementSettings {
         if(!range(model.intensity,1)||!range(model.tone,1)||!range(model.structure,1))return "model parameter out of range";
         if(model.skin!=-1&&!range(model.skin,2))return "skin parameter out of range";
         if(model.style<0||model.style>2||model.autoMask<0||model.autoMask>1||model.uiCorrection<0||model.uiCorrection>1)return "invalid experimental parameter";
-        if(!range(residual.total,5)||!residual.correction.valid())return "NR residual/correction parameter out of range";
+        if(!range(residual.total,5)||!residual.correction.valid()||!residual.fineTune.valid())return "NR residual/correction parameter out of range";
         for(float v:{residual.darken,residual.brighten,residual.color,residual.luminance})if(!range(v,2))return "residual parameter out of range";
         if(nrLayerCount>nrLayers.size())return "too many NR instances";
         for(uint32_t i=0;i<nrLayerCount;++i){
@@ -694,7 +752,7 @@ struct EnhancementSettings {
                (n.model.skin!=-1&&!range(n.model.skin,2)))return "NR layer model parameter out of range";
             if(n.model.style<0||n.model.style>2||n.model.autoMask<0||n.model.autoMask>1||
                n.model.uiCorrection<0||n.model.uiCorrection>1)return "invalid NR layer experimental parameter";
-            if(!range(n.residual.total,5)||!n.residual.correction.valid())return "NR layer residual/correction parameter out of range";
+            if(!range(n.residual.total,5)||!n.residual.correction.valid()||!n.residual.fineTune.valid())return "NR layer residual/correction parameter out of range";
             for(float v:{n.residual.darken,n.residual.brighten,n.residual.color,n.residual.luminance})
                 if(!range(v,2))return "NR layer residual parameter out of range";
             if(!validNrRuntime(n.runtime))
@@ -704,6 +762,7 @@ struct EnhancementSettings {
         }
         if(nr&&nrLayerCount&&!activeNrLayerCount())return "enabled NR stack has no active layer";
         if(frameGenerationBackend<FrameGenerationBackend::Dlss||frameGenerationBackend>FrameGenerationBackend::PushFlow)return "invalid frame generation backend";
+        if(!validVfgMediumFlowResolution(vfgFlowResolution))return "invalid VFG flow resolution";
         if(vfgQuality>=kVfgQualityCount)return "invalid VFG quality";
         // The XeSS provider reports its own generated-frame ceiling at session
         // start; the engine clamps/rejects above it, so validation only guards
@@ -714,12 +773,17 @@ struct EnhancementSettings {
         if(fsrFrameGeneration(frameGenerationBackend)&&multiplier>2)return "AMD FSR frame generation supports up to 2X";
         if(frameGenerationBackend==FrameGenerationBackend::AmdFrc&&multiplier>2)return "AMD FRC supports 2X only";
         if(frameGenerationBackend==FrameGenerationBackend::PushFlow&&multiplier>4)return "PushFlow supports up to 4X";
+        if(uint32_t(fsrSrVersion)>=kFsrSrVersionCount)return "invalid FSR SR version";
+        if(fsrSrSharpness>100)return "invalid FSR sharpness";
+        if(!validNvidiaFlowGrid(nvidiaFlowGrid))return "invalid NVIDIA flow grid";
+        if(vsrStrength>100)return "invalid VSR strength";
         if(!validVideoSrQuality(videoSrQuality))return "invalid video SR quality";
         if(dlssSrModel>=kDlssSrModelCount)return "invalid DLSS SR model";
         if(!pipeline::validSrTarget(srTarget))return "invalid SR target";
         if(!pipeline::validSrPrescale(srPrescale))return "invalid SR prescale";
         if(!pipeline::validSrOutput(srOutput))return "invalid SR output";
-        if(!pipeline::validSrTarget(dualSrTarget)||!validVideoSrQuality(dualSrQuality))return "invalid second SR target or quality";
+        if(!pipeline::validSrTarget(dualSrTarget)||!validVideoSrQuality(dualSrQuality)||
+           (dualSrEnabled&&(dualSrQuality==kVideoSrNis||deblurVideoSr(dualSrQuality))))return "invalid second SR target or quality";
         if(opticalFlowBackend!=OpticalFlowBackend::Nvidia&&opticalFlowBackend!=OpticalFlowBackend::AmdFidelityFx&&opticalFlowBackend!=OpticalFlowBackend::GpuDis)return "invalid optical flow backend";
         if(multiplier<1||multiplier>(frameGenerationBackend==FrameGenerationBackend::Vfg?8u:6u))return "unsupported multiplier";
         // 0 = auto quality; explicit values are capped at 300 Mbps so a typo
@@ -729,6 +793,7 @@ struct EnhancementSettings {
         if(additionalColorCount>additionalColors.size())return "too many color instances";
         for(uint32_t i=0;i<additionalColorCount;++i)
             if(auto error=additionalColors[i].validate();!error.empty())return error;
+        if(!videoDenoise.valid())return "video denoise strength out of range";
         if(auto error=antiAlias.validate();!error.empty())return error;
         if(additionalAntiAliasCount>additionalAntiAlias.size())return "too many anti-aliasing instances";
         for(uint32_t i=0;i<additionalAntiAliasCount;++i)

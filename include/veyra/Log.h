@@ -61,8 +61,10 @@ public:
     static void diagnosticContext(diagnostics::DiagnosticEvent);
     void recordFrame(diagnostics::FrameTraceEvent event);
     std::pair<size_t,uint64_t> frameTraceSize();
+    std::vector<diagnostics::FrameTraceEvent> frameTraceTail(size_t limit);
 
 private:
+    void shutdown();
     bool rotateLocked(const char* reason);
     void writeSink(LogLevel level, const std::string& line);
     void flushSink();

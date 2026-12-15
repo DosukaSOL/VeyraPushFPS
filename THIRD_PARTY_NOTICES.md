@@ -396,6 +396,13 @@ never committed to source control and is not endorsed by NVIDIA.
 
 ## AMD FidelityFX Optical Flow
 
+The optional foreground refinement in `src/pipeline/AmdFlowPyramid.cpp`, its
+header and the AmdPyr, AmdPhase, AmdObject, AmdThinGrow and AmdMotionBlur
+shaders is adapted from elefterian's [Veyra issue 391](https://github.com/Likely7/Veyra-NRVideo/issues/391)
+object-8 patch `32bd05cbbfbe2454e6bc5a488d5e147394e0d90e` under GPL-3.0-only.
+The PushFPS integration uses fixed previous/current slots and preserves
+the original optical flow path when refinement is off or unavailable.
+
 FidelityFX SDK 1.1.4, upstream commit `c6efa6bf7f2027b3ec94f28578bb5965eabb9e55`, https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK . The optical-flow and DX12 backend libraries are statically linked. Copyright (C) 2024 Advanced Micro Devices, Inc.; MIT license, reproduced in the package's `licenses/AMD_FIDELITYFX_LICENSE.txt`. This is optical flow, not AMD NR or AMD super resolution.
 
 ## Microsoft Visual C++ Runtime
@@ -1317,3 +1324,153 @@ Linux OBS filter work is adopted from andreanjoes PR #96 at
 validates malformed cube LUTs, clears failed LUT selections, samples LUT texel
 centres and preserves premultiplied transparency. OBS's public colour-filter
 shader was consulted for the alpha contract; no OBS DLL is bundled here.
+
+### H01 · Veyra integration
+
+Adapted HudLockWeight.hlsli and HudLockUpdate.hlsl for the PushHudLock shaders. Motion proof occupies w, leaving z for the independent still rule. PushGpuTests covers stationary scenery, resumed movement and reset.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### H02 · Veyra integration
+
+Adapted the HudLock CPU pass, bounded StateTracker barriers, six HudLock shaders and HudLockGpuTests. EnhanceGraph now shares pre-generation textures with Crosshair Hold and Subtitle Hold, retaining the PushFPS still rule and the copy fallback for prediction or unsupported formats.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### H03 · Veyra integration
+
+Adapted the three PushOverlay shaders and SubtitleHold pass from Veyra as separate subtitle shaders and rules. Keep the original PushFPS reticle algorithm, shared inputs and sampled pixel counters. PushGpuTests exercises both lines and verifies the band boundary.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### X01 · Veyra integration
+
+Adapted the subtitle-only changes to the three SubtitleHold shaders, rules and pass, including the bounded VfgBackend input refresh in EnhanceGraph. The reticle and the optional still detector are unchanged.
+Source: Likely7/Veyra-NRVideo, commit b61e188c13944e12411510672425c8495e2d43db (GPL-3.0).
+
+### Veyra input and interface adaptations
+
+Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0. These are source adaptations only. No SDK, driver or runtime is included. Each commit records its full file list and changes.
+
+- C01 — Keep frame history across continuous capture clock corrections. Re-lock the PushFPS half-rate sampler and pacing repair on a clock change, keeping real stalls and backwards jumps as hard resets. Added correction, jitter and reverse-PTS cases. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+- C05 — Support native Y210 and P210 10-bit capture. Carry full-height 4:2:2 chroma through DirectShow, PushFPS picture comparisons, uploads, cache keys and HDR shaders. Added layout and FP16 colour cases. Source revisions: 0103cec1001f5147be50170b6b2ecd3fd37d3fb6.
+
+- C10 — Protect the lower edge of interlaced video during D3D11 to D3D12 decoding. Preserve the deinterlace option when opening media, detect picture timing from PTS and reserve four guarded NV12 rows for supported NVIDIA video processors. Keep the PushFPS interop ring and visible height. The raw capture card picker already distinguishes field order. Source revisions: ce9d21bef3c44c24e1d15a1c7e3034b6172e784d, 54f1fc41a83ec933466ffe174e54f520e5c9f8fc, 07cc2e15b9d998621579f8ba433e07061990888a, bbaa76303b34c3654371d796a671c31afdf693e8.
+
+- C03 — Isolate capture graph startup, recovery and teardown on a COM worker. Keep device references alive on the worker, reserve a single graph lease, and make driver result waits interruptible. Retain PushFPS recovery limits and clock fallback. Added a blocking mock driver test. Source revisions: 225bc8df79f1a8b62c90558725cb905ea6581bb9, 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+- C06 — Prefer capable DirectShow audio pins and expose HDMI LPCM layouts. Preserve the existing device suggestion, PCM recovery limit and bitstream route. Add bounded pin probing, explicit 5.1 and 7.1, scoped GC573 selection, persisted audio channels and UI status. Included selection and preference regressions. Source revisions: 8553375ac0306da3b3c5eeed5a94f41a76dc2bec, 75c19fee22964780024bf8a30ab0eb82a6c5f333, f0c2d62795e9501af1b54d1b45078ee83718ad4c.
+
+- C02 — Keep capture device and format queries in disposable helper processes. Use VeyraPushFPS.exe for device lists, formats and deferred surround queries. Limit process time and responses, discard outdated results and avoid joining a blocked future on exit. Added mock child failure, malformed response and timeout tests. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+- C04 — Save named capture profiles and restore by device identity. Revalidate the stored device, mode and audio endpoint before changing the current selection. Keep the PushFPS capture panel and guard missing inputs with a bridge regression test. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+### F01 · Veyra integration
+
+Adapted ScanoutTelemetry, FrameRateWindow, the PresentSink observation thread and timing tests. Retain the PushFPS peak trust policy, reset checks and measurement clock. VideoPresenter and EngineController expose independent DXGI rates through the QML bridge and dashboard.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F02 · Veyra integration
+
+Adapted DisplayLockedPacing, CudaSliceGuard, VFG producer and completion observations, and synthetic display-grid tests. VideoPresenter retains one deferred flip. The live scheduler preserves prediction, custom caps, provider-owned presentation and capture hand-offs.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F03 · Veyra integration
+
+Adapted the opt-in 60-to-30 long-pair policy and both settings surfaces. Preserve normal 2X playback and export, model timing, PushFlow prediction, and existing budget fallback.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+- U01 — Recover full-size presentation after a cancelled caption drag. Track the QML parent move loop and DPI deferral. Query Windows on a size mismatch to recover cancelled fullscreen transitions and verify the result with one-pixel stripes in the geometry test. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2, ee7af6da90ab18fdd40f21eb17a5e90ca3ba5d0a.
+
+- U02 — Remove the unused startup music path while keeping the PushFPS intro. Drop the Media Foundation startup player, both switches and the launch-only mute control. Keep the custom animation, skip behavior and the Steam depot exclusion. Source revisions: 079b7f622e81f2e395743eef20647235c1aaa4e2.
+
+- U04 — Pan the node canvas with a trackpad, hand tool or Alt and arrows. Preserve port dragging, marquee selection, editing focus and existing playback shortcuts. Store the hand tool in PushFPS preferences. Source revisions: 511e9c01d67184ab04abebabd0e3f2911d691753.
+
+- U06 — Select and encode CFR frames on a shared recording clock. Opt in to CFR before GPU conversion. Use frame indices for each PushFPS file part and replay, retain the VFR default and the stream and comparison paths, and test missed ticks and grid rounding. Source revisions: e3e8246d617b8aa4140c4474d57492ad0b3d07b1, a156aeb4923868aff02049fad0e1b0bb9af7b515.
+
+- U03 — Cycle compatible presets and frame multipliers and toggle super resolution. Use the bridge setters and backend choices, preserve existing PushFPS action bindings and guard text editing and fixed shell chords. Include wrap and multiplier selection tests. Source revisions: cb27a5295bff63dd4397374700cd26c84b82c42c, 05b38061f923e5e159888893ed51fd6d8071e151.
+
+- U05 — Add playlist controls and playback completion to PushFPS local control. Reuse the authenticated loopback API and its path-free request contract. Set or append the active file or a visible recent slot, clear and step the playlist, and expose counts and completion without names. Source revisions: 28e54b332ab3eccefbeb2f9364317579b7db5e55, 582589ac377be8685fd71537c7f14105c6f80b28.
+
+- U07 — Forward media launches to the current PushFPS profile. Adapt the profile mutex and bounded Win32 message handoff to PushFPS. Keep isolated data directories, protocol and worker modes, decline a busy owner with exit 3 and avoid any new control listener or process termination. Source revisions: 28e54b332ab3eccefbeb2f9364317579b7db5e55, 72cc016119cd57d9193d82a74784c6e3e9e20af0, 260f562aedc422be787ee514d207ab47015d4b9f.
+
+- X02 — Import IPTV playlists and browse channels in the PushFPS player. Adapt the local Veyra main M3U parser, channel groups, refresh, stream-header handling and Windows DPAPI storage to PushFPS. Preserve local control slots and partner playback controls. Keep subscription paths out of generated titles and network errors. Source revisions: 7a2919b6d18f4f66aed8e5c1376a0cb1ee10f8ab.
+
+### F04 · Veyra integration
+
+Adapted CaptureGraphPreparation, private D3D12 initialization fences, the pre-input ring handoff and the exact settings gate. Keep PushFPS in charge of queue choice, synchronous rollback and presenter opening. Skip background creation when two graphs would compete for NGX, the swapchain format would change or the device budget is low.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F05 · Veyra integration
+
+Ported the High + Medium 3X budget decision and bounded recovery probes to PushFPS. The secondary model uses the existing memory check. Auto-regulation stays opt-in and the status reports the tier used.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+### F07 · Veyra integration
+
+Adapted the native Medium model motion-resolution selector only. Scope the process and UCRT values to model creation, serialize concurrent loads, restore the previous values, and retry with the original configuration. High is unchanged.
+Source: Likely7/Veyra-NRVideo, commit 079b7f622e81f2e395743eef20647235c1aaa4e2 (GPL-3.0).
+
+## Console streaming changes from Veyra-NRVideo
+
+Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0, with the existing chiaki-ng AGPL-3.0 terms for Remote Play. The individual commits list the affected paths. No vendor binaries are included.
+
+- S01 (`93d3b844d9b2933370e1e41bc366fc3aae15edd7`). Adapt Shawn’s standby probe and cancellable wake to the existing source opening generation, PushFPS pairing, microphone and controller flow.
+
+- S02 (`0ed32c8671036c96acda201e81ac51ff8467330e`). Guard the Chiaki display callback and validate message lengths. Classify request failures from numeric status and known stages while retaining PushFPS retry timing, microphone ownership and join-before-release teardown.
+
+### PSN remote streaming adapter (PR #262)
+
+`src/ui/PsnService.cpp` uses the public client identity, OAuth scopes, authorization/token endpoints and device-list JSON contract from chiaki-ng at `0e16950165f06e5c3291537c2eeba6e852be7120` (`gui/include/psnaccountid.h`, `gui/src/psnaccountid.cpp`, `gui/src/psntoken.cpp`, `lib/src/remote/holepunch.c`). Upstream credits the Account ID script to grill2010. Authentication state validation, Qt asynchronous requests, Windows DPAPI storage and UI integration were implemented for Veyra-NRVideo. This port reuses the existing PushPsnSignIn client identity and adapts the socket-ownership patch to PushFPS’s existing receive buffer. The existing Chiaki AGPL-3.0-only/OpenSSL-exception attribution applies to the combined program and derived protocol work. Additional cancellation patches under `scripts/remoteplay/patches/` retain that same license; exact pins and patch provenance are recorded in `dependency-lock.json`. No user credential, NVIDIA SDK or runtime binary is included in the Git changes.
+
+- S03 (`ee09a5f89cabf85cc69a271fbc1a0e50abed2122`, `079b7f622e81f2e395743eef20647235c1aaa4e2`). Add the PR #262 PSN session service with DPAPI storage, token refresh, isolated LAN pairing and cancellable transport. Preserve PushFPS microphone handling, controller polling and the existing Takion receive-buffer patch.
+
+- S04 (`6f371e48b055f463b0a29772fda12c61129cd2d0`). Adapt PRs #527 and #516 to PushPadRemap. Bind a paddle to touchpad click, optionally omit touch positions, and map calibrated gyro data to the right stick on PS5-only polls. Preserve normal remapping, focus loss, pad choice and Xbox input.
+
+- S05 (`3fe5d2ae0069cab55fb449d872dbe0b0ce9de9f0`, `d020bdcc6904585398ff1a291b8862d27f4e15a9`, `4dc25b559522612c3c7eb4e4833ded6cfe7d1ebe`, `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`). Preserve both key slots and existing PushFPS walk profiles. Add opt-in driving controls, manual F6 switching, debounced PS5 trigger detection and hold-to-calibrate F7 with focus-loss cleanup.
+
+- S06 (`1c498d49a782c8e9dee448f2e5ed672dce5ff92d`, `0be0a3520734177054454a45f5724ee4f843b35f`, `905eb1baf420e0d79f18a6d8f4ef4a4be2e1553c`). Attach a cancellable, generation-scoped native control session only on request from a running capture. Skip copying access units, decoding and playing Xbox media. Keep PushFPS registration, physicality, input mixing and video size choices, and mask protocol test bytes for MSVC.
+
+- S07 (`912334bc64ee3195fdd72cdaf1fec0f798821427`, `7eb12e9531cea0699ba86d23572e1bf84bb2dc00`, `d7daa6a6194b2654e8385fabc56cbf19ee3c1c77`, `69c922ab5ccab6014795a8d37173ac1d35a5a5cf`, `866ebedbd0663aa7c909aafbf31bc9f67110b837`, `f84639575573b71ad78b806fa8991564086dbb99`, `085056bbdfaf7293f6023ba013680af7a8ff05e9`). Keep token renewal in the cancellable keepalive worker. Add RTP statistics, bounded loss recovery before depacketization and keyframe timeouts. Preserve controller registration. Check wraparound, duplicates, late packets and decode ordering before handing a frame to the decoder.
+
+### Optional Xbox V2 transport
+
+PushFPS keeps the native Xbox transport as the default. The optional WebView2 path
+uses the MIT-licensed XStreaming-player JavaScript tracked in Veyra-NRVideo.
+The source is Geocld/XStreaming-player 0.3.4 at 8e178aef067ec31625311865e5ee51a6924823e2
+with Veyra's player changes. See resources/xbox-player/README.md for provenance,
+including the WebRTC encoded transforms, gamepad bridge, ICE and stall fixes.
+The SDK is external. The browser runtime is provided by the system.
+See licenses/xbox/webview2.txt for the static loader terms and
+licenses/xbox/veyra-xbox-player.js.LICENSE.txt for the player, events and three.
+
+- S08 (`085056bbdfaf7293f6023ba013680af7a8ff05e9`, `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`, `f0c2d62795e9501af1b54d1b45078ee83718ad4c`, `079b7f622e81f2e395743eef20647235c1aaa4e2`). Add the optional WebView2 host, MIT XStreaming-player script, HQ requests and stream selection. Adapt V2 to the PushFPS decoder, 4 ms controller mixer and 1440p request. Use native V1 for HDMI controls and when the WebView2 SDK or runtime is absent. The SDK stays outside Git.
+
+- S09 (`9a5e50abaf24755755bb4617998cf487b75696eb`, `4bd4dcad9595b0a8236420c595909b5e47e925a2`). Keep four-channel audio on the unique DualSense endpoint. Route haptics to rate-limited motor envelopes after endpoint loss or a failed write, defer to legacy rumble, and retry native audio after device changes. Keep PushFPS pad selection, focus and calibration behavior, and update the boundary fixture to exercise its ControllerQueue.
+
+## Picture enhancements from Veyra
+
+Ported from [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo) under GPL-3.0. The per-change commit records list the adapted files. No runtime or model is included.
+
+- Filter presentation and graph reductions with Lanczos-2 AA (`f5c56a58`).
+- Offer opt-in 8-bit IPTV HLG detection through the decoded first frame (`12dbba2e`).
+- Support dual SDR and HDR screenshots with live-frame readback (`afed5ec5`, `96e9ae74`, `d488ec2e`).
+- Upsample Dolby Vision EL and guard HDR expansion with measured peaks (`87eb513f`, `d9db3fb9`, `20f6d31c`, `30130287`).
+- Guard shared motion and GPU context lifetimes during effect changes (`b1ef63aa`).
+- Add per-frame bilateral luma and chroma denoising to both editors (`72616fa3`, `cc20d5d3`).
+- Detect and reverse one or two scaling passes before RTX Video SR (`85c0f3e0`, `b243d8f5`, `1858b020`, `0ef42163`).
+- Integrate Intel XeSS upscaling without changing NIS preset IDs (`cf68fcaa`, `1daf4093`).
+- Run AMF HQ video scaling on AMD in either SR pass (`41373ef1`, `b9a63401`, `2f8125de`).
+- Expose 1:1 RTX Deblur and native model strength when VSR supports it (`5fc96216`, `28348abe`, `a5934c85`, `bef12e38`).
+- Select FidelityFX SR providers and expose optional SDK RCAS (`df8af568`, `e2da5a4c`).
+- Add per-layer NR residual controls with switchable recipes and undo (`dbb1ed8e`).
+- Negotiate NVOF grids and opt into AMD foreground motion refinement (`2f8125de`, `54f1fc41`, `dbb1ed8e`).
+- Repair generated frame borders and reduce flicker with separate opt-in filters (`fa020ac4`, `104089a5`, `59b5c4b9`, `720af91a`, `079b7f62`).
+
+## Frame generation and load diagnostics from Veyra-NRVideo
+
+Source: [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo), GPL-3.0. The individual commits list the affected paths. No vendor binaries are included.
+
+- F08 (`89cd2c3bb7e4f534f57ee950c97f7b8f2ab5df53`). Use the optional runtime only when requested and present. Skip compatibility providers for native Ada 2x performance requests and retry the standard runtime once on NGX or frame generation rejection. Preserve stock runtime selection on RTX 30 and higher Ada multipliers. Keep existing export behavior.
+
+- F09 (`5e181e8e2c6c4c957144536fcdf5d4c7f6ae9a66`, `9eec2efbcf6b8a516efbb577c4189bf49ce17578`). Evaluate timestamped PushFPS load counters and DXGI observations at the existing status cadence. Warn on sustained saturation, slow scanout or persistent fullscreen composition. Discard stale samples and suppress repeat notices through recovery. Keep all priority, effect and multiplier choices under user control.
+
+- F10 — Add a private frame timeline to the existing PushFPS performance report. Use the active session trace to report relative Present timing, cadence gaps, FG scheduling decisions and per-stage GPU timings. Preserve the original key order, omit missing samples and bound the clipboard JSON to 48 KiB. No log text, paths, absolute timestamps or uploads. Source revisions: 19e11bcdad6720bcb76e7c99fdfa4323e5d39054, 9fd7c244bf2f21a39f5421b8e4291abab74b8c6e.

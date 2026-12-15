@@ -12,6 +12,8 @@
 #include "veyra/engine/PushResponse.h"
 #include "veyra/engine/PushCrashNote.h"
 #include "veyra/engine/PushPerfReport.h"
+#include "veyra/diagnostics/PushFrameTimeline.h"
+#include "veyra/Log.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -175,6 +177,11 @@ QString QmlPlayerBridge::pushPerformanceReport() const {
         f.pushFlowResponse = s.pushFlowPredict != "on" ? "needs-predict" : engine::response::observer().sticksSeen() == 0 ? "no-stick" : "on";
         f.pushFlowResponseEnough = fit.enough; f.pushFlowResponseFollows = fit.follows; f.pushFlowResponseDelayMs = fit.delayMs;
         f.pushFlowResponseGainX = fit.gainX; f.pushFlowResponseGainY = fit.gainY; f.pushFlowResponseExplained = fit.explained;
+    }
+    if (f.playing && s.sessionId && flow.latest.sessionId == s.sessionId) {
+        // Snapshot only on request. All analysis runs outside the trace lock.
+        return QString::fromStdString(diagnostics::pushFrameReport(
+            f, Logger::instance().frameTraceTail(4096), flow.latest));
     }
     return QString::fromStdString(engine::perfreport::json(f));
 }

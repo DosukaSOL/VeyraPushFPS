@@ -1,5 +1,6 @@
 #pragma once
 #include "veyra/pipeline/FramePacket.h"
+#include "veyra/gfx/ScanoutTelemetry.h"
 #include <windows.h>
 #include <atomic>
 #include <mutex>
@@ -10,6 +11,8 @@
 #include <memory>
 #include <optional>
 #include "veyra/engine/EnhancementSettings.h"
+// IptvHlgMode: the "HLG auto-detect" level carried in PlayerOptions.
+#include "veyra/source/FileColorOverride.h"
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/PresentationSettings.h"
 #include "veyra/diagnostics/FrameMetrics.h"
@@ -22,10 +25,12 @@
 #endif
 #ifdef VEYRA_ENABLE_XBOX
 #include "veyra/source/XboxSessionSource.h"
+#include "veyra/engine/XboxControllerSession.h"
 #endif
 #include "veyra/media/AudioTrack.h"
 #include "veyra/media/NetworkSettings.h"
 #include "veyra/sink/VideoEncoder.h"
+#include "veyra/sink/ImageExportSink.h"
 #include "veyra/engine/ExportOptions.h"
 #include "veyra/engine/LiveRecorder.h"
 #include "veyra/engine/PushHudSampler.h"
@@ -62,13 +67,13 @@ struct PlayerOptions { bool nr=false,sr=false,fg=false,realtime=true; uint32_t f
     std::wstring audioPath;
     // "HLG auto-detect" (issue #350). Off by default; on means a BT.2020 NCL stream
     // above 8 bits with no declared transfer is read as HLG.
-    bool iptvHlgCompatibility = false;
+    source::IptvHlgMode iptvHlgMode = source::IptvHlgMode::Off;
     EnhancementSettings snapshot()const{auto s=settings;s.nr=nr;s.sr=sr;s.multiplier=fg?fgMultiplier:1;s.nrPolicy=realtime?(settings.nrPolicy==pipeline::NrSizePolicy::Native?pipeline::NrSizePolicy::Realtime:settings.nrPolicy):pipeline::NrSizePolicy::Native;return s;}
     static PlayerOptions from(EnhancementSettings s,std::optional<ChainRuntimeOrder> order=std::nullopt,const PlayerOptions* keep=nullptr){
         PlayerOptions o;o.nr=s.nr;o.sr=s.sr;o.fg=s.multiplier>1;o.fgMultiplier=std::max(2u,s.multiplier);o.realtime=s.nrPolicy!=pipeline::NrSizePolicy::Native;o.settings=s;o.nodeOrder=order;
         // Per-open state that EnhancementSettings does not carry: a rebuild would
         // otherwise drop the DASH audio address and the site's request headers.
-        if(keep){o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;o.iptvHlgCompatibility=keep->iptvHlgCompatibility;}
+        if(keep){o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;o.iptvHlgMode=keep->iptvHlgMode;}
         return o;}
 };
 enum class TransportState { Empty, Opening, Playing, Paused, Ended, Stopping, Failed };
@@ -90,12 +95,20 @@ struct PlayerSnapshot {
     std::wstring vramInjected;
     std::wstring status=L"请打开视频或图片";
     // Set only after the encoder has finished. The actual extension can differ
-    // from the request (HDR screenshots are JXR); no UI-thread file polling.
+    // from the request (e.g. HDR-only JXR); when dual SDR+HDR mode saves both,
+    // savedFrameSecondaryPath carries the companion .jxr path.
     std::wstring savedFramePath;
+    std::wstring savedFrameSecondaryPath;
+    bool savedFrameConvertedToSdr=false;
     EnhancementSettings desired,applied;bool applying=false;
     bool nrActive=false,srActive=false,fgActive=false;
     bool nrAutoActive=false;
     uint32_t nrAutoPercent=0,nrAutoWidth=0,nrAutoHeight=0;
+    // Smart SR: the preview graph detects the render extent; settled once a verdict
+    // held for three probes; the extent SR enlarges (zero: the ordinary SR path).
+    // Blocked: switched on, but a stage ahead of SR changes the picture.
+    bool smartSrActive=false,smartSrSettled=false,smartSrBlocked=false;
+    uint32_t smartSrWidth=0,smartSrHeight=0;
     std::wstring nrAutoStatus;
     // NR inference reuse: whether the preview graph runs it, whether Auto
     // chooses the level, the level (0 infers every frame, 1/2/3 reuse one
@@ -172,6 +185,7 @@ struct PlayerSnapshot {
     std::vector<uint8_t> posterRgba;
     uint32_t posterWidth=0,posterHeight=0;
     diagnostics::FrameMetrics metrics;
+    gfx::ScanoutTelemetry scanout; // DXGI retirement observations. Never substitute the Present rate here.
     std::optional<double> submissionFps;
     std::optional<double> submissionLow1Fps; // 1% low of the presents, as an overlay reports it
     uint32_t flowPerf=0;int contentFps=0;
@@ -205,6 +219,7 @@ struct PlayerSnapshot {
     // PushFPS: Present call to the vblank that showed the frame (milliseconds, -1 unknown), and how the
     // picture reaches the screen: 0 composed by the desktop, 1 an overlay plane, 2 directly, -1 unknown.
     double presentToScanoutMs=-1,presentToScanoutP95Ms=-1;int compositionMode=-1;
+    int64_t displaySampleMs=-1; // steady clock of the last measured DXGI interval
     uint64_t captureRateSkipped=0,processedCompleted=0;
     bool captureHalfRate=false;
     bool captureSampledBlack=false; // Sparse CPU-source samples, not no-signal detection.
@@ -224,6 +239,7 @@ struct PlayerSnapshot {
     double playbackRate=1; // requested file-preview transport rate; separate from measurement
     bool fgBudgetLimited=false,xessGenerationSuppressed=false;
     unsigned previewFgMultiplier=0;
+    bool vfgMixedFallback=false;
     // Live FG output hint (DisplayFgBudget.h), never applied automatically:
     // 0 = the output fits the panel, 1 = suggest turning generation off,
     // otherwise the suggested lower multiplier. Refresh and content rate are
@@ -243,7 +259,7 @@ struct PlayerSnapshot {
     int fgMultiFrameMax=0;
     bool fgCapabilityKnown=false;
     // DLSS-G performance mode of the active graph (EnhanceGraph::dlssgLiteState):
-    // 0 not requested, 1 active, 2 runtime missing, 3 GPU keeps the default runtime.
+    // 0 not requested, 1 active, 2 runtime missing, 3 GPU requires stock, 4 rejected, using stock.
     uint32_t dlssgLiteState=0;
     // XeSS frame-generation ceiling (generated frames; 1 = stock 2X, 3 = 4X).
     // 0 = no XeSS session has reported yet; the settings UI then falls back to
@@ -277,7 +293,7 @@ public:
     bool idle()const;
     bool prewarmEnhancement(EnhancementSettings,unsigned width=1920,unsigned height=1080);
     void setEnhancementPrewarmEnabled(bool);
-    bool requestSettings(EnhancementSettings,std::optional<ChainRuntimeOrder> = std::nullopt,uint64_t* acceptedRevision=nullptr);
+    bool requestSettings(EnhancementSettings,std::optional<ChainRuntimeOrder> = std::nullopt,uint64_t* acceptedRevision=nullptr,bool* changed=nullptr);
     // PushFPS: something outside the settings that shapes the graph has changed (PushFlow's motion size,
     // pushflow/PushFlowMotion.h). The current settings get a new revision, so the run loop describes the
     // graph again and rebuilds it if the description differs, exactly as after a settings change.
@@ -323,8 +339,12 @@ public:
 #ifdef VEYRA_ENABLE_XBOX
     void openXbox(HWND, source::XboxConnectDesc, PlayerOptions);
     // Pad and rumble for the running Xbox session; no-ops when none is streaming.
-    void xboxController(const remoteplay::ControllerState&);
-    remoteplay::ControllerFeedback xboxFeedback();
+    bool startXboxControl(source::XboxConnectDesc);
+    void stopXboxControl() { xboxControl_.stop(); }
+    auto xboxControlStatus() const { return xboxControl_.status(); }
+    uint64_t xboxControlTarget() const { return xboxControl_.inputTarget(); }
+    void xboxController(const remoteplay::ControllerState&, uint64_t generation = 0);
+    remoteplay::ControllerFeedback xboxFeedback(uint64_t generation = 0);
 #endif
     void stop();
     void comparison(int mode,bool base,float split=.5f){comparisonMode_=mode;comparisonBase_=base;comparisonSplit_=std::clamp(split,0.0f,1.0f);}
@@ -340,7 +360,7 @@ public:
     void setCaptureAudioMonitoring(bool enabled);
     bool selectAudioTrack(uint64_t sessionId,int streamIndex);
     void seek(double seconds){if(!std::isfinite(seconds)||seconds<0)return;std::lock_guard lock(mutex_);snapshot_.seekTarget=seconds;++snapshot_.seekRequested;seekSeconds_.store(seconds);}
-    void saveFrame(const std::wstring& path);
+    void saveFrame(const std::wstring& path, sink::HdrScreenshotMode hdrMode=sink::HdrScreenshotMode::AutoSdr);
     void startExport(const std::wstring& input,const std::wstring& output,PlayerOptions,bool hevc);
     PlayerSnapshot snapshot()const;
     // Live recording of the processed picture and the played sound
@@ -412,9 +432,12 @@ private:
     std::jthread controlThread_; // started on first use; joined (bounded) in the destructor
 #endif
     std::shared_ptr<source::MoonlightSessionSource> activeMoonlight_;
-    std::shared_ptr<source::XboxSessionSource> activeXbox_;
+    std::shared_ptr<source::IXboxSource> activeXbox_;
+    XboxControllerSession xboxControl_;
+    std::shared_ptr<source::IXboxSource> xboxInputSession(uint64_t generation) const;
     PreviewView previewView_;
     std::wstring savePath_;
+    sink::HdrScreenshotMode saveHdrMode_=sink::HdrScreenshotMode::AutoSdr;
     // Live recorder: every session's presenter records into it; it owns its
     // encoder and writer threads. Created before the engine thread starts.
     std::unique_ptr<LiveRecorder> recorder_=std::make_unique<LiveRecorder>();
@@ -448,6 +471,7 @@ private:
     std::condition_variable wake_;std::function<void()> pending_;bool shutdown_=false,busy_=false;
     // Owner-thread stall detection (field logs(15)); created before worker_ starts.
     std::unique_ptr<EngineWatchdog> watchdog_;
+    std::unique_ptr<class CaptureDriverWorker> captureDriver_; // playback owner only
     std::condition_variable dispatchDone_;bool dispatchExited_=false; // mutex_
     std::wstring hangPreviousStatus_; // mutex_
     EnhancementSettings desired_;uint64_t nextRevision_=1;

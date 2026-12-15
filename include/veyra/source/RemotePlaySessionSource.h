@@ -15,7 +15,7 @@ namespace veyra::source {
 class RemotePlaySessionSource final : public IFrameSource {
 public:
     ~RemotePlaySessionSource() override { close(); }
-    bool connect(RemotePlayConnectDesc desc);
+    bool connect(RemotePlayConnectDesc desc, const std::atomic<bool>* canceled=nullptr);
     // True while the owner loop, including its reconnect retries, still runs.
     bool alive() const { return alive_.load(); }
     bool failed() const { std::lock_guard lock(mutex_); return failed_; }

@@ -382,21 +382,6 @@ VPage {
                         }
                         // This saved switch controls future launches. The corner button
                         // stops only the current launch and leaves this preference intact.
-                        // The startup music: the file Veyra's runtime package installs (Main.qml musicOn).
-                        VRow {
-                            label: qsTr("启动音乐")
-                            hint: typeof vyMusic !== "undefined" && vyMusic.available
-                                  ? qsTr("每次启动播放一次，动画结束后继续；此开关会保存，角落按钮仅停止本次")
-                                  : qsTr("未找到音乐文件：程序目录下的 media/startup-music.mp3")
-                            VSwitch {
-                                objectName: "set-intro-music"
-                                checked: veyra.preferences.introMusic === true
-                                onToggled: checked => {
-                                    veyra.setPreference("introMusic", checked)
-                                    if (!checked && typeof vyMusic !== "undefined") vyMusic.pause()
-                                }
-                            }
-                        }
                     }
                     VH3 { text: qsTr("窗口与操作"); Layout.topMargin: 6 }
                     VGroup {
@@ -866,8 +851,30 @@ VPage {
                             VButton { objectName: "set-readtext-open"; text: qsTr("打开"); onClicked: veyra.navigate("readtext") }
                         }
                         VRow {
+                            label: qsTr("HDR 截图格式")
+                            hint: veyra.hdrScreenshotMode === "both"
+                                  ? qsTr("HDR 画面同时保存色调映射后的 PNG（便于分享）与无损 JPEG XR（保留 HDR 亮度）；SDR 画面仍存 PNG。")
+                                  : veyra.hdrScreenshotMode === "hdr"
+                                    ? qsTr("HDR 画面仅保存无损 JPEG XR（.jxr）；SDR 画面仍存 PNG。")
+                                    : qsTr("HDR 画面自动经 BT.2390 色调映射保存为 PNG，方便直接分享与预览；SDR 画面仍存 PNG。")
+                            VSeg {
+                                objectName: "set-hdr-screenshot-mode"
+                                options: [
+                                    { id: "sdr", label: qsTr("自动转 SDR") },
+                                    { id: "both", label: qsTr("同时保存 SDR + HDR") },
+                                    { id: "hdr", label: qsTr("仅保存 HDR") }
+                                ]
+                                current: veyra.hdrScreenshotMode
+                                onPicked: id => veyra.setPreference("hdrScreenshotMode", id)
+                            }
+                        }
+                        VRow {
                             label: qsTr("截图保存位置")
-                            hint: veyra.screenshotDirectory + qsTr("（SDR 存 PNG，HDR 存 JPEG XR）")
+                            hint: veyra.screenshotDirectory + (veyra.hdrScreenshotMode === "both"
+                                  ? qsTr("（HDR 同时存 PNG + JPEG XR）")
+                                  : veyra.hdrScreenshotMode === "hdr"
+                                    ? qsTr("（SDR 存 PNG，HDR 存 JPEG XR）")
+                                    : qsTr("（默认存 PNG，HDR 自动转 SDR）"))
                             RowLayout {
                                 spacing: 6
                                 VButton { text: qsTr("打开"); ghost: true; onClicked: veyra.openScreenshotDirectory() }
@@ -1073,8 +1080,21 @@ VPage {
                             }
                         }
                         VRow {
+                            label: qsTr("录制帧率模式")
+                            hint: qsTr("恒定帧率供剪辑软件使用。缺帧时重复上一画面；下次录制生效。")
+                            VSeg {
+                                objectName: "set-reccfr"
+                                options: [{ id: "vfr", label: "VFR" },
+                                          { id: "cfr", label: "CFR" }]
+                                current: veyra.preferences.recordCfr === true ? "cfr" : "vfr"
+                                onPicked: id => veyra.setPreference("recordCfr", id === "cfr")
+                            }
+                        }
+                        VRow {
                             label: qsTr("录制帧率")
-                            hint: qsTr("跟随显示可录到补帧后的画面；限速则按该帧率抽帧")
+                            hint: veyra.preferences.recordCfr === true
+                                  ? qsTr("恒定帧率按所选帧率录制。跟随会在录制开始时确定帧率，并在当前录制段内保持固定。")
+                                  : qsTr("跟随显示可录到补帧后的画面；限速则按该帧率抽帧")
                             VSeg {
                                 objectName: "set-recfps"
                                 options: [{ id: "0", label: qsTr("跟随") }, { id: "30", label: "30" }, { id: "60", label: "60" }, { id: "120", label: "120" }]
@@ -1908,6 +1928,10 @@ VPage {
                                 { id: "readText", a: qsTr("读取画面上的文字"), note: qsTr("打开后立即读取；窗口开着时再按一次，读现在的画面") },
                                 { id: "latencyOverlay", a: qsTr("显示 / 隐藏延迟读数"), note: qsTr("全屏时也能用，不用退出全屏") },
                                 { id: "compareClip", a: qsTr("开始 / 停止对比片段"), note: qsTr("按 设置 → 录制 里对比片段的布局和长度录制；再按一次停止") },
+                                { id: "presetNext", a: qsTr("下一个预设") },
+                                { id: "presetPrev", a: qsTr("上一个预设") },
+                                { id: "fgMultiplierCycle", a: qsTr("切换补帧倍率") },
+                                { id: "srToggle", a: qsTr("超分开关") },
                                 { id: "fgToggle", a: qsTr("开启 / 关闭补帧") },
                                 { id: "enhanceToggle", a: qsTr("开启 / 关闭 AI 画面增强") },
                                 { id: "micMute", a: qsTr("PS5 语音聊天：麦克风静音 / 打开"), note: qsTr("PS5 远程游玩开着“电脑麦克风”时；鼠标和键盘交给主机时也能用") },
@@ -2380,7 +2404,7 @@ VPage {
                         VRow {
                             objectName: "set-perfreport"
                             label: qsTr("性能报告")
-                            hint: qsTr("复制这次播放的实际数据：显卡和驱动、设置、游戏帧率、补出的帧率和软件延迟。里面没有任何个人信息，可以附在反馈或硬件报告里")
+                            hint: qsTr("复制显卡、驱动、设置、帧率和软件延迟。播放时附最近最多 120 帧的提交时序、卡顿标记与补帧决策。仅复制到本机剪贴板，不含路径或账号")
                             VButton { objectName: "set-perfreport-copy"; text: qsTr("复制"); onClicked: veyra.pushCopyPerformanceReport() }
                         }
                         // PushFPS: Check my setup (PushDiagnoseDialog.qml).

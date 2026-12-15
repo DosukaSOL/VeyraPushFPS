@@ -34,14 +34,32 @@ QString QmlPlayerBridge::srStageNote() const {
     const auto& plan = s.metrics.resolution;
     if (!s.running || !plan.output.valid() || plan.settingsRevision != s.applied.revision) return {};
     QStringList notes;
+    if(s.applied.sr&&(!engine::videoSrAvailableForSource(s.applied.videoSrQuality,s.image,s.capture)||
+        (s.applied.dualSrEnabled&&!engine::videoSrAvailableForSource(s.applied.dualSrQuality,s.image,s.capture))))
+        notes << tr("Intel XeSS 超分当前仅用于视频播放");
     if (plan.srPrescaleIneffective) notes << tr("第二次超分未执行：再次降低后的尺寸须小于基础超分结果及第二次目标。");
     if (plan.srOutputIneffective) notes << tr("超分后缩回未生效：超分须先放大画面，且缩回尺寸要小于超分结果。");
-    // Only the standard family restores a source already at the target size.
+    if(s.applied.sr&&engine::deblurVideoSr(s.applied.videoSrQuality)&&s.srActive&&!plan.srApplied)
+        notes << QStringLiteral("RTX Video SR · 1:1 AI Deblur · %1%").arg(s.applied.vsrStrength);
+    // The two Video Effects families only enlarge.
     if (s.applied.sr && engine::vfxVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
         notes << tr("高码率和流媒体只做放大：片源已达到目标尺寸，所以没有运行；同尺寸修复请用标准。");
     return notes.join(QStringLiteral("；"));
 }
 
+// Smart SR as the running graph has it: blocked by a stage ahead of SR, still
+// measuring, the render extent SR enlarges, or a source its sender did not upscale.
+bool QmlPlayerBridge::smartSrRunning() const { return impl_->snapshot.running && impl_->snapshot.smartSrActive; }
+QString QmlPlayerBridge::smartSrStatus() const {
+    const auto& s = impl_->snapshot;
+    if (s.running && s.smartSrBlocked)
+        return tr("超分之前有会改动画面的处理（NR、降噪、抗锯齿或美颜），智能超分未运行；请关闭，或移到超分之后。");
+    if (!s.running || !s.smartSrActive) return {};
+    if (s.smartSrWidth && s.smartSrHeight)
+        return tr("检测到渲染分辨率 %1x%2，按此还原后超分").arg(s.smartSrWidth).arg(s.smartSrHeight);
+    if (!s.smartSrSettled) return tr("正在检测渲染分辨率…");
+    return tr("画面不是放大输出，按原画面处理");
+}
 double QmlPlayerBridge::queuedFrames() const {
     // Valid output opportunities held by presenter jobs, not cumulative skips
     // and not the OS/display queue. Zero is meaningful only with a live window.
@@ -89,6 +107,7 @@ QVariantList QmlPlayerBridge::stageTimings() const {
     struct Row { const char* label; Stage stage; const char* color; };
     const Row rows[] = {
         {"输入", Stage::Color, "#A8A8B8"},
+        {"视频降噪", Stage::VideoDenoise, "#62CDB7"},
         {"抗锯齿", Stage::AaNode0, "#7FD4FF"},
         {"抗锯齿 2", Stage::AaNode1, "#A9E2FF"},
         {"人脸识别", Stage::BeautyDetect, "#FFB3D1"},
@@ -242,6 +261,7 @@ QVariantMap QmlPlayerBridge::nodeTimings() const {
             if (beauty < diagnostics::kTimedBeautyNodes) stage = diagnostics::beautyNodeStage(beauty);
             ++beauty;
             break;
+        case engine::EffectType::VideoDenoise: stage = Stage::VideoDenoise; break;
         case engine::EffectType::SuperResolution: stage = Stage::Sr; break;
         case engine::EffectType::VideoHdr:
             stage = Stage::VideoHdr;
@@ -334,6 +354,8 @@ void QmlPlayerBridge::startGpuSampler() {
                 samples.push_back({std::move(name), items[i].FmtValue.doubleValue});
             }
             impl->gpuUtil = pushGpuLoad(samples, luidKey);
+            impl->gpuSampleMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
         }
         PdhCloseQuery(query);
     });
@@ -471,6 +493,8 @@ void QmlPlayerBridge::updateRunStatus() {
             }
             detail << tr("补帧 %1X · %2").arg(s.applied.multiplier)
                           .arg(backend);
+            if (s.vfgMixedFallback && s.applied.frameGenerationBackend == engine::FrameGenerationBackend::Vfg)
+                detail << tr("高+中");
             // Adaptive multiplier: the multiplier the last pair used.
             if (s.applied.fgAdaptive && s.previewFgMultiplier > 1 && s.applied.multiplier > 2)
                 detail << tr("自适应 · 现在 %1X").arg(s.previewFgMultiplier);
@@ -524,8 +548,35 @@ void QmlPlayerBridge::updateRunStatus() {
         i.frameTimes.push_back(1000.0 / submitFps());
         while (i.frameTimes.size() > 48) i.frameTimes.pop_front();
     } else if (!s.running && !i.frameTimes.empty()) i.frameTimes.clear();
-    const QString text = detail.join(QStringLiteral(" · "));
+    // Sample the existing PDH and DXGI telemetry. Stale values, adaptive
+    // multiplier changes and a single slow frame do not justify a warning.
+    const int64_t gpuSampleMs = i.gpuSampleMs.load();
     const double gpu = i.gpuUtil.load();
+    const auto priority = gfx::gpuPriorityStatus();
+    const bool steady = active && !s.failed && !s.applying && !s.remoteRecovering &&
+        f.rateWindowReady && s.seekRequested == s.seekPresented && i.compareMode == 0 &&
+        !(s.network.active && (s.network.holding() || s.network.state == media::NetworkStats::State::Reconnecting));
+    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const bool notify = i.gpuGuard.update({
+        {s.sessionId, s.applied.revision, i.gpuMonitorLuid.load(), i.presentation.fullscreen, int(priority.requested)},
+        steady, nowMs, gpuSampleMs, s.displaySampleMs, gpu, s.presentToScanoutP95Ms,
+        refreshHz > 1 ? refreshHz : refresh, s.compositionMode});
+    QString gpuNotice;
+    using Reason = engine::GpuOverloadGuard::Reason;
+    if (steady && i.gpuGuard.reason() != Reason::None) {
+        switch (i.gpuGuard.reason()) {
+        case Reason::GpuUtil: gpuNotice = tr("GPU 持续满载，建议降低增强强度或关闭其他高负载程序"); break;
+        case Reason::ScanoutWait: gpuNotice = tr("上屏等待持续偏高，建议降低补帧倍率或限制输出帧率"); break;
+        case Reason::DwmComposition: gpuNotice = tr("全屏画面持续经过桌面合成，可尝试关闭悬浮窗"); break;
+        default: break;
+        }
+        detail.prepend(gpuNotice);
+        if (notify) veyra::log::info("gpu-advisory", std::format(
+            "reason={} gpu={:.1f} scanoutP95Ms={:.2f} composition={} requested={} actual={}",
+            int(i.gpuGuard.reason()), gpu, s.presentToScanoutP95Ms, s.compositionMode, int(priority.requested), priority.actual));
+    }
+    const QString text = detail.join(QStringLiteral(" · "));
     const double target=active&&f.rateWindowReady&&rate.targetFps>0?rate.targetFps:-1;
     const bool changed = ratioChanged || active || status != i.runStatus || level != i.runLevel || text != i.runDetail || options!=i.runOptions || std::abs(target-i.effectiveOutputFps)>.05 || std::abs(gpu - i.gpuPublished) > 0.05 ||
                          fgHint != i.fgDisplayHint || vrrLevel != i.vrrState || vrrAmd != i.vrrAmd || displayChecking != i.displayChecking ||
@@ -535,6 +586,7 @@ void QmlPlayerBridge::updateRunStatus() {
     i.displayHdr=hdr;i.displayRefreshHz=refreshHz;
     if (changed) emit perfChanged();
     if (!recheckNotice.isEmpty()) emit notice(recheckNotice, recheckFailed);
+    else if (notify && !gpuNotice.isEmpty()) emit notice(gpuNotice, false);
     syncAutoWindowsHdr();
 }
 

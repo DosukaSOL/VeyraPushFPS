@@ -9,6 +9,7 @@
 #include <d3d12.h>
 
 #include "veyra/pipeline/DoviP7Constants.h"
+#include "veyra/pipeline/DoviCm4.h"
 #include <dxgiformat.h>
 
 struct AVFrame;   // Custom (P5): FFmpeg frame, borrowed for the EL; not owned here
@@ -86,6 +87,8 @@ enum class SourcePixelFormat : uint8_t {
     Yvyu,      // YVYU 4:2:2
     V210,      // DeckLink 10-bit 4:2:2, four LE words per six pixels
     Rgb10xLE,  // DeckLink R10l: R bits 31..22, G 21..12, B 11..2
+    Y210,      // packed 10-bit 4:2:2, Y0 U Y1 V in 16-bit words
+    P210,      // semiplanar 10-bit 4:2:2, UV at full luma height
 };
 // Value carried in EnhanceGraphDesc::packedInput; 0 means "not a packed input".
 constexpr uint32_t packedInputCode(SourcePixelFormat format) {
@@ -97,6 +100,7 @@ constexpr uint32_t packedInputCode(SourcePixelFormat format) {
     case SourcePixelFormat::Yvyu: return 5;
     case SourcePixelFormat::V210: return 6;
     case SourcePixelFormat::Rgb10xLE: return 7;
+    case SourcePixelFormat::Y210: return 8;
     default: break;
     }
     return 0;
@@ -288,6 +292,10 @@ struct DoviFrameInfo {
     bool valid=false;
     uint8_t profile=0;
     float minPq=0.0f, maxPq=0.0f, avgPq=0.0f;
+    // Custom: CM v2.9 / v4.0 creative anchors for this frame. Empty when the source
+    // carries L1 only, which leaves the expansion exactly as it was before CM4
+    // existed. See pipeline/DoviCm4.h.
+    DoviCm4Info cm4{};
 };
 
 // Sentinel for DoviFrameInfo::profile when the values came from an HDR10+

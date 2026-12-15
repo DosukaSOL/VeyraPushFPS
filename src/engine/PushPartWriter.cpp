@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 DosukaSOL and the PushFPS contributors. Part of PushFPS, a modified version of Veyra.
 #include "veyra/engine/PushPartWriter.h"
+#include "veyra/engine/RecordingGrid.h"
 
 #include <algorithm>
 #include <cstring>
@@ -71,7 +72,7 @@ bool PushPartWriter::openFile(File& file, const std::wstring& path, unsigned num
     }
     AVStream* video = avformat_new_stream(file.mux, nullptr);
     if (!video) { error_ = L"无法创建录制视频流"; return false; }
-    video->time_base = AVRational{1, 1000000};
+    video->time_base = AVRational{1, config_.cfr ? int(config_.fps) : 1000000};
     video->avg_frame_rate = AVRational{int(config_.fps), 1};
     if (avcodec_parameters_copy(video->codecpar, config_.video) < 0) { error_ = L"无法写入录制文件头"; return false; }
     for (const auto& track : config_.sound) {
@@ -93,8 +94,17 @@ bool PushPartWriter::openFile(File& file, const std::wstring& path, unsigned num
     // picture, so a later part's index waits for its first fragment (delay_moov), which records
     // where each track starts. The engine release PushFPS is built on does the same.
     AVDictionary* options = nullptr;
-    if (!config_.matroska)
-        av_dict_set(&options, "movflags", originUs ? "frag_keyframe+delay_moov+default_base_moof" : "frag_keyframe+empty_moov+default_base_moof", 0);
+    if (!config_.matroska) {
+        const char* flags = originUs ? "frag_keyframe+delay_moov+default_base_moof" : "frag_keyframe+empty_moov+default_base_moof";
+        if (config_.cfr) {
+            flags = "frag_keyframe+delay_moov+default_base_moof";
+            // Trim AAC priming with an edit list. Shifting packet timestamps
+            // for a negative audio lead-in would stretch the first video frame.
+            file.mux->avoid_negative_ts = AVFMT_AVOID_NEG_TS_DISABLED;
+            av_dict_set(&options, "use_editlist", "1", 0);
+        }
+        av_dict_set(&options, "movflags", flags, 0);
+    }
     rc = avformat_write_header(file.mux, &options);
     av_dict_free(&options);
     if (rc < 0) { error_ = L"无法写入录制文件头：" + avErrorText(rc); return false; }
@@ -143,10 +153,12 @@ bool PushPartWriter::video(const uint8_t* data, size_t size, int64_t ptsUs, int6
     std::memcpy(out->data, data, size);
     const AVStream* stream = current_.mux->streams[0];
     out->stream_index = stream->index;
-    out->pts = out->dts = ptsUs - current_.originUs;
-    out->duration = std::max<int64_t>(1, durationUs);
+    // Subtract frame indices so each new part starts exactly on the same grid.
+    const RecordingGrid grid(config_.fps);
+    out->pts = out->dts = config_.cfr ? grid.indexAt(ptsUs) - grid.indexAt(current_.originUs) : ptsUs - current_.originUs;
+    out->duration = config_.cfr ? 1 : std::max<int64_t>(1, durationUs);
     if (key) out->flags |= AV_PKT_FLAG_KEY;
-    av_packet_rescale_ts(out, AVRational{1, 1000000}, stream->time_base);
+    av_packet_rescale_ts(out, AVRational{1, config_.cfr ? int(config_.fps) : 1000000}, stream->time_base);
     if (out->dts <= current_.lastDts) out->pts = out->dts = current_.lastDts + 1;
     current_.lastDts = out->dts;
     const int rc = av_interleaved_write_frame(current_.mux, out);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 DosukaSOL and the PushFPS contributors. Part of PushFPS, a modified version of Veyra.
 // Mouse and keyboard as a controller (remoteplay/PushKbm.h), with synthesized input. Also builds with g++.
+#include "veyra/remoteplay/ConsoleProfiles.h"
 #include "veyra/remoteplay/PushKbm.h"
 
 #include <cstdio>
@@ -238,6 +239,33 @@ int main() {
         bool named = true;
         for (std::size_t w = 1; w < kWaitingIds.size(); ++w) named = named && !kWaitingIds[w].empty();
         check(named && kWaitingIds[0].empty(), "every reason has an id the interface knows, Ready has none");
+    }
+
+    {
+        using namespace veyra::remoteplay;
+        using namespace veyra::remoteplay::kbm;
+        ConsoleProfiles profiles;
+        Settings foot, car;
+        foot.on = true;
+        car.map = drivingMap();
+        profiles.configure(foot, car, true, false, true);
+        check(!profiles.driving() && profiles.active().map == foot.map, "ordinary map preserved");
+        ControllerFeedback f; f.triggers = true; f.rightTrigger[0] = 0x21;
+        profiles.observe(f, 100);
+        check(!profiles.update(150099) && profiles.update(150100), "debounced trigger");
+        check(profiles.active().map[std::size_t(Control::R2)][0] == 'W' &&
+              profiles.active().map[std::size_t(Control::R2)][1] == kMouseLeft, "driving dual bindings");
+        profiles.toggle();
+        profiles.observe(f, 310000);
+        check(!profiles.update(999999) && !profiles.driving(), "manual switch wins until trigger changes");
+        profiles.calibrate(0);
+        check(profiles.finishCalibration(2400000) == 15 && profiles.sample(3000000) < 0, "release records and clears threshold");
+        profiles.calibrate(0); profiles.reset();
+        check(profiles.sample(100) < 0 && !profiles.driving(), "focus loss releases calibration");
+        foot.release = ConsoleProfiles::toggleKey;
+        car.map[0][1] = ConsoleProfiles::calibrateKey;
+        profiles.configure(foot, car, true, true, false);
+        check(!profiles.shortcut(ConsoleProfiles::toggleKey) && !profiles.shortcut(ConsoleProfiles::calibrateKey), "custom bindings take priority");
     }
 
     std::printf("%s (%d failed)\n", failures ? "FAILED" : "ALL PASSED", failures);

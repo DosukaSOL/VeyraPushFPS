@@ -9,6 +9,14 @@ Window {
     objectName: "playlistWindow"
     required property Window owner
     required property var playlist
+    property string searchQuery: ""
+    property bool m3uBusy: false
+    property bool m3uUrlBarOpen: false
+    property string m3uUrlDraft: ""
+    signal importM3uFile()
+    signal importM3uUrl(string address)
+    signal refreshM3uSource(string sourceId)
+    signal removeM3uSource(string sourceId)
     signal addFiles()
     signal addFolder()
     transientParent: owner
@@ -28,6 +36,60 @@ Window {
         { id: "3", label: qsTr("修改时间：新 → 旧") }, { id: "4", label: qsTr("修改时间：旧 → 新") },
         { id: "5", label: qsTr("文件大小：大 → 小") }, { id: "6", label: qsTr("文件大小：小 → 大") }
     ]
+    readonly property var groupList: (win.playlist && win.playlist.groups) ? win.playlist.groups : []
+    readonly property string currentGroup: (win.playlist && typeof win.playlist.activeGroup === "string") ? win.playlist.activeGroup : ""
+    readonly property var m3uSourceList: (win.playlist && win.playlist.m3uSources) ? win.playlist.m3uSources : []
+    readonly property var groupOptions: {
+        const total = win.playlist ? win.playlist.count : 0
+        const opts = [{ id: "", label: qsTr("全部分组 (%1)").arg(total) }]
+        for (let i = 0; i < groupList.length; ++i) {
+            const g = groupList[i]
+            const c = (win.playlist && typeof win.playlist.groupCount === "function") ? win.playlist.groupCount(g) : 0
+            opts.push({ id: g, label: qsTr("%1 (%2)").arg(g).arg(c) })
+        }
+        return opts
+    }
+    readonly property string activeGroupLabel: {
+        for (let i = 0; i < groupOptions.length; ++i) {
+            if (groupOptions[i].id === currentGroup) return groupOptions[i].label
+        }
+        return groupOptions.length > 0 ? groupOptions[0].label : ""
+    }
+    function buildM3uMenuItems() {
+        const items = [
+            { action: "file", label: qsTr("导入本地 M3U / M3U8 文件"), icon: "folder" },
+            { action: "url", label: qsTr("从网址导入 M3U / M3U8"), icon: "cast" }
+        ]
+        if (m3uSourceList.length > 0) {
+            items.push({ sep: true })
+            items.push({ head: qsTr("已导入频道源") })
+            for (let i = 0; i < m3uSourceList.length; ++i) {
+                const src = m3uSourceList[i]
+                items.push({
+                    action: "refresh",
+                    sourceId: src.id,
+                    label: qsTr("刷新 · %1").arg(src.label),
+                    tag: qsTr("%1 项").arg(src.count),
+                    icon: "refresh"
+                })
+                items.push({
+                    action: "remove",
+                    sourceId: src.id,
+                    label: qsTr("移除 · %1").arg(src.label),
+                    icon: "trash",
+                    danger: true
+                })
+            }
+        }
+        return items
+    }
+    function submitM3uUrl() {
+        const trimmed = win.m3uUrlDraft.trim()
+        if (trimmed.length === 0 || win.m3uBusy) return
+        win.m3uUrlBarOpen = false
+        win.m3uUrlDraft = ""
+        win.importM3uUrl(trimmed)
+    }
     function open() {
         if (!positioned) {
             const s = owner.screen
@@ -58,7 +120,12 @@ Window {
         dragging = false; dragPath = ""
     }
     onClosing: event => { event.accepted = false; hide() }
-    onVisibleChanged: if (!visible) finishDrag(false)
+    onVisibleChanged: if (!visible) {
+        finishDrag(false)
+        m3uMenu.close()
+        m3uUrlBarOpen = false
+        m3uUrlDraft = ""
+    }
     Connections {
         target: win.playlist
         function onError(text) { win.failure = text; errorTimer.restart() }
@@ -67,6 +134,21 @@ Window {
         target: win.owner
         function onClosing(event) { win.hide() }
     }
+    VMenu {
+        id: m3uMenu
+        objectName: "playlist-m3u-menu"
+        title: qsTr("M3U / M3U8 播放列表")
+        items: win.buildM3uMenuItems()
+        onPicked: (index, item) => {
+            if (!item) return
+            if (item.action === "file") win.importM3uFile()
+            else if (item.action === "url") {
+                win.m3uUrlBarOpen = true
+                Qt.callLater(() => m3uUrlInput.focusEditor())
+            } else if (item.action === "refresh") win.refreshM3uSource(item.sourceId)
+            else if (item.action === "remove") win.removeM3uSource(item.sourceId)
+        }
+    }
     Timer { id: errorTimer; interval: 6000; onTriggered: win.failure = "" }
     // Window.active also includes an owned activation group and can stay true
     // while hidden. Handle these keys only along this window's actual focus
@@ -74,6 +156,7 @@ Window {
     FocusScope {
         anchors.fill: parent
         focus: true
+        readonly property bool textInputActive: searchField.editorFocused || m3uUrlInput.editorFocused
         Keys.onShortcutOverride: event => {
             if (win.visible && (event.key === Qt.Key_Escape || event.key === Qt.Key_Delete ||
                                 event.key === Qt.Key_Return || event.key === Qt.Key_Enter))
@@ -81,7 +164,12 @@ Window {
         }
         Keys.onPressed: event => {
             if (!win.visible) return
-            if (event.key === Qt.Key_Escape) win.hide()
+            if (event.key === Qt.Key_Escape) {
+                if (m3uMenu.visible) m3uMenu.close()
+                else if (win.m3uUrlBarOpen) { win.m3uUrlBarOpen = false; win.m3uUrlDraft = "" }
+                else win.hide()
+            }
+            else if (textInputActive) return
             else if (event.key === Qt.Key_Delete) win.removeSelected()
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                 win.playlist.play(win.playlist.indexOfPath(win.selectedPath))
@@ -121,15 +209,82 @@ Window {
                 }
             }
             RowLayout {
-                Layout.fillWidth: true; spacing: 8
+                Layout.fillWidth: true; spacing: 5
                 VButton { objectName: "playlist-add-folder"; text: qsTr("导入文件夹"); iconName: "folder"; primary: true; onClicked: win.addFolder() }
                 VButton { objectName: "playlist-add-files"; text: qsTr("添加文件"); iconName: "plus"; onClicked: win.addFiles() }
+                VButton {
+                    id: m3uBtn
+                    objectName: "playlist-import-m3u"
+                    text: win.m3uBusy ? qsTr("加载中") : "M3U"
+                    iconName: "tv"
+                    trailingIcon: "down"
+                    enabled: !win.m3uBusy
+                    tip: qsTr("导入本地或网络 M3U / M3U8 频道列表")
+                    onClicked: m3uMenu.openAt(m3uBtn, "down")
+                }
                 Item { Layout.fillWidth: true }
                 VButton {
                     objectName: "playlist-clear"
                     text: qsTr("清空"); ghost: true; enabled: win.playlist.count > 0 || win.playlist.busy
                     tip: qsTr("仅清空列表，不删除硬盘文件")
                     onClicked: { win.playlist.clear(); win.selectedPath = ""; win.finishDrag(false) }
+                }
+            }
+            RowLayout {
+                objectName: "playlist-m3u-url-bar"
+                Layout.fillWidth: true; spacing: 6
+                visible: win.m3uUrlBarOpen
+                DialogTextField {
+                    id: m3uUrlInput
+                    objectName: "playlist-m3u-url-input"
+                    Layout.fillWidth: true
+                    implicitHeight: 28
+                    placeholder: qsTr("输入 M3U / M3U8 订阅链接（https://…）")
+                    text: win.m3uUrlDraft
+                    onTyped: value => win.m3uUrlDraft = value
+                    onEdited: value => win.m3uUrlDraft = value
+                    onSubmitted: () => win.submitM3uUrl()
+                }
+                VButton {
+                    objectName: "playlist-m3u-url-submit"
+                    primary: true
+                    text: win.m3uBusy ? qsTr("导入中…") : qsTr("导入")
+                    enabled: !win.m3uBusy && win.m3uUrlDraft.trim().length > 0
+                    onClicked: win.submitM3uUrl()
+                }
+                VButton {
+                    objectName: "playlist-m3u-url-cancel"
+                    icon: true; ghost: true; iconName: "x"; tip: qsTr("取消")
+                    onClicked: { win.m3uUrlBarOpen = false; win.m3uUrlDraft = "" }
+                }
+            }
+            RowLayout {
+                objectName: "playlist-group-bar"
+                Layout.fillWidth: true; spacing: 6
+                visible: win.groupList.length > 0 || win.m3uSourceList.length > 0
+                DialogTextField {
+                    id: searchField
+                    objectName: "playlist-search"
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 180
+                    placeholder: qsTr("搜索列表中的文件名或频道…")
+                    text: win.searchQuery
+                    onTyped: value => win.searchQuery = value
+                }
+                VSelect {
+                    objectName: "playlist-group-select"
+                    Layout.fillWidth: true
+                    title: qsTr("频道分组")
+                    options: win.groupOptions
+                    value: win.activeGroupLabel
+                    enabled: !win.dragging
+                    onPicked: id => { if (win.playlist) win.playlist.activeGroup = id }
+                }
+                VButton {
+                    objectName: "playlist-group-clear"
+                    visible: win.currentGroup.length > 0
+                    icon: true; ghost: true; iconName: "x"; tip: qsTr("显示全部分组")
+                    onClicked: { if (win.playlist) win.playlist.activeGroup = "" }
                 }
             }
             RowLayout {
@@ -157,7 +312,9 @@ Window {
                 ListView {
                     id: list
                     objectName: "playlist-list"
-                    anchors.fill: parent; clip: true; spacing: 4
+                    anchors.fill: parent; clip: true
+                    // Hidden rows must not leave gaps when filtering a long channel list.
+                    spacing: win.currentGroup.length || win.searchQuery.trim().length ? 0 : 4
                     model: win.playlist
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -170,8 +327,17 @@ Window {
                         required property string entryModified
                         required property bool entryCurrent
                         required property string entryState
+                        required property bool entryNetwork
+                        required property string entryGroup
+                        required property string entrySubtitle
+                        readonly property bool matchesGroup: win.currentGroup.length === 0 || entryGroup === win.currentGroup
+                        readonly property string trimmedQuery: win.searchQuery.trim().toLowerCase()
+                        readonly property bool matchesQuery: matchesGroup && (trimmedQuery.length === 0
+                            || entryName.toLowerCase().indexOf(trimmedQuery) >= 0
+                            || entryGroup.toLowerCase().indexOf(trimmedQuery) >= 0)
+                        visible: matchesQuery
                         objectName: "playlist-row-" + index
-                        width: list.width - 10; height: 64; radius: 9
+                        width: list.width - 10; height: matchesQuery ? 64 : 0; radius: 9
                         color: win.selectedPath === entryPath ? Theme.card3 : entryCurrent ? Theme.accentSoft : rowMouse.containsMouse ? Theme.card2 : "transparent"
                         border.width: 1
                         border.color: win.dragging && win.dragPath === entryPath ? Theme.accent : "transparent"
@@ -184,7 +350,7 @@ Window {
                             onDoubleClicked: win.playlist.play(row.index)
                             ToolTip.visible: containsMouse && !win.dragging
                             ToolTip.delay: 900
-                            ToolTip.text: row.entryPath
+                            ToolTip.text: row.entryNetwork ? row.entrySubtitle : row.entryPath
                         }
                         Item {
                             width: 32; height: parent.height
@@ -213,6 +379,11 @@ Window {
                             anchors.verticalCenter: parent.verticalCenter; spacing: 4
                             RowLayout {
                                 Layout.fillWidth: true; spacing: 6
+                                VIcon {
+                                    visible: row.entryNetwork
+                                    name: "tv"; size: 12
+                                    color: row.entryCurrent ? Theme.accent : Theme.t3
+                                }
                                 Text {
                                     Layout.fillWidth: true
                                     text: row.entryName; elide: Text.ElideRight; color: row.entryCurrent ? Theme.accent : Theme.t1
@@ -236,7 +407,7 @@ Window {
                                     font.pixelSize: 10
                                 }
                             }
-                            Text { Layout.fillWidth: true; text: row.entrySize + " · " + row.entryModified; color: Theme.t3; elide: Text.ElideRight; font.pixelSize: 10 }
+                            Text { objectName: "playlist-subtitle-" + row.index; Layout.fillWidth: true; visible: row.entrySubtitle.length > 0; text: row.entrySubtitle; color: Theme.t3; elide: Text.ElideRight; font.pixelSize: 10 }
                         }
                         VButton {
                             objectName: "playlist-remove-" + row.index
@@ -249,7 +420,9 @@ Window {
                 Text {
                     anchors.centerIn: parent; width: parent.width - 32
                     visible: win.playlist.count === 0
-                    text: win.playlist.busy ? qsTr("正在扫描文件夹…") : qsTr("导入文件夹，或将文件 / 文件夹拖到这里\n支持子文件夹 · 双击播放 · 拖动左侧手柄调整顺序")
+                    text: win.playlist.busy || win.m3uBusy
+                        ? qsTr("正在加载列表…")
+                        : qsTr("导入文件夹 / M3U 播放列表，或将文件拖到这里\n支持子文件夹与 IPTV M3U/M3U8 · 双击播放 · 拖动左侧手柄调整顺序")
                     color: Theme.t3; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
                     font.family: Theme.fontUi; font.pixelSize: 12; lineHeight: 1.5
                 }
@@ -274,7 +447,7 @@ Window {
             Text {
                 objectName: "playlist-status"
                 Layout.fillWidth: true
-                text: win.failure || win.playlist.status || qsTr("拖入只追加列表，不打断当前播放")
+                text: win.failure || (win.m3uBusy ? qsTr("正在加载 M3U / M3U8 播放列表…") : "") || win.playlist.status || qsTr("拖入只追加列表，不打断当前播放")
                 color: win.failure ? Theme.err : Theme.t3; elide: Text.ElideRight; font.pixelSize: 10
             }
         }

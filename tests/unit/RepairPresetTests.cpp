@@ -212,7 +212,7 @@ ok=ok&&b.entries().size()==1&&b.defaultSettings()==s;
  ok=ok&&b.put(L"FSR 4 ML 2X",fsr4);PresetStore fsr4Reload(p);
  ok=ok&&fsr4Reload.load()&&fsr4Reload.entries().back().settings==fsr4&&b.erase(1);
  fsr4.multiplier=4;ok=ok&&!b.put(L"FSR 4 ML 4X rejected",fsr4);
- auto badBackend=s;badBackend.frameGenerationBackend=static_cast<FrameGenerationBackend>(5);ok=ok&&!b.put(L"invalid backend",badBackend);
+ auto badBackend=s;badBackend.frameGenerationBackend=static_cast<FrameGenerationBackend>(unsigned(FrameGenerationBackend::PushFlow)+1);ok=ok&&!b.put(L"invalid backend",badBackend);
  auto dis=s;dis.opticalFlowBackend=OpticalFlowBackend::GpuDis;ok=ok&&b.put(L"GPU DIS",dis)&&b.save();PresetStore disReload(p);ok=ok&&disReload.load()&&disReload.entries().back().settings==dis&&b.erase(1);
  
  auto badFlow=s;badFlow.opticalFlowBackend=static_cast<OpticalFlowBackend>(3);ok=ok&&!b.put(L"invalid flow backend",badFlow);
@@ -220,10 +220,10 @@ ok=ok&&b.entries().size()==1&&b.defaultSettings()==s;
  auto original=s;original.nr=true;original.nrRuntime=NrRuntime::NvidiaOriginal;ok=ok&&b.put(L"NVIDIA original",original);PresetStore originalReload(p);ok=ok&&originalReload.load()&&originalReload.entries().back().settings==original&&b.erase(1);
  auto badNr=s;badNr.nrRuntime=static_cast<NrRuntime>(5);ok=ok&&!b.put(L"invalid NR runtime",badNr);
  auto half=s;half.content=ContentRate::Capture60To30;ok=ok&&b.put(L"capture half rate",half);PresetStore halfReload(p);ok=ok&&halfReload.load()&&halfReload.entries().back().settings.content==ContentRate::Capture60To30&&b.erase(1);
- // 5 is the AMD FSR upscaling slot now, so it must round-trip; 6 stays invalid.
+ // FSR and PushFPS NIS own slots 5 and 6. Reject an unassigned value.
  auto fsrSr=s;fsrSr.videoSrQuality=veyra::engine::kVideoSrFsr;ok=ok&&b.put(L"FSR SR",fsrSr);
  PresetStore fsrSrReload(p);ok=ok&&fsrSrReload.load()&&fsrSrReload.entries().back().settings.videoSrQuality==veyra::engine::kVideoSrFsr&&b.erase(1);
- auto badSr=s;badSr.videoSrQuality=veyra::engine::kVideoSrFsr+1;ok=ok&&!b.put(L"invalid video SR",badSr);
+ auto badSr=s;badSr.videoSrQuality=99;ok=ok&&!b.put(L"invalid video SR",badSr);
  // Export bitrate round-trips through the preset format (v15) and stays inside
  // the range the encoders accept.
  auto bitrate=s;bitrate.exportBitrateMbps=60;ok=ok&&b.put(L"bitrate 60",bitrate);
@@ -365,5 +365,43 @@ ok=ok&&b.entries().size()==1&&b.defaultSettings()==s;
   pass=pass&&reader.load()&&reader.entries().size()==1&&reader.entries()[0].settings==mask;
   std::ifstream header(path);std::string magic;int version=0;header>>magic>>version;
   pass=pass&&version==37;ok&=pass;std::cout<<"exclusion schema37 rectangle ellipse feather roundtrip="<<pass<<'\n';
+ }
+ {
+  EnhancementSettings settings;settings.sr=true;settings.videoSrQuality=kVideoSrFsr;
+  settings.fsrSrVersion=FsrSrVersion::Fsr31;settings.fsrSrSharpness=35;
+  settings.nvidiaFlowGrid=2;settings.amdFlowObject=true;settings.vsrStrength=61;
+  settings.residual.fineTune.enabled=true;settings.residual.fineTune.maxBrighten=1.5f;
+  settings.model.hdrHighlightProtection=true;
+  auto path=p;path+=L"-picture-settings";
+  PresetStore writer(path);bool pass=writer.load()&&writer.put(L"picture",settings);
+  PresetStore reader(path);
+  pass=pass&&reader.load()&&reader.entries().size()==1&&reader.entries()[0].settings==settings;
+  ok&=pass;std::cout<<"picture settings roundtrip="<<pass<<'\n';
+ }
+ // Smart SR (v38) preserves the older file.
+ // a value other than 0/1 fails the file, which is then kept.
+ {
+  EnhancementSettings smart;smart.sr=true;smart.videoSrQuality=4;smart.smartSr=true;
+  auto path=p;path+=L"-smart-sr";std::error_code ec;std::filesystem::remove(path,ec);
+  auto sidecar=path;sidecar+=L".picture";std::filesystem::remove(sidecar,ec);
+  EnhancementSettings base;
+  PresetStore writer(path);bool pass=writer.load()&&writer.put(L"smart",base);
+  std::ifstream original(path,std::ios::binary);const std::string rollback((std::istreambuf_iterator<char>(original)),{});original.close();
+  pass=pass&&writer.put(L"smart",smart,true);PresetStore reader(path);
+  pass=pass&&reader.load()&&reader.entries().size()==1&&reader.entries()[0].settings==smart;
+  std::ifstream header(sidecar);std::string magic;int version=0;header>>magic>>version;header.close();pass=pass&&version==38&&!rollback.empty();
+  std::ifstream preserved(path,std::ios::binary);pass=pass&&std::string((std::istreambuf_iterator<char>(preserved)),{})==rollback;preserved.close();
+  std::ifstream in(sidecar,std::ios::binary);std::string text((std::istreambuf_iterator<char>(in)),{});in.close();
+  const auto end=text.find_last_not_of("\r\n");pass=pass&&end!=std::string::npos&&text[end]=='1';
+  if(pass){
+   text[end]='2';auto broken=p;broken+=L"-smart-sr-invalid";std::ofstream(broken,std::ios::binary)<<text;
+   PresetStore bad(broken);pass=!bad.load();
+   std::ifstream kept(broken,std::ios::binary);pass=pass&&std::string((std::istreambuf_iterator<char>(kept)),{})==text;
+  }
+  EnhancementSettings plain;plain.sr=true;plain.videoSrQuality=4;
+  auto plainPath=p;plainPath+=L"-smart-sr-off";std::filesystem::remove(plainPath,ec);
+  PresetStore off(plainPath);pass=pass&&off.load()&&off.put(L"plain",plain);
+  std::ifstream offHeader(plainPath);offHeader>>magic>>version;pass=pass&&version==21;
+  ok&=pass;std::cout<<"smart SR schema38 roundtrip, invalid value kept, off stays v21="<<pass<<'\n';
  }
  std::cout<<"preset roundtrip, all fields, duplicate, rename-default, delete, validation, unknown schema, corrupt-preservation="<<ok<<'\n';return ok?0:1;}

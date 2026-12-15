@@ -1,4 +1,7 @@
 #define NOMINMAX
+#include <random>
+#include "veyra/gfx/ScanoutTelemetry.h"
+#include "veyra/engine/DisplayLockedPacing.h"
 #include "veyra/engine/LivePresentationTiming.h"
 #include "veyra/engine/LivePairLatency.h"
 #include "veyra/engine/LivePresentationResetPolicy.h"
@@ -21,11 +24,46 @@
 #include <chrono>
 #include <limits>
 #include <cstdio>
+#include "veyra/engine/VfgSmooth.h"
+#include "veyra/engine/VfgTierBudget.h"
 int main(){
     using veyra::engine::livePairHoldMs;
     int failed=0;
     auto check=[&](bool ok,const char* label){printf("%s %s\n",ok?"PASS":"FAIL",label);if(!ok)++failed;};
     using veyra::engine::CaptureHalfRate;
+    {
+        veyra::engine::VfgTierBudget t;
+        check(t.fits(30,5,3,0,1,7,20,33,10,1.04),"3X High + Medium fits two deadlines");
+        check(!t.fits(30,5,3,8,1,0,20,33,10,1.04),"mixed first frame must fit");
+        check(!t.fits(30,5,3,0,1,7,10,33,10,1.04),"mixed second frame must fit");
+        check(!t.fits(30,5,3,0,1,7,20,20,10,1.04),"mixed throughput must be sustainable");
+        t.mixedMs=42;
+        check(!t.fits(30,5,3,0,1,7,20,33,10,1.04),"measured mixed cost overrides initial estimate");
+        int64_t now=0;
+        for(int64_t delay:{80000000LL,160000000LL,320000000LL,320000000LL}){
+            for(int i=0;i<3;++i)t.observeFull(now,33,false);
+            check(t.cooling(now+delay-1,33)&&!t.cooling(now+delay,33),"full tier retry window");
+            now+=delay;
+        }
+        for(int i=0;i<3;++i)t.observeFull(now,33,false);
+        check(!t.cooling(now+1,50),"slower source gets a fresh full-quality probe");
+        check(t.mixedMs==0&&t.shift==0,"reset discards previous tier costs");
+    }
+    {
+        using namespace veyra::engine;
+        check(!smoothLongPair(333333,333333,true),"smooth steady pair stays 2X");
+        check(smoothLongPair(500000,333333,true),"smooth single lost 60Hz tick gets 3X");
+        check(!smoothLongPair(500000,333333,false),"smooth reset or gap never promotes");
+        check(!smoothLongPair(666667,333333,true),"smooth refuses multi-tick gaps");
+        check(!smoothLongPair(416665,333332,true),"smooth lower boundary excluded");
+        check(smoothLongPair(583331,333332,true),"smooth upper boundary included");
+        check(smoothFits(50,15,32,2,7,10,3,1),"smooth fits both deadlines");
+        check(!smoothFits(50,2,32,2,7,10,3,1),"smooth rejects first late phase");
+        check(!smoothFits(50,15,15,2,7,10,3,1),"smooth rejects second late phase");
+        check(!smoothFits(50,35,49,18,4,5,4,1),"smooth avoids saturated GPU queue");
+        check(!smoothFits(50,40,50,0,10,23,3,1),"smooth rejects unsustainable pair cost");
+        check(!smoothFits(50,40,50,0,10,0,3,1),"smooth cold start stays on ordinary 2X");
+    }
     {
         using namespace veyra;
         const engine::ProtectionRect region{.1f,.2f,.45f,.65f,false};
@@ -207,7 +245,7 @@ int main(){
         CapturePreviewClock normal, vrr, broken;
         CaptureHalfRate rawSampler, fixedSampler;
         bool original=true, variable=true, stable=true;
-        unsigned transitions=0, rawKept=0, fixedKept=0;
+        unsigned transitions=0, hardBreaks=0, rawKept=0, fixedKept=0;
         int64_t lastFixed=0, vrrPts=0;
         for(uint64_t i=1;i<=1200;++i){
             const auto frame=static_cast<int64_t>(i);
@@ -221,7 +259,8 @@ int main(){
             const auto variableFrame=vrr.observe(i,vrrPts,hostStart+vrrPts,period,false);
             variable&=!variableFrame.corrected&&!variableFrame.discontinuity&&variableFrame.pts==vrrPts;
             const auto fixed=broken.observe(i,raw,arrival,period,false);
-            if(fixed.discontinuity){++transitions;fixedSampler.reset();}
+            if(fixed.discontinuity)++hardBreaks;
+            if(fixed.discontinuity||fixed.retimed){++transitions;fixedSampler.reset();}
             if(i>120){
                 stable&=fixed.corrected&&std::llabs(fixed.pts-lastFixed-period)<=period/64;
                 rawKept+=rawSampler.accept(raw,period,false);
@@ -233,6 +272,7 @@ int main(){
         check(variable,"capture preview clock preserves genuine varying arrival and PTS intervals");
         check(stable&&transitions==1&&fixedKept==540&&rawKept>=670,
               "capture preview clock restores 59.94 and 29.97 sampling with 20.83 ms driver PTS");
+        check(hardBreaks==0,"entering preview clock correction on a continuous timeline keeps NR/FG history");
         const auto stalled=broken.observe(1201,1200*wrongPeriod+10000,hostStart+1200*period+5310000,period,false);
         check(!stalled.corrected&&stalled.discontinuity,"capture preview clock preserves a real 531 ms stall even when PTS hides it");
 
@@ -253,6 +293,31 @@ int main(){
             corrected=skipped.observe(i,int64_t(i)*wrongPeriod,hostStart+int64_t(i)*period,period,false).corrected;
         }
         check(corrected,"capture preview clock accounts for skipped mailbox sequence numbers");
+
+        // Elgato 4K Pro log pattern: a driver PTS jump inside the 16-frame
+        // window starts correction, and the next late callback ends it. Both
+        // edges continue the emitted timeline, so neither may reset history.
+        CapturePreviewClock flap;
+        unsigned flapBreaks=0, flapRetimes=0;
+        int64_t flapLast=0;
+        bool flapMonotonic=true;
+        for(uint64_t i=1;i<=40;++i){
+            const int64_t raw=int64_t(i)*period+(i>=10?5*period/2:0);
+            const int64_t arrival=hostStart+int64_t(i)*period+(i==18?80000:0);
+            const auto f=flap.observe(i,raw,arrival,period,false);
+            flapBreaks+=f.discontinuity;flapRetimes+=f.retimed;
+            flapMonotonic&=f.pts>flapLast;flapLast=f.pts;
+        }
+        check(flapBreaks==0&&flapRetimes==2&&flapMonotonic&&!flap.correcting(),
+              "preview clock correction flapping on delivery jitter retimes without history resets");
+
+        // Leaving correction onto a raw timeline that runs backwards must
+        // still be a hard break.
+        CapturePreviewClock behind;
+        for(uint64_t i=1;i<=17;++i)behind.observe(i,int64_t(i)*period+(i>=10?5*period/2:0),hostStart+int64_t(i)*period,period,false);
+        const auto back=behind.observe(18,17*period,hostStart+18*period+80000,period,false);
+        check(behind.correcting()==false&&back.discontinuity&&!back.retimed,
+              "leaving correction onto an earlier raw PTS still resets history");
     }
     veyra::source::CaptureDriverDiscontinuity driverFlag;
     auto flag=[&](bool flagged=true,bool native=true,bool timed=true,double pts=1.0/60,double arrival=1.0/60){
@@ -800,6 +865,734 @@ int main(){
             immediateMs=std::min(immediateMs,ms(t0,t1));
         }
         std::printf("PICTURE_TIMING 4K NV12 repeatMs=%.3f newBeforePublishMs=%.3f deferredCopyMs=%.3f newImmediateMs=%.3f (best of 12)\n",repeatMs,deferredMs,commitMs,immediateMs);
+    }
+    {
+        // D. veyra::gfx::ScanoutTelemetryTracker unit tests.
+        using veyra::gfx::ScanoutSampleInput;
+        using veyra::gfx::ScanoutTelemetryTracker;
+        constexpr double kQpcFreq = 10000000.0;
+        constexpr double kPeriod60 = kQpcFreq / 60.0;
+        const auto makeSample = [](uint32_t p, uint32_t pr, uint32_t sr, int64_t qpc, double periodQpc, bool vrr,
+                                   int64_t observedQpc = 0) {
+            ScanoutSampleInput s;
+            s.presentCount = p;
+            s.presentRefreshCount = pr;
+            s.syncRefreshCount = sr;
+            s.syncQpc = qpc;
+            s.periodQpc = periodQpc;
+            s.vrrActive = vrr;
+            s.observedQpc = observedQpc;
+            return s;
+        };
+
+        // 1. Clean 60 Hz stream (sub-vblank polled 4x per refresh for 10.5 s).
+        {
+            ScanoutTelemetryTracker tracker(kQpcFreq);
+            const int64_t baseQpc = 10000000;
+            int64_t lastQpc = baseQpc;
+            for (uint32_t i = 1; i <= 630; ++i) {
+                const int64_t vblankQpc = baseQpc + int64_t(std::llround(double(i) * kPeriod60));
+                for (int sub = 0; sub < 4; ++sub) {
+                    tracker.observe(makeSample(i, i, i, vblankQpc, kPeriod60, false));
+                }
+                lastQpc = vblankQpc;
+            }
+            const auto snap = tracker.snapshot(lastQpc, true, 2);
+            check(snap.supported && snap.fixedRefreshSlotCounters && !snap.composed && snap.compositionMode == 2,
+                  "ScanoutTelemetryTracker clean 60 Hz reports supported independent scanout");
+            check(std::abs(snap.fps - 60.0) < 0.5 && snap.low1Fps && std::abs(*snap.low1Fps - 60.0) < 0.5,
+                  "ScanoutTelemetryTracker clean 60 Hz reports ~60.0 fps and ~60.0 fps 1% low");
+            check(snap.dropsTotal == 0 && snap.repeatsTotal == 0 && snap.displayedTotal == 629,
+                  "ScanoutTelemetryTracker clean 60 Hz reports 0 drops, 0 repeats, exact displayedTotal");
+
+            // Inactive (Tearing / XeSS) & composed mode checks.
+            const auto inactive = tracker.snapshot(lastQpc, false, 2);
+            check(!inactive.supported && !inactive.fixedRefreshSlotCounters && !inactive.low1Fps.has_value(),
+                  "ScanoutTelemetryTracker inactive (Tearing/XeSS) reports supported=false and empty low1Fps");
+            const auto composed = tracker.snapshot(lastQpc, true, 0);
+            check(composed.supported && composed.composed && composed.compositionMode == 0,
+                  "ScanoutTelemetryTracker flags compositionMode==0 as composed");
+        }
+
+        // 2. 59.94@60 Hz with 1 or 2 clean repeats (dR=2, dP=1) in 10 s: 0 drops,
+        //    industry-standard slowest-1% average reacts smoothly (60 -> ~51.4 -> ~45.0 fps)
+        //    instead of snapping strictly between 60.0 and 30.0.
+        {
+            ScanoutTelemetryTracker tracker(kQpcFreq);
+            const int64_t baseQpc = 20000000;
+            uint32_t p = 0, r = 0;
+            int64_t lastQpc = baseQpc;
+            for (int step = 0; step < 600; ++step) {
+                if (step == 300) {
+                    // Intermediate poll sees refresh r+1 still displaying p (confirmed repeat).
+                    ++r;
+                    const int64_t qpcRep = baseQpc + int64_t(std::llround(double(r) * kPeriod60));
+                    tracker.observe(makeSample(p, r - 1, r, qpcRep, kPeriod60, false));
+                }
+                ++p;
+                ++r;
+                lastQpc = baseQpc + int64_t(std::llround(double(r) * kPeriod60));
+                tracker.observe(makeSample(p, r, r, lastQpc, kPeriod60, false));
+            }
+            const auto snap = tracker.snapshot(lastQpc, true, 2);
+            check(snap.supported && snap.dropsTotal == 0 && snap.repeatsTotal == 1,
+                  "ScanoutTelemetryTracker 59.94@60 single clean beat repeat records 0 drops and 1 repeat");
+            // 1 repeat (33.33 ms) + 5 normal (16.67 ms) -> avg 19.44 ms -> ~51.43 fps.
+            check(snap.low1Fps && std::abs(*snap.low1Fps - 51.43) < 0.7,
+                  "ScanoutTelemetryTracker slowest-1% avg reacts smoothly to 1 repeat in 10 s (~51.4 fps)");
+
+            // Inject a second repeat inside the same 10 s window -> 2 repeats + 4 normal -> ~45.0 fps.
+            ++r;
+            tracker.observe(makeSample(p, r - 1, r, baseQpc + int64_t(std::llround(double(r) * kPeriod60)), kPeriod60, false));
+            ++p;
+            ++r;
+            lastQpc = baseQpc + int64_t(std::llround(double(r) * kPeriod60));
+            tracker.observe(makeSample(p, r, r, lastQpc, kPeriod60, false));
+            const auto snap2 = tracker.snapshot(lastQpc, true, 2);
+            check(snap2.supported && snap2.dropsTotal == 0 && snap2.repeatsTotal == 2,
+                  "ScanoutTelemetryTracker 2 clean repeats in 10 s records 0 drops and 2 repeats");
+            check(snap2.low1Fps && std::abs(*snap2.low1Fps - 45.0) < 0.7,
+                  "ScanoutTelemetryTracker slowest-1% avg smoothly drops to ~45.0 fps on 2 repeats in 10 s");
+        }
+
+        // 3. DF 12-02 regression pattern: dP=2, dR=2 with intermediate poll seeing syncRefresh=R+1
+        //    still displaying prevPresent -> confirmedRepeats=1, dropsTotal+=1, repeatsTotal+=1, low1Fps=30.0!
+        {
+            ScanoutTelemetryTracker tracker(kQpcFreq);
+            const int64_t baseQpc = 30000000;
+            uint32_t p = 1, r = 1;
+            int64_t lastQpc = baseQpc + int64_t(std::llround(kPeriod60));
+            tracker.observe(makeSample(p, r, r, lastQpc, kPeriod60, false));
+            uint64_t expectedEvents = 0;
+            for (int iter = 1; iter <= 580; ++iter) {
+                if (iter % 29 == 0) {
+                    // Refresh r+1 still shows old present p (confirmed repeat); next frame missed latch
+                    // and was overwritten by p+2 before refresh r+2.
+                    const int64_t qpcRep = baseQpc + int64_t(std::llround(double(r + 1) * kPeriod60));
+                    tracker.observe(makeSample(p, r, r + 1, qpcRep, kPeriod60, false));
+                    p += 2;
+                    r += 2;
+                    lastQpc = baseQpc + int64_t(std::llround(double(r) * kPeriod60));
+                    tracker.observe(makeSample(p, r, r, lastQpc, kPeriod60, false));
+                    ++expectedEvents;
+                } else {
+                    ++p;
+                    ++r;
+                    lastQpc = baseQpc + int64_t(std::llround(double(r) * kPeriod60));
+                    tracker.observe(makeSample(p, r, r, lastQpc, kPeriod60, false));
+                }
+            }
+            const auto snap = tracker.snapshot(lastQpc, true, 2);
+            check(snap.supported && snap.dropsTotal == expectedEvents && snap.repeatsTotal == expectedEvents,
+                  "ScanoutTelemetryTracker DF 12-02 (dP=2, dR=2 + confirmed repeat) counts exact drops and repeats");
+            check(snap.low1Fps && std::abs(*snap.low1Fps - 30.0) < 0.5,
+                  "ScanoutTelemetryTracker DF 12-02 repeat+drop oscillation pulls true scanout 1% low down to 30.0 fps");
+        }
+
+        // 4. VRR sync timestamps can be earlier than the submitted flips.
+        //    Displayed IDs still provide a 200 ms low from their observations.
+        {
+            ScanoutTelemetryTracker tracker(kQpcFreq);
+            constexpr double kPeriod75 = kQpcFreq / 75.0;
+            int64_t qpc = 40000000;
+            uint32_t p = 1, r = 1;
+            for (int i = 0; i < 200; ++i) {
+                tracker.observe(makeSample(p, r, r, qpc-(i%2?90000:1000), kPeriod75, true, qpc));
+                ++p; ++r;
+                qpc += int64_t(std::llround(kPeriod75));
+            }
+            const auto beforeDelayed = tracker.snapshot(qpc, true, 2);
+            check(beforeDelayed.supported && !beforeDelayed.fixedRefreshSlotCounters && !beforeDelayed.low1Fps &&
+                       beforeDelayed.displayedTotal == 200 && std::abs(beforeDelayed.fps - 75.0) < 1.0 &&
+                      beforeDelayed.displayLow1Fps && std::abs(*beforeDelayed.displayLow1Fps - 75.0) < 1.0,
+                  "VRR reports the displayed-ID rate without dating a flip from the driver sync clock");
+
+            // A missed observation names only the newest ID. Retain the earlier timing history.
+            for (int i = 0; i < 4; ++i) {
+                p += 3; r += 3;
+                qpc += 400000; // 40 ms
+                tracker.observe(makeSample(p, r, r + 2, qpc, kPeriod75, true, qpc));
+            }
+            // Next exact VRR sync advances past the previously observed syncRefresh (r + 2).
+            r += 2;
+            for (int i = 0; i < 50; ++i) {
+                ++p; ++r;
+                qpc += int64_t(std::llround(kPeriod75));
+                tracker.observe(makeSample(p, r, r, qpc, kPeriod75, true, qpc));
+            }
+            const auto afterDelayed = tracker.snapshot(qpc, true, 2);
+            check(afterDelayed.supported && !afterDelayed.fixedRefreshSlotCounters &&
+                       afterDelayed.displayedTotal == 254 && !afterDelayed.dropsTotal && !afterDelayed.repeatsTotal &&
+                       !afterDelayed.low1Fps && afterDelayed.displayLow1Fps &&
+                      std::abs(*afterDelayed.displayLow1Fps - 75.0) < 1.0,
+                  "VRR delayed polls break continuity without fabricating 25 fps spikes or wiping history");
+        }
+
+        // Real DXGI observations from G-SYNC: three consecutive IDs share both refresh counters and SyncQpc.
+        {
+            ScanoutTelemetryTracker tracker(kQpcFreq);
+            constexpr uint32_t refresh = 5990278;
+            constexpr int64_t syncQpc = 3401009846579;
+            tracker.observe(makeSample(3626, refresh, refresh, syncQpc, kPeriod60, true, 3401009949502));
+            tracker.observe(makeSample(3627, refresh, refresh, syncQpc, kPeriod60, true, 3401010115891));
+            tracker.observe(makeSample(3627, refresh, refresh, syncQpc, kPeriod60, true, 3401010264819));
+            constexpr int64_t lastVrrPoll = 3401010275112;
+            tracker.observe(makeSample(3628, refresh, refresh, syncQpc, kPeriod60, true, lastVrrPoll));
+            const auto vrr = tracker.snapshot(lastVrrPoll, true, 2);
+            check(vrr.supported && !vrr.fixedRefreshSlotCounters && vrr.displayedTotal == 3 &&
+                       !vrr.dropsTotal && !vrr.repeatsTotal,
+                  "VRR counts each observed ID once when the driver reports the same refresh and sync time");
+
+            tracker.observe(makeSample(3628, refresh + 2, refresh + 2, lastVrrPoll + 2000, kPeriod60, false));
+            tracker.observe(makeSample(3629, refresh + 3, refresh + 3, lastVrrPoll + 168673, kPeriod60, false));
+            const auto fixed = tracker.snapshot(lastVrrPoll + 168673, true, 2);
+            check(fixed.fixedRefreshSlotCounters && fixed.displayedTotal == 4 && !fixed.dropsTotal && !fixed.repeatsTotal,
+                  "The same ID through a VRR-to-fixed transition starts a fresh refresh baseline");
+            tracker.observe(makeSample(3629, refresh + 3, refresh + 3, lastVrrPoll + 168673, kPeriod60, true,
+                                       lastVrrPoll + 169673));
+            const auto returnedToVrr = tracker.snapshot(lastVrrPoll + 169673, true, 2);
+            check(!returnedToVrr.fixedRefreshSlotCounters && returnedToVrr.displayedTotal == 4,
+                  "Switching to VRR on the same ID does not count it twice");
+        }
+
+        // 5. observeDisjoint() and > 2 s idle gap avoid fabricating bogus intervals.
+        {
+            ScanoutTelemetryTracker tracker(kQpcFreq);
+            int64_t qpc = 50000000;
+            uint32_t p = 1, r = 1;
+            for (int i = 0; i < 150; ++i) {
+                tracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+                ++p; ++r;
+                qpc += int64_t(std::llround(kPeriod60));
+            }
+            tracker.observeDisjoint(qpc);
+            qpc += 4000000; // 400 ms disjoint jump (swapchain resize / focus switch)
+            p += 5; r += 24;
+            for (int i = 0; i < 60; ++i) {
+                tracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+                ++p; ++r;
+                qpc += int64_t(std::llround(kPeriod60));
+            }
+            const auto afterDisjoint = tracker.snapshot(qpc, true, 2);
+            check(afterDisjoint.supported && afterDisjoint.low1Fps && std::abs(*afterDisjoint.low1Fps - 60.0) < 0.5,
+                  "ScanoutTelemetryTracker::observeDisjoint avoids fabricating cross-disjoint interval spikes");
+
+            // > 2.0 s idle / pause gap resets pace & rate cleanly without fake drops/repeats.
+            qpc += 30000000; // 3.0 s idle gap
+            p += 1; r += 180;
+            const uint64_t dropsBeforeIdle = afterDisjoint.dropsTotal;
+            const uint64_t repeatsBeforeIdle = afterDisjoint.repeatsTotal;
+            for (int i = 0; i < 120; ++i) {
+                tracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+                ++p; ++r;
+                qpc += int64_t(std::llround(kPeriod60));
+            }
+            const auto afterIdle = tracker.snapshot(qpc, true, 2);
+            check(afterIdle.supported && afterIdle.dropsTotal == dropsBeforeIdle && afterIdle.repeatsTotal == repeatsBeforeIdle,
+                  "ScanoutTelemetryTracker >2 s idle gap does not fabricate fake drops or repeats");
+            check(afterIdle.low1Fps && std::abs(*afterIdle.low1Fps - 60.0) < 0.5,
+                  "ScanoutTelemetryTracker >2 s idle gap avoids fabricating 3 s freeze and recovers ~60.0 fps 1% low");
+        }
+
+        // 6. multiRepeatsTotal counts fixed-refresh gaps with dr >= 3 && dp >= 1, ignoring dr <= 2 and VRR.
+        {
+            ScanoutTelemetryTracker fixedTracker(kQpcFreq);
+            int64_t qpc = 60000000;
+            uint32_t p = 1, r = 1;
+            fixedTracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+            // Normal 1-refresh step (dr=1, dp=1) -> must NOT increment multiRepeatsTotal.
+            ++p; ++r; qpc += int64_t(std::llround(kPeriod60));
+            fixedTracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+            // Single clean repeat (dr=2, dp=1) -> must NOT increment multiRepeatsTotal.
+            ++p; r += 2; qpc += int64_t(std::llround(2.0 * kPeriod60));
+            fixedTracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+            check(fixedTracker.snapshot(qpc, true, 2).multiRepeatsTotal == 0,
+                  "ScanoutTelemetryTracker multiRepeatsTotal stays 0 for dr==1 and dr==2");
+            // Multi-refresh stalls (dr=3, dp=1 and dr=4, dp=1) on fixed-refresh -> increments twice.
+            ++p; r += 3; qpc += int64_t(std::llround(3.0 * kPeriod60));
+            fixedTracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+            ++p; r += 4; qpc += int64_t(std::llround(4.0 * kPeriod60));
+            fixedTracker.observe(makeSample(p, r, r, qpc, kPeriod60, false));
+            check(fixedTracker.snapshot(qpc, true, 2).multiRepeatsTotal == 2,
+                  "ScanoutTelemetryTracker multiRepeatsTotal increments for fixed-refresh dr>=3 && dp>=1");
+            fixedTracker.reset(qpc);
+            check(fixedTracker.snapshot(qpc, true, 2).multiRepeatsTotal == 0,
+                  "ScanoutTelemetryTracker::reset clears multiRepeatsTotal");
+
+            // VRR active: dr >= 3 && dp >= 1 must NEVER increment multiRepeatsTotal.
+            ScanoutTelemetryTracker vrrTracker(kQpcFreq);
+            int64_t vqpc = 70000000;
+            uint32_t vp = 1, vr = 1;
+            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true, vqpc));
+            ++vp; vr += 3; vqpc += int64_t(std::llround(3.0 * kPeriod60));
+            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true, vqpc));
+            ++vp; vr += 5; vqpc += int64_t(std::llround(5.0 * kPeriod60));
+            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true, vqpc));
+            const auto vrr = vrrTracker.snapshot(vqpc, true, 2);
+            check(vrr.supported && !vrr.fixedRefreshSlotCounters && vrr.multiRepeatsTotal == 0,
+                  "ScanoutTelemetryTracker multiRepeatsTotal stays 0 when VRR is active");
+        }
+
+        // 7. Monitor-agnostic 200 ms DXGI time-window 1% low (`displayLow1Fps`) vs raw (`low1Fps`):
+        //    scales cleanly across 30-240+ fps and 60/75/120/144/165/320 Hz monitors (eliminating
+        //    non-integer pulldown & phase-shift cliffs like 90@120 -> 68 fps, 60@144 -> 48 fps,
+        //    150@320 -> 106 fps) while faithfully catching genuine sustained dips, freezes & DF 30 fps.
+        {
+            const auto runPattern = [&](double refreshHz, const std::vector<uint32_t>& refreshSteps, int repeatCycles) {
+                ScanoutTelemetryTracker tracker(kQpcFreq);
+                const double period = kQpcFreq / refreshHz;
+                int64_t baseQpc = 80000000;
+                uint32_t p = 1, r = 1;
+                int64_t lastQpc = baseQpc + int64_t(std::llround(period));
+                tracker.observe(makeSample(p, r, r, lastQpc, period, false));
+                for (int c = 0; c < repeatCycles; ++c) {
+                    for (uint32_t dr : refreshSteps) {
+                        ++p;
+                        r += dr;
+                        lastQpc = baseQpc + int64_t(std::llround(double(r) * period));
+                        tracker.observe(makeSample(p, r, r, lastQpc, period, false));
+                    }
+                }
+                return tracker.snapshot(lastQpc, true, 2);
+            };
+            const auto runJitteredStream = [&](double refreshHz, double outHz, double jitterMs) {
+                ScanoutTelemetryTracker tracker(kQpcFreq);
+                const double period = kQpcFreq / refreshHz;
+                const double step = kQpcFreq / outHz;
+                std::mt19937 rng(123);
+                std::uniform_real_distribution<double> jit(-jitterMs * 10000.0, jitterMs * 10000.0);
+                int64_t baseQpc = 90000000;
+                uint32_t p = 1, lastV = 0;
+                int64_t lastQpc = baseQpc;
+                const int total = int(15.0 * outHz);
+                for (int i = 0; i < total; ++i) {
+                    const double t = double(i) * step + jit(rng);
+                    uint32_t v = uint32_t(std::max<int64_t>(int64_t(lastV) + 1, int64_t(std::ceil(t / period))));
+                    lastQpc = baseQpc + int64_t(std::llround(double(v) * period));
+                    tracker.observe(makeSample(p, v, v, lastQpc, period, false));
+                    ++p;
+                    lastV = v;
+                }
+                return tracker.snapshot(lastQpc, true, 2);
+            };
+
+            // Non-integer pulldown & high-refresh jittered streams stay close to true output FPS:
+            const auto s60_144 = runJitteredStream(144.0, 59.94, 0.6);
+            check(s60_144.low1Fps && *s60_144.low1Fps < 50.0 &&
+                  s60_144.displayLow1Fps && *s60_144.displayLow1Fps >= 57.5,
+                  "ScanoutTelemetryTracker 60@144 Hz pulldown: raw <50 fps, displayLow1Fps >=57.5 fps");
+
+            const auto s60_75 = runJitteredStream(75.0, 59.94, 0.6);
+            check(s60_75.low1Fps && *s60_75.low1Fps < 40.0 &&
+                  s60_75.displayLow1Fps && *s60_75.displayLow1Fps >= 55.0,
+                  "ScanoutTelemetryTracker 60@75 Hz pulldown: raw <40 fps, displayLow1Fps >=55.0 fps");
+
+            // 90@120 Hz (3X on 120 Hz with real +-0.6 ms jitter & 2.78 s phase shifts):
+            // raw=60 fps, fixed-4-frame dropped to ~68.6 fps, 200 ms time window stays >=85 fps!
+            const auto s90_120 = runJitteredStream(120.0, 89.91, 0.6);
+            check(s90_120.low1Fps && *s90_120.low1Fps < 62.0 &&
+                  s90_120.displayLow1Fps && *s90_120.displayLow1Fps >= 85.0,
+                  "ScanoutTelemetryTracker 90@120 Hz 3X pulldown: raw ~60 fps, displayLow1Fps >=85.0 fps (fixes 68 fps drop)");
+
+            const auto s120_144 = runJitteredStream(144.0, 119.88, 0.6);
+            check(s120_144.low1Fps && *s120_144.low1Fps < 75.0 &&
+                  s120_144.displayLow1Fps && *s120_144.displayLow1Fps >= 115.0,
+                  "ScanoutTelemetryTracker 120@144 Hz pulldown: raw ~72 fps, displayLow1Fps >=115.0 fps");
+
+            const auto s120_165 = runJitteredStream(165.0, 119.88, 0.6);
+            check(s120_165.low1Fps && *s120_165.low1Fps < 85.0 &&
+                  s120_165.displayLow1Fps && *s120_165.displayLow1Fps >= 113.0,
+                  "ScanoutTelemetryTracker 120@165 Hz pulldown: raw ~82.5 fps, displayLow1Fps >=113.0 fps");
+
+            const auto s150_320 = runJitteredStream(320.0, 149.85, 0.6);
+            check(s150_320.displayLow1Fps && *s150_320.displayLow1Fps >= 145.0,
+                  "ScanoutTelemetryTracker 150@320 Hz 5X pulldown: displayLow1Fps >=145.0 fps");
+
+            const auto s240_320 = runJitteredStream(320.0, 239.76, 0.6);
+            check(s240_320.displayLow1Fps && *s240_320.displayLow1Fps >= 232.0,
+                  "ScanoutTelemetryTracker 240@320 Hz pulldown: displayLow1Fps >=232.0 fps");
+
+            // Genuine sustained DF 12-02 30 fps stutter on 60 Hz STILL drops displayLow1Fps to 30.0 fps!
+            const auto sDfSevere = runPattern(60.0, {2}, 320);
+            check(sDfSevere.low1Fps && std::abs(*sDfSevere.low1Fps - 30.0) < 0.5 &&
+                  sDfSevere.displayLow1Fps && std::abs(*sDfSevere.displayLow1Fps - 30.0) < 0.5,
+                  "ScanoutTelemetryTracker sustained 30 fps stutter drops both raw and displayLow1Fps to 30.0 fps");
+
+            // Genuine 0.5 s real stutter on 120@120 Hz STILL drops displayLow1Fps to 60.0 fps,
+            // and a 200 ms freeze on 60@60 Hz drops sharply below 15 fps!
+            {
+                std::vector<uint32_t> burst(1200, 1);
+                for (size_t i = 900; i < 930; ++i) burst[i] = 2; // 0.5 s real 60 fps stutter
+                const auto sRealBurst = runPattern(120.0, burst, 1);
+                check(sRealBurst.displayLow1Fps && std::abs(*sRealBurst.displayLow1Fps - 60.0) < 0.8,
+                      "ScanoutTelemetryTracker 120@120 Hz genuine 0.5 s stutter drops displayLow1Fps to 60.0 fps");
+
+                std::vector<uint32_t> freeze60(600, 1);
+                freeze60[450] = 12; // 200 ms real freeze
+                const auto sFreeze = runPattern(60.0, freeze60, 1);
+                check(sFreeze.displayLow1Fps && *sFreeze.displayLow1Fps < 15.0,
+                      "ScanoutTelemetryTracker 60@60 Hz 200 ms freeze drops displayLow1Fps below 15 fps");
+            }
+        }
+    }
+    {
+        // A. 40-second Fixed-Refresh Panel Scanout Simulation (true scanout metrics are
+        //    the hard gate; CPU Present() 1% low is printed for diagnostics only).
+        using veyra::engine::DisplayLockedPacing;
+        using veyra::engine::LockEarlyAllowance;
+        struct PanelSimResult {
+            unsigned refreshes = 0, shown = 0, repeats = 0, lostUnseen = 0, dropped = 0;
+            double latencyMs = 0.0;
+            double scanoutLow1Fps = 0.0;
+            double presentLow1Fps = 0.0; // diagnostic only
+            double maxAdvanceMs = 0.0;
+        };
+        const auto p99Fps = [](std::vector<double> intervals100ns) -> double {
+            if (intervals100ns.empty()) return 0.0;
+            std::sort(intervals100ns.begin(), intervals100ns.end());
+            const size_t idx = std::min(intervals100ns.size() - 1,
+                size_t(std::ceil(0.99 * double(intervals100ns.size()))) - 1);
+            return intervals100ns[idx] > 0.0 ? (1e7 / intervals100ns[idx]) : 0.0;
+        };
+        const auto simulate = [&](double outputHz, double panelHz, unsigned perPair,
+                                  unsigned lateEvery, bool lockOn, double phaseMs,
+                                  double seconds) -> PanelSimResult {
+            const double period = 1e7 / panelHz;
+            const double latch = 5000.0; // 0.5 ms panel latch
+            const int64_t v0 = 10000000;
+            const double interval = 1e7 / outputHz;
+            std::mt19937 rng(11);
+            std::uniform_real_distribution<double> jitter(-4000.0, 4000.0); // +-0.4 ms
+            DisplayLockedPacing pacer;
+            DisplayLockedPacing::Grid grid{v0, period, latch};
+            LockEarlyAllowance allowance;
+            struct Frame {
+                int64_t deadline = 0, flip = 0;
+                bool generated = false, dropped = false;
+            };
+            const unsigned count = unsigned(seconds * outputHz);
+            std::vector<Frame> frames;
+            frames.reserve(count);
+            std::vector<double> presentIntervals;
+            presentIntervals.reserve(count);
+            int64_t lastPresent = 0;
+            double maxAdvanceMs = 0.0;
+
+            for (unsigned i = 0; i < count; ++i) {
+                Frame f;
+                f.deadline = v0 + int64_t(std::llround(phaseMs * 10000.0)) + int64_t(std::llround(double(i) * interval));
+                f.generated = (i % perPair) != 0;
+                const bool late = lateEvery && (i % lateEvery == lateEvery - 1);
+                // Realistic 2X/4X readiness: real frame ready 16 ms early, generated ready 1.5 ms early
+                // (0.5 ms for injected late subframe); pre-blitted in 0.25 ms (1.5 ms when late).
+                const int64_t ready = f.deadline - (late ? 5000 : (f.generated ? 15000 : 160000));
+                const int64_t blitDone = ready + (late ? 15000 : 2500);
+                int64_t present = 0;
+                if (lockOn) {
+                    const int64_t decideAt = std::max(ready, lastPresent);
+                    const auto d = pacer.decide(
+                        grid, f.deadline, decideAt, f.generated,
+                        blitDone <= decideAt ? DisplayLockedPacing::kPreparedFlip100ns : DisplayLockedPacing::kUnpreparedFlip100ns,
+                        allowance.value());
+                    if (d.drop) {
+                        f.dropped = true;
+                        frames.push_back(f);
+                        continue;
+                    }
+                    present = std::max({d.release, ready, lastPresent});
+                    if (blitDone > present && present < d.latest) present = std::min(blitDone, d.latest);
+                    present = std::max(present + int64_t(std::llround(jitter(rng))), lastPresent + 1);
+                    pacer.presented(d, f.deadline, present, grid);
+                    if (f.generated) allowance.observe(f.deadline - std::max(blitDone, present + 2500));
+                    maxAdvanceMs = std::max(maxAdvanceMs, double(f.deadline - present) / 10000.0);
+                } else {
+                    present = std::max(f.deadline + int64_t(std::llround(jitter(rng))), std::max(ready, lastPresent + 1));
+                }
+                if (lastPresent > 0) presentIntervals.push_back(double(present - lastPresent));
+                lastPresent = present;
+                f.flip = std::max(present + 2500, blitDone);
+                frames.push_back(f);
+            }
+
+            PanelSimResult r;
+            r.maxAdvanceMs = maxAdvanceMs;
+            r.presentLow1Fps = p99Fps(presentIntervals);
+            int last = -1;
+            std::vector<bool> seen(frames.size(), false);
+            std::vector<double> scanoutIntervals;
+            scanoutIntervals.reserve(size_t(seconds * panelHz));
+            double lastShownV = -1.0;
+
+            for (double v = double(v0) + period; v < double(frames.back().deadline); v += period) {
+                int newest = last;
+                for (size_t k = size_t(std::max(0, last + 1)); k < frames.size(); ++k) {
+                    if (frames[k].dropped) continue;
+                    if (double(frames[k].flip) <= v - latch) newest = int(k);
+                    else break;
+                }
+                ++r.refreshes;
+                if (newest > last) {
+                    ++r.shown;
+                    seen[size_t(newest)] = true;
+                    r.latencyMs += (v - double(frames[size_t(newest)].deadline)) / 1e4;
+                    if (lastShownV >= 0.0) scanoutIntervals.push_back(v - lastShownV);
+                    lastShownV = v;
+                } else if (last >= 0) {
+                    ++r.repeats;
+                }
+                last = newest;
+            }
+            for (size_t k = 0; k + 2 < frames.size() && double(frames[k].deadline) < double(frames.back().deadline) - 3.0 * period; ++k) {
+                if (frames[k].dropped) ++r.dropped;
+                else if (!seen[k]) ++r.lostUnseen;
+            }
+            r.latencyMs /= double(std::max(1u, r.shown));
+            r.scanoutLow1Fps = p99Fps(scanoutIntervals);
+            return r;
+        };
+
+        struct SimCase {
+            double outHz, panelHz;
+            unsigned perPair, lateEvery;
+            double phaseMs;
+            const char* label;
+        };
+        const std::vector<SimCase> cases{
+            {59.94, 60.0, 2, 0, 2.0, "2X 59.94 on 60 Hz"},
+            {60.06, 60.0, 2, 0, 2.0, "2X 60.06 on 60 Hz"},
+            {59.95, 60.0, 2, 0, 2.0, "2X 59.95 on 60 Hz"},
+            {119.88, 120.0, 4, 0, 2.0, "4X 119.88 on 120 Hz clean"},
+            {119.88, 120.0, 4, 4, 2.0, "4X 119.88 on 120 Hz late middle subframe"},
+            {120.12, 120.0, 4, 4, 2.0, "4X 120.12 on 120 Hz late middle subframe"},
+        };
+        for (const auto& c : cases) {
+            const auto off = simulate(c.outHz, c.panelHz, c.perPair, c.lateEvery, false, c.phaseMs, 40.0);
+            const auto on = simulate(c.outHz, c.panelHz, c.perPair, c.lateEvery, true, c.phaseMs, 40.0);
+            std::printf(
+                "PANEL_SIM %s: OFF rep=%u lost=%u lat=%.2fms scanL1=%.1f (diag submitL1=%.1f) | "
+                "ON rep=%u lost=%u drp=%u lat=%.2fms scanL1=%.1f maxAdv=%.2fms (diag submitL1=%.1f)\n",
+                c.label, off.repeats, off.lostUnseen, off.latencyMs, off.scanoutLow1Fps, off.presentLow1Fps,
+                on.repeats, on.lostUnseen, on.dropped, on.latencyMs, on.scanoutLow1Fps, on.maxAdvanceMs, on.presentLow1Fps);
+            if (c.lateEvery == 0) {
+                check(on.lostUnseen == 0, "PanelSim: DisplayLockedPacing has 0 unseen overwritten frames on clean fixed-refresh stream");
+                if (c.outHz <= c.panelHz) {
+                    check(on.dropped == 0 && on.repeats <= 6,
+                          "PanelSim: DisplayLockedPacing has 0 drops and beat-only repeats when outputHz <= panelHz");
+                } else {
+                    // Faster-than-panel beat (e.g. 60.06 on 60 Hz) produces +2.4 mathematical excess frames in 40 s.
+                    check(on.repeats + on.dropped <= 6,
+                          "PanelSim: DisplayLockedPacing slips/drops only the mathematical beat excess when outputHz > panelHz");
+                }
+                const double minScanoutLow1 = c.panelHz >= 115.0 ? 110.0 : 55.0;
+                check(on.scanoutLow1Fps >= minScanoutLow1,
+                      "PanelSim: true panel scanout 1% low meets 60 Hz (>=55) / 120 Hz (>=110) hard threshold");
+            } else {
+                check(on.repeats + on.lostUnseen + on.dropped <= off.repeats + off.lostUnseen,
+                      "PanelSim: 120 Hz late-subframe lock never loses more frames than deadline pacing");
+            }
+            check(on.latencyMs <= off.latencyMs + 1.0,
+                  "PanelSim: DisplayLockedPacing adds at most 1.0 ms panel latency over deadline pacing");
+            check(on.maxAdvanceMs <= 5.5,
+                  "PanelSim: symmetric bounded release keeps max advance bounded without full-refresh early jump");
+        }
+
+        // Same-clock 60.00 Hz on 60 Hz sweeping initial phase across the full refresh cycle
+        // including latch-boundary worst case (15.8 ms where unlocked pacing collapses to 30 fps 1% low).
+        for (const double phaseMs : {0.0, 3.3, 6.7, 10.0, 13.3, 15.0, 15.8}) {
+            const auto off = simulate(60.0, 60.0, 2, 0, false, phaseMs, 40.0);
+            const auto on = simulate(60.0, 60.0, 2, 0, true, phaseMs, 40.0);
+            std::printf(
+                "PANEL_SIM 2X 60.00@60 phase=%.1fms: OFF rep=%u lost=%u lat=%.2fms scanL1=%.1f | "
+                "ON rep=%u lost=%u drp=%u lat=%.2fms scanL1=%.1f maxAdv=%.2fms (diag submitL1=%.1f)\n",
+                phaseMs, off.repeats, off.lostUnseen, off.latencyMs, off.scanoutLow1Fps,
+                on.repeats, on.lostUnseen, on.dropped, on.latencyMs, on.scanoutLow1Fps, on.maxAdvanceMs, on.presentLow1Fps);
+            check(on.lostUnseen == 0 && on.dropped == 0 && on.repeats <= 1,
+                  "PanelSim: 60.00@60 Hz phase sweep has 0 unseen drops, 0 lock drops, <=1 repeat");
+            check(on.scanoutLow1Fps >= 55.0,
+                  "PanelSim: 60.00@60 Hz phase sweep maintains true scanout 1% low >= 55 fps");
+            check(on.latencyMs <= off.latencyMs + 1.0,
+                  "PanelSim: 60.00@60 Hz phase sweep adds <= 1.0 ms panel latency");
+            check(on.maxAdvanceMs <= 5.5,
+                  "PanelSim: 60.00@60 Hz phase sweep keeps max advance bounded");
+            if (std::abs(phaseMs - 15.8) < 0.05) {
+                check(off.lostUnseen > 100 && off.scanoutLow1Fps < 40.0,
+                      "PanelSim: latch-boundary phase 15.8 ms proves unlocked pacing reproduces 30 fps scanout collapse");
+            }
+        }
+    }
+    {
+        // B. LockEarlyAllowance unit tests.
+        using veyra::engine::DisplayLockedPacing;
+        using veyra::engine::LockEarlyAllowance;
+        LockEarlyAllowance allow;
+        check(allow.value() == 0, "LockEarlyAllowance starts at 0");
+        for (size_t i = 0; i < LockEarlyAllowance::kMinSamples - 1; ++i) allow.observe(8000);
+        check(allow.value() == 0, "LockEarlyAllowance stays 0 before kMinSamples (30) observations");
+        allow.observe(8000);
+        check(allow.value() == 8000 - LockEarlyAllowance::kMargin100ns,
+              "LockEarlyAllowance updates on kMinSamples to slack minus kMargin100ns");
+
+        // Clamping to kEarlyBand100ns (1.0 ms).
+        for (int i = 0; i < 120; ++i) allow.observe(25000);
+        check(allow.value() == DisplayLockedPacing::kEarlyBand100ns,
+              "LockEarlyAllowance clamps learned allowance to kEarlyBand100ns");
+
+        // 5th-percentile selection and hysteresis suppression of sub-kStep100ns chatter.
+        allow.reset();
+        check(allow.value() == 0, "LockEarlyAllowance::reset restores 0");
+        for (int i = 0; i < 10; ++i) allow.observe(9000);
+        check(allow.value() == 0, "LockEarlyAllowance::reset clears sample count below kMinSamples");
+        allow.reset();
+        for (int i = 0; i < 113; ++i) allow.observe(9000);
+        for (int i = 0; i < 7; ++i) allow.observe(5000); // 7/120 > 5% -> 5th-pct index (6) == 5000
+        check(allow.value() == 3000, "LockEarlyAllowance learns 5th-percentile slack minus kMargin100ns");
+        for (int i = 0; i < 120; ++i) allow.observe(5500); // target=3500 (+500 < kStep100ns=1000)
+        check(allow.value() == 3000, "LockEarlyAllowance hysteresis suppresses upward sub-step chatter");
+        for (int i = 0; i < 120; ++i) allow.observe(4500); // target=2500 (-500 > -kStep100ns)
+        check(allow.value() == 3000, "LockEarlyAllowance hysteresis suppresses downward sub-step chatter");
+        for (int i = 0; i < 120; ++i) allow.observe(6200); // target=4200 (+1200 >= kStep100ns)
+        check(allow.value() == 4200, "LockEarlyAllowance steps once delta reaches kStep100ns");
+
+        // Clean drop to 0 when slack vanishes.
+        for (int i = 0; i < 120; ++i) allow.observe(1000); // target = clamp(-1000, 0, ...) = 0
+        check(allow.value() == 0, "LockEarlyAllowance drops cleanly to 0 when generated slack vanishes");
+    }
+    {
+        using veyra::engine::DisplayLockedPacing;
+        // Replay observed fixed-60 timings where an on-time flip was predicted one refresh late.
+        constexpr int64_t vblank=10'000'000, period=166'673;
+        constexpr int64_t firstOriginalDue=vblank+135'197, nextGeneratedDue=vblank+303'376;
+        constexpr int64_t nextOriginalDue=vblank+469'632;
+        const DisplayLockedPacing::Grid grid{vblank,double(period),15'000.0};
+        DisplayLockedPacing lock;
+        for(int i=-6;i<0;++i){
+            const auto due=vblank+i*period-47'786;
+            const auto preceding=lock.decide(grid,due,due-10'000,false,3'500,0,0,1.0);
+            lock.presented(preceding,due,preceding.release+3'500,grid);
+        }
+        const auto generated=lock.decide(grid,vblank-47'786,vblank-20'748,true,10'000,0,firstOriginalDue,1.0);
+        lock.presented(generated,vblank-47'786,vblank-9'868,grid);
+        const auto decideOriginal=[&](const auto& state){
+            return state.decide(grid,firstOriginalDue,vblank+50'000,false,3'500,0,0,1.0);
+        };
+        check(generated.target==vblank&&!generated.drop&&decideOriginal(lock).target==vblank+2*period,
+              "Conservative flip estimate reproduces the unused refresh before a ready original");
+        check(!lock.confirmPreviousVblank(0,grid)&&lock.scanoutReviewTime()==vblank+50'000,
+              "Unavailable scanout leaves a bounded review and the original prediction");
+        auto genuineMiss=lock;
+        check(!genuineMiss.confirmPreviousVblank(vblank+period,grid)&&
+            decideOriginal(genuineMiss).target==vblank+2*period&&!genuineMiss.awaitingScanoutConfirmation(),
+            "An observed late flip keeps the occupied slot reserved");
+        check(lock.confirmPreviousVblank(vblank,grid)&&!lock.awaitingScanoutConfirmation(),
+              "An observed on-time flip resolves the predicted miss");
+        const auto original=decideOriginal(lock);
+        lock.presented(original,firstOriginalDue,original.release+12'000,grid);
+        const auto nextGenerated=lock.decide(grid,nextGeneratedDue,vblank+294'607,true,10'000,0,nextOriginalDue,1.0);
+        const auto nextGeneratedCall=std::max(nextGenerated.release,vblank+294'607);
+        lock.presented(nextGenerated,nextGeneratedDue,nextGeneratedCall+10'000,grid);
+        const auto nextOriginal=lock.decide(grid,nextOriginalDue,vblank+294'607,false,3'500,0,0,1.0);
+        check(original.target==vblank+period&&nextGenerated.target==vblank+2*period&&!nextGenerated.drop&&
+            nextOriginal.target==vblank+3*period,"Confirmed flip restores the original and following generated slots without moving the next original");
+    }
+    {
+        // C. DisplayLockedPacing::eligible(...) boundary matrix tests.
+        using veyra::engine::DisplayLockedPacing;
+        auto makeValid = [](double refreshHz, double sourceFps, unsigned batchCount) {
+            DisplayLockedPacing::EligibilityInput in;
+            in.appFg = true;
+            in.liveStream = true;
+            in.timelinePaced = true;
+            in.pairFgHeld = false;
+            in.disabled = false;
+            in.hasLease = true;
+            in.batchCount = batchCount;
+            in.automaticSync = true;
+            in.customOutputRate = false;
+            in.providerOwnedPresentation = false;
+            in.vrrSync = false;
+            in.driverVrr = false;
+            in.virtualGrid = false;
+            in.gridMeasured = true;
+            in.now100ns = 20000000;
+            in.lastVblank100ns = 19900000;
+            in.period100ns = 1e7 / refreshHz;
+            in.nominalPeriod100ns = 1e7 / refreshHz;
+            in.latch100ns = 15000.0; // 1.5 ms
+            in.sourceIntervalMs = 1000.0 / sourceFps;
+            return in;
+        };
+
+        // Positive valid fixed-refresh cases.
+        check(DisplayLockedPacing::eligible(makeValid(60.0, 30.0, 2)),
+              "DisplayLockedPacing::eligible accepts 60 Hz 2X (30->60 fps)");
+        check(DisplayLockedPacing::eligible(makeValid(120.0, 30.0, 4)),
+              "DisplayLockedPacing::eligible accepts 120 Hz 4X (30->120 fps)");
+        check(DisplayLockedPacing::eligible(makeValid(120.0, 60.0, 2)),
+              "DisplayLockedPacing::eligible accepts 120 Hz 2X (60->120 fps)");
+        check(DisplayLockedPacing::eligible(makeValid(144.0, 30.0, 2)),
+              "DisplayLockedPacing::eligible accepts 144 Hz 2X (30->60 fps, ratio 2.4 <= 2.6)");
+
+        // High-refresh rejection (240 Hz & 320 Hz must NEVER enable lock).
+        check(!DisplayLockedPacing::eligible(makeValid(240.0, 30.0, 2)),
+              "DisplayLockedPacing::eligible rejects 240 Hz 2X");
+        check(!DisplayLockedPacing::eligible(makeValid(240.0, 60.0, 4)),
+              "DisplayLockedPacing::eligible rejects 240 Hz 4X (period < 5.5 ms & runway < 3 ms)");
+        check(!DisplayLockedPacing::eligible(makeValid(320.0, 30.0, 2)),
+              "DisplayLockedPacing::eligible rejects 320 Hz 2X");
+        check(!DisplayLockedPacing::eligible(makeValid(320.0, 60.0, 4)),
+              "DisplayLockedPacing::eligible rejects 320 Hz 4X");
+
+        // Single-variable negative gate checks from valid 60 Hz baseline.
+        { auto in = makeValid(60.0, 30.0, 2); in.vrrSync = true; check(!DisplayLockedPacing::eligible(in), "eligible rejects vrrSync"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.driverVrr = true; check(!DisplayLockedPacing::eligible(in), "eligible rejects driverVrr"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.automaticSync = false; check(!DisplayLockedPacing::eligible(in), "eligible rejects VSync/Tearing (!automaticSync)"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.customOutputRate = true; check(!DisplayLockedPacing::eligible(in), "eligible rejects customOutputRate"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.providerOwnedPresentation = true; check(!DisplayLockedPacing::eligible(in), "eligible rejects providerOwnedPresentation (XeSS)"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.batchCount = 1; check(!DisplayLockedPacing::eligible(in), "eligible rejects non-FG batchCount <= 1"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.appFg = false; check(!DisplayLockedPacing::eligible(in), "eligible rejects !appFg"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.pairFgHeld = true; check(!DisplayLockedPacing::eligible(in), "eligible rejects pairFgHeld fallback"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.liveStream = false; check(!DisplayLockedPacing::eligible(in), "eligible rejects non-live file stream"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.timelinePaced = false; check(!DisplayLockedPacing::eligible(in), "eligible rejects unpaced timeline"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.hasLease = false; check(!DisplayLockedPacing::eligible(in), "eligible rejects missing lease"); }
+        { auto in = makeValid(60.0, 30.0, 2); in.disabled = true; check(!DisplayLockedPacing::eligible(in), "eligible rejects disabled switch"); }
+        {
+            auto in = makeValid(60.0, 30.0, 2);
+            in.lastVblank100ns = in.now100ns - 10000000; // exactly 1.0 s stale
+            check(!DisplayLockedPacing::eligible(in), "eligible rejects stale vblank >= 1 s old");
+        }
+        {
+            auto in = makeValid(60.0, 30.0, 2);
+            in.gridMeasured = false;
+            in.virtualGrid = false;
+            check(!DisplayLockedPacing::eligible(in), "eligible rejects unmeasured non-virtual grid");
+            in.virtualGrid = true;
+            check(DisplayLockedPacing::eligible(in), "eligible accepts virtualGrid without physical gridMeasured");
+        }
+        {
+            auto in = makeValid(60.0, 30.0, 2);
+            in.period100ns = in.nominalPeriod100ns * 1.025; // +2.5% > 2%
+            check(!DisplayLockedPacing::eligible(in), "eligible rejects period deviating > +2% from nominal");
+            in.period100ns = in.nominalPeriod100ns * 0.975; // -2.5% > 2%
+            check(!DisplayLockedPacing::eligible(in), "eligible rejects period deviating > -2% from nominal");
+            in.period100ns = in.nominalPeriod100ns * 1.015; // +1.5% <= 2%
+            check(DisplayLockedPacing::eligible(in), "eligible accepts period within +-2% of nominal");
+        }
+        {
+            // Period >= 5.5 ms and ratio == 1.0, but large latch shrinks runway below 3.0 ms.
+            auto in = makeValid(60.0, 30.0, 2);
+            in.period100ns = 60000.0;
+            in.nominalPeriod100ns = 60000.0;
+            in.latch100ns = 25000.0; // runway = 60000 - 25000 - 6500 = 28500 < 30000
+            in.sourceIntervalMs = 12.0; // 12 ms / 2 = 6 ms -> ratio = 1.0
+            check(!DisplayLockedPacing::eligible(in), "eligible rejects runway < 3.0 ms");
+        }
+        {
+            // Ratio out of [0.9, 2.6] bounds.
+            auto inTooFast = makeValid(60.0, 35.0, 2); // 70 fps on 60 Hz -> ratio = 0.857 < 0.9
+            check(!DisplayLockedPacing::eligible(inTooFast), "eligible rejects output ratio < 0.9");
+            auto inTooSlow = makeValid(165.0, 30.0, 2); // 60 fps on 165 Hz -> ratio = 2.75 > 2.6
+            check(!DisplayLockedPacing::eligible(inTooSlow), "eligible rejects output ratio > 2.6");
+        }
     }
     return failed?1:0;
 }

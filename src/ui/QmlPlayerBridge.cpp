@@ -381,6 +381,13 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("dlssgPerformance")).toBool();
             if (s.dlssgLite != on) { s.dlssgLite = on; changed = true; }
         }
+        if (p.contains(QStringLiteral("vfgFlowResolution"))) {
+            const uint32_t r=p.value(QStringLiteral("vfgFlowResolution")).toUInt();
+            if (engine::validVfgMediumFlowResolution(r) && s.vfgFlowResolution!=r) {
+                s.vfgFlowResolution=r;
+                changed=true;
+            }
+        }
         if (p.contains(QStringLiteral("vfgAutoRegulate"))) {
             const bool on = p.value(QStringLiteral("vfgAutoRegulate")).toBool();
             if (s.vfgAutoRegulate != on) { s.vfgAutoRegulate = on; changed = true; }
@@ -388,6 +395,14 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         if (p.contains(QStringLiteral("pacingRepair"))) {
             const bool on = p.value(QStringLiteral("pacingRepair")).toBool();
             if (s.pacingRepair != on) { s.pacingRepair = on; changed = true; }
+        }
+        if(p.contains(QStringLiteral("fgBorderGuard"))){
+            const bool on=p.value(QStringLiteral("fgBorderGuard")).toBool();
+            if(s.fgBorderGuard!=on){s.fgBorderGuard=on;changed=true;}
+        }
+        if(p.contains(QStringLiteral("fgAntiFlicker"))){
+            const bool on=p.value(QStringLiteral("fgAntiFlicker")).toBool();
+            if(s.fgAntiFlicker!=on){s.fgAntiFlicker=on;changed=true;}
         }
         if (p.contains(QStringLiteral("hudLock"))) {
             const bool on = p.value(QStringLiteral("hudLock")).toBool();
@@ -408,6 +423,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 }
             }
         }
+        const bool smooth = s.content == engine::ContentRate::Capture60To30 &&
+                            p.value(QStringLiteral("fgSmooth")).toBool();
+        if (smooth != s.fgSmooth) { s.fgSmooth = smooth; changed = true; }
         auto restoreHold = [&](const char* key, float& target) {
             if (!p.contains(QLatin1String(key))) return;
             bool ok = false;
@@ -553,6 +571,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         const uint64_t before = impl_->publishedRevision;
         const bool wasRunning = impl_->snapshot.running;
         const bool wasImage = impl_->snapshot.image;
+        const bool wasXeSSSrRestricted=wasRunning&&(wasImage||impl_->snapshot.capture);
         const bool wasFailed = impl_->snapshot.failed;
         const bool wasEngineHung = impl_->snapshot.status == engine::kEngineHangStatus;
         const bool wasFullscreenUnsafe = impl_->snapshot.vramFullscreenUnsafe;
@@ -560,6 +579,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         const uint64_t wasSession = impl_->snapshot.sessionId;
         const auto oldSourceAspect=sourceAspect();
         if(impl_->poll()){emit settingsChanged();emitChainChanged();}
+        if(wasXeSSSrRestricted!=(impl_->snapshot.running&&(impl_->snapshot.image||impl_->snapshot.capture)))
+            emit effectCapabilitiesChanged();
         pushFlowBudgetWatch();
         if(wasSession!=impl_->snapshot.sessionId||oldSourceAspect!=sourceAspect())emit compareChanged();
         // Live recording state: the recorder owns the files, this side shows them.
@@ -926,6 +947,13 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
 QObject* QmlPlayerBridge::liveTranslation() const { return liveTranslation_; }
 
 QmlPlayerBridge::~QmlPlayerBridge() {
+    ++impl_->m3uFetchGen;
+    if (impl_->m3uReply) {
+        impl_->m3uReply->disconnect(this);
+        impl_->m3uReply->abort();
+        impl_->m3uReply->deleteLater();
+        impl_->m3uReply = nullptr;
+    }
     // Before anything is torn down: this reads the playback position.
     // The overlay is a child window: it has to go before the video window does.
     impl_->prefs[QStringLiteral("autoWindowsHdr")] = impl_->prefBool("autoWindowsHdr", false);

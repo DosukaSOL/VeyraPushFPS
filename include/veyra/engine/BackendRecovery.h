@@ -23,12 +23,11 @@ inline bool disableUnsupportedNvidiaEffects(EnhancementSettings& settings,bool n
     if(amdNr&&settings.nr&&settings.opticalFlowBackend==OpticalFlowBackend::Nvidia)
         settings.opticalFlowBackend=OpticalFlowBackend::AmdFidelityFx;
     settings.videoHdr.enabled=false;
-    // AMD FSR upscaling is vendor neutral and must survive the NVIDIA-only
-    // normalization; every other SR backend is NGX-only. It survives only when
+    // Preserve supported SR backends, including AMF only on AMD, only when
     // the user turned SR on: FSR is the AMD default backend, so assigning the
     // backend test here switched SR on at every graph build (2.1.0 field
     // report: SR could not be turned off on AMD).
-    settings.sr=settings.sr&&vendorNeutralVideoSr(settings.videoSrQuality);
+    settings.sr=settings.sr&&videoSrRunsOn(settings.videoSrQuality,false,amdNr);
     if(settings.frameGenerationBackend==FrameGenerationBackend::Dlss)settings.multiplier=1;
     return settings!=before;
 }
@@ -36,7 +35,7 @@ inline bool disableUnsupportedNvidiaEffects(EnhancementSettings& settings,bool n
 // the AMD runtime, SR other than FSR, and frame generation other than the
 // cross-vendor XeSS/FSR providers.
 inline bool nvidiaOnlyStagesRequested(bool nr,bool sr,bool fg,const EnhancementSettings& settings,bool amdNr){
-    return (nr&&!amdNr)||(sr&&!vendorNeutralVideoSr(settings.videoSrQuality))||
+    return (nr&&!amdNr)||(sr&&!videoSrRunsOn(settings.videoSrQuality,false,amdNr))||
         (fg&&!crossVendorFrameGeneration(settings.frameGenerationBackend));
 }
 inline const wchar_t* backendFailureName(FailedBackend backend) {

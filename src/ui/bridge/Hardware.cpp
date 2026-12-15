@@ -6,8 +6,10 @@
 #include "veyra/ngx/NvOfSession.h"
 #include "veyra/Brand.h"
 #include "veyra/ngx/AnrProvider.h"
+#include "veyra/gfx/AmfVideoSrBackend.h"
 #include "veyra/gfx/AmfFrcBackend.h"
 #include "veyra/pushflow/PushFlowBackend.h"
+#include "veyra/gfx/XessSrBackend.h"
 
 namespace veyra::ui {
 
@@ -130,11 +132,17 @@ static QVariantMap scanEffectCapabilities() {
         if (cap.value("available").toBool()) { cap["available"] = false; cap["reason"] = QObject::tr("需要 AMD HIP 7 驱动运行组件"); out["nr4"] = cap; }
     }
     add("sr0", H::Nvidia, exists(nr / "nvngx_dlss.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
-    for (int i = 1; i <= 4; ++i) add("sr" + QString::number(i), H::Nvidia, exists(nr / "nvngx_vsr.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
+    const bool nativeVsr=!pipeline::VfgBackend::nativeVsrDirectory(nr.wstring()).empty();
+    for(int i=12;i<=15;++i)add("sr"+QString::number(i),H::Nvidia,nativeVsr,QObject::tr("需要 NVIDIA RTX 显卡"));
+    for (int i = 1; i <= 4; ++i) add("sr" + QString::number(i), H::Nvidia, nativeVsr || exists(nr / "nvngx_vsr.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
     // RTX Video SR high bitrate / streaming: Video Effects VideoSuperRes, from the VFG runtime directory.
     const bool vfxSr = pipeline::VfxSrBackend::runtimeAvailable(nr.wstring());
     for (int q : {16, 17, 18, 19}) add("sr" + QString::number(q), H::Nvidia, vfxSr, QObject::tr("需要 NVIDIA RTX 显卡"));
     for (int q : {21, 23}) add("sr" + QString::number(q), H::NvidiaAmpere, vfxSr, QObject::tr("需要 NVIDIA RTX 30 及更新显卡"));
+    add("sr"+QString::number(engine::kVideoSrAmf10), H::AmdFrc, gfx::AmfVideoSrBackend::available(), QObject::tr("需要 AMD 显卡（驱动自带 AMF 运行库）"));
+    add("sr"+QString::number(engine::kVideoSrXess), H::CrossVendor, gfx::XessSrBackend::runtimeAvailable(),
+        QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+    add("sr5ml", H::Fsr4, fsrLoader && exists(fsr / "amd_fidelityfx_upscaler_dx12.dll"), QObject::tr("需要 AMD RX 9000"));
     add("sr5", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_upscaler_dx12.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     // PushFPS: NVIDIA Image Scaling ships as shaders next to the program (no runtime DLL).
     add("sr6", H::CrossVendor, exists(runtime::shaderDirectory() / "NisScalerSdr.dxil") && exists(runtime::shaderDirectory() / "NisScalerPq.dxil") &&
@@ -202,7 +210,7 @@ QString unavailableEffects(const engine::EnhancementSettings& settings) {
     if (settings.nr) requested << "nr" + QString::number(int(engine::currentNrRuntime(settings.nrRuntime)));
     if (settings.sr) requested << "sr" + QString::number(settings.videoSrQuality);
     // Double SR runs a second pass with its own backend (any SR algorithm).
-    if (settings.sr && settings.dualSrEnabled) requested << "sr" + QString::number(settings.dualSrQuality);
+    if (settings.sr && settings.dualSrEnabled && !engine::deblurVideoSr(settings.videoSrQuality)) requested << "sr" + QString::number(settings.dualSrQuality);
     if (settings.multiplier > 1) requested << fgEffectId(settings.frameGenerationBackend);
     if (settings.videoHdr.enabled) requested << "hdr";
     for (const auto& id : requested) {
@@ -253,9 +261,11 @@ QString disableUnavailableEffects(engine::ChainConfiguration& configuration) {
         // A double SR second algorithm this card cannot run (a profile moved from
         // an NVIDIA card) follows the base algorithm, or double SR turns off.
         const auto runs = [&](uint32_t quality) { return caps.value("sr" + QString::number(quality)).toMap().value("available").toBool(); };
-        if (globals.dualSrEnabled && !runs(globals.dualSrQuality)) {
+        if (globals.dualSrEnabled && (!runs(globals.dualSrQuality)||globals.dualSrQuality==engine::kVideoSrNis||
+                                     engine::deblurVideoSr(globals.dualSrQuality))) {
             const auto saved = globals.dualSrQuality;
-            if (runs(globals.videoSrQuality)) globals.dualSrQuality = globals.videoSrQuality;
+            if (runs(globals.videoSrQuality)&&globals.videoSrQuality!=engine::kVideoSrNis&&!engine::deblurVideoSr(globals.videoSrQuality))
+                globals.dualSrQuality = globals.videoSrQuality;
             else globals.dualSrEnabled = false;
             veyra::log::warn("effect-availability", std::format("double SR second quality={} unavailable; second={} enabled={}",
                 saved, globals.dualSrQuality, globals.dualSrEnabled));
@@ -272,7 +282,14 @@ QString disableUnavailableEffects(engine::ChainConfiguration& configuration) {
     reasons.removeDuplicates();
     return reasons.join("; ");
 }
-QVariantMap QmlPlayerBridge::effectCapabilities() const { return currentEffectCapabilities(); }
+QVariantMap QmlPlayerBridge::effectCapabilities() const {
+    auto caps=currentEffectCapabilities();
+    const auto& s=impl_->snapshot;
+    if(s.running&&!engine::videoSrAvailableForSource(engine::kVideoSrXess,s.image,s.capture))
+        caps["sr"+QString::number(engine::kVideoSrXess)]=QVariantMap{
+            {"available",false},{"reason",tr("Intel XeSS 超分当前仅用于视频播放")}};
+    return caps;
+}
 QVariantMap QmlPlayerBridge::effectAvailability(const QString& id) const {
     const auto& s = settings();
     const QString key = id == "nr" ? "nr" + QString::number(int(engine::currentNrRuntime(s.nrRuntime))) :
@@ -299,8 +316,11 @@ QVariantList QmlPlayerBridge::srBackendChoices() const {
     // separately. Availability follows each family's runtime.
     struct Entry { QString id; int capability; QString label; };
     for (const auto& entry : std::initializer_list<Entry>{{"0", 0, "DLSS SR"}, {"rtx", 4, tr("RTX 视频超分 · 标准")},
+            {"rtx-db", 12, tr("RTX 视频超分 · 1:1 AI 去模糊")},
             {"rtx-hb", 16, tr("RTX 视频超分 · 高码率")}, {"rtx-st", 21, tr("RTX 视频超分 · 流媒体")},
             {"5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · 自动兼容") : QString("FSR 3.1")},
+            {QString::number(engine::kVideoSrAmf10), engine::kVideoSrAmf10, QStringLiteral("AMD AMF VideoSR 1.0")},
+            {QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS 超分 · 实验")},
             {"6", 6, QStringLiteral("NVIDIA Image Scaling (NIS)")}}) {
         const auto cap = caps.value("sr" + QString::number(entry.capability)).toMap();
         choices << QVariantMap{{"id", entry.id}, {"label", entry.label}, {"disabled", !cap.value("available").toBool()}, {"note", cap.value("reason")}};

@@ -1,6 +1,7 @@
 // QML bridge: Playback responsibilities.
 #include "../QmlPlayerBridge_p.h"
 #include "../LiveTranslation.h"
+#include "veyra/media/M3uPlaylist.h"
 
 #include <regex>
 #include "veyra/pipeline/NrReuse.h"
@@ -110,6 +111,14 @@ double QmlPlayerBridge::submitFps() const {
 bool QmlPlayerBridge::submitFpsKnown() const { return xessPresenting(impl_->snapshot) || impl_->snapshot.submissionFps.has_value(); }
 // Our own presents only: while the XeSS SDK presents its frames itself the
 // intervals between them are not observed here, so there is no 1% low.
+double QmlPlayerBridge::scanoutFps() const {
+    const auto& sample = impl_->snapshot.scanout;
+    return sample.supported && !xessPresenting(impl_->snapshot) ? sample.fps : 0.0;
+}
+double QmlPlayerBridge::scanoutLowFps() const {
+    const auto& sample = impl_->snapshot.scanout;
+    return sample.supported && !xessPresenting(impl_->snapshot) ? sample.displayLow1Fps.value_or(0.0) : 0.0;
+}
 double QmlPlayerBridge::submitLowFps() const { return submitLowFpsKnown() ? *impl_->snapshot.submissionLow1Fps : 0.0; }
 bool QmlPlayerBridge::submitLowFpsKnown() const { return !xessPresenting(impl_->snapshot) && impl_->snapshot.submissionLow1Fps.has_value(); }
 QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交") : tr("提交"); }
@@ -173,7 +182,7 @@ void QmlPlayerBridge::openFileDialog() {
     veyra::log::info("qml-file", "openFileDialog entered");
     const QString path = QFileDialog::getOpenFileName(
         nullptr, tr("打开视频或图片"), QString(),
-        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)"));
+        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)"));
     veyra::log::info("qml-file", path.isEmpty() ? "openFileDialog cancelled" : "openFileDialog selected file");
     if (!path.isEmpty()) openPath(path);
 }
@@ -183,7 +192,7 @@ QObject* QmlPlayerBridge::playlist() const { return impl_->playlist; }
 void QmlPlayerBridge::showPlaylist() { emit playlistRequested(); }
 void QmlPlayerBridge::addPlaylistFilesDialog() {
     const auto paths = QFileDialog::getOpenFileNames(nullptr, tr("添加文件到播放列表"), {},
-        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)"));
+        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)"));
     if (!paths.isEmpty()) { impl_->playlist->addPaths(paths); emit playlistRequested(); }
 }
 void QmlPlayerBridge::addPlaylistFolderDialog() {
@@ -205,7 +214,7 @@ void QmlPlayerBridge::tickPlaylist() {
     const auto& s = impl_->snapshot;
     using T = engine::TransportState;
     if (!impl_->playlistSession) return;
-    if (!impl_->liveKind.isEmpty() || utf8Of(impl_->sourceLabel) != impl_->playlistPath) {
+    if ((!impl_->liveKind.isEmpty() && impl_->liveKind != QStringLiteral("url")) || utf8Of(impl_->sourceLabel) != impl_->playlistPath) {
         impl_->playlistSession = 0; impl_->playlist->setPlayback({}, {}); return;
     }
     if (s.sessionId != impl_->playlistSession) return; // Ignore old session snapshots after open.
@@ -234,7 +243,24 @@ void QmlPlayerBridge::tickPlaylist() {
 }
 
 void QmlPlayerBridge::openPath(const QString& path) {
+    if (PlaylistModel::isM3uFile(path)) {
+        importM3uFileInternal(path, true);
+        return;
+    }
+    openDirectPath(path);
+}
+void QmlPlayerBridge::openDirectPath(const QString& path) {
     if (path.isEmpty()) return;
+    // A delayed response must not replace a newer source selection.
+    if (impl_->m3uReply) {
+        ++impl_->m3uFetchGen;
+        impl_->m3uReply->disconnect(this);
+        impl_->m3uReply->abort();
+        impl_->m3uReply->deleteLater();
+        impl_->m3uReply = nullptr;
+        impl_->m3uBusy = false;
+        emit m3uStateChanged();
+    }
     impl_->screenCropPreview = false;
     endExclusionMove(false);
     impl_->exclusionSelected=-1;
@@ -259,7 +285,12 @@ void QmlPlayerBridge::openPath(const QString& path) {
     impl_->sourceLabel = wide;
     impl_->liveKind.clear();
     impl_->liveLabel.clear();
-    if(network){impl_->liveKind=QStringLiteral("url");impl_->liveLabel=QUrl(path).host();}
+    const auto channel = network && impl_->playlist
+        ? impl_->playlist->playbackInfoFor(path) : PlaylistModel::PlaybackInfo{};
+    if(network){
+        impl_->liveKind=QStringLiteral("url");
+        impl_->liveLabel=channel.hasCustomTitle && !channel.title.isEmpty() ? channel.title : QUrl(path).host();
+    }
     ++impl_->thumbnailGeneration;
     emit thumbnailSourceChanged(network?QString():path);
     emit thumbnailGenerationChanged();
@@ -278,16 +309,20 @@ void QmlPlayerBridge::openPath(const QString& path) {
     options.hardwareDecodeOnly = impl_->prefString("decode") == QLatin1String("hardware");
     options.deinterlace=deinterlaceAvailable()&&impl_->prefBool("deinterlace",true);
     // Network / server playback (#48): read at open, like the decode choice above.
+    // Never carry one channel's HTTP headers into the next open.
+    options.network.userAgent=wideOf(channel.userAgent);
+    options.network.requestHeaders=wideOf(channel.requestHeaders);
     options.network.level=media::networkBufferLevelFromId(impl_->prefString("networkBuffer").toStdString());
     options.network.startupPrebufferSeconds=impl_->prefs.value(QStringLiteral("networkPrebuffer"),-1).toInt();
     options.network.autoReconnect=impl_->prefBool("networkAutoReconnect",true);
     options.network.timeshiftSeconds=impl_->prefInt("networkTimeshift",0);
     options.network.corrupt=media::corruptPolicyFromId(impl_->prefString("networkCorrupt").toStdString());
-    // "HLG auto-detect", read at open like the options above.
-    options.iptvHlgCompatibility = impl_->prefBool("iptvHlgCompatibility", false);
+    // "HLG auto-detect", read at open like the options above. Stored as an int
+    // preference; older builds wrote a bool, which prefInt maps to 0/1, clamped 0..2.
+    options.iptvHlgMode = static_cast<source::IptvHlgMode>(iptvHlgMode());
     impl_->engine.open(impl_->videoWindow, wide, options);
     impl_->openingSessionId = impl_->engine.snapshot().sessionId;
-    impl_->playlistSession = network?0:impl_->openingSessionId;
+    impl_->playlistSession = network && !impl_->playlist->containsPath(path) ? 0 : impl_->openingSessionId;
     impl_->resumeSession = 0;
     if ((impl_->prefBool("rememberPosition", true)||impl_->prefBool("autoResume",false))) {
         const auto saved = impl_->prefs.value("positions").toMap().value(path).toMap();
@@ -306,7 +341,11 @@ bool QmlPlayerBridge::openNetworkAddress(const QString& address){
        ||!media::networkMediaInput(wideOf(url.scheme()+QStringLiteral(":")))){
         emit notice(tr("请输入有效的 HTTP、HTTPS、RTSP、RTP 或 UDP 视频地址"),true);return false;
     }
-    openPath(url.adjusted(QUrl::RemoveFragment).toString(QUrl::FullyEncoded));return true;
+    const QString encoded = url.adjusted(QUrl::RemoveFragment).toString(QUrl::FullyEncoded);
+    if (media::looksLikeM3uUrl(wideOf(encoded))) {
+        return importM3uUrlInternal(encoded, /*autoPlayFirst=*/true, /*fallbackDirectStream=*/true);
+    }
+    openDirectPath(encoded);return true;
 }
 
 void QmlPlayerBridge::bringToFront() {
@@ -447,7 +486,11 @@ bool QmlPlayerBridge::takeScreenshot() {
     const QString name = QStringLiteral("pushfps-%1.png")
                              .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")));
     const QString path = QDir(folder).filePath(name);
-    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)));
+    const QString modeStr = hdrScreenshotMode();
+    const auto hdrMode = modeStr == QLatin1String("both") ? sink::HdrScreenshotMode::Both
+        : modeStr == QLatin1String("hdr") ? sink::HdrScreenshotMode::HdrOnly
+        : sink::HdrScreenshotMode::AutoSdr;
+    impl_->engine.saveFrame(wideOf(QDir::toNativeSeparators(path)),hdrMode);
     impl_->pendingScreenshot=path;
     impl_->pendingScreenshotDeadline=QDateTime::currentMSecsSinceEpoch()+30000;
     impl_->lastScreenshot.clear();

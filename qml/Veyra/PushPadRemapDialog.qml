@@ -104,9 +104,83 @@ DialogLayer {
         }
     }
 
+    readonly property var motion: {
+        try { return JSON.parse(String(veyra.preferences.pushPs5Motion || "{}")) || {} }
+        catch (e) { return {} }
+    }
+    function setMotion(key, value) {
+        const next = Object.assign({}, motion)
+        next[key] = value
+        veyra.setPreference("pushPs5Motion", JSON.stringify(next))
+    }
+    DialogSection { visible: !remap.xbox; text: "PlayStation" }
+    DialogGroup {
+        visible: !remap.xbox
+        VRow {
+            label: qsTr("触摸板额外按键")
+            VSelect {
+                objectName: "ps5-extra-touch"
+                implicitWidth: 170
+                options: [{id:"-1",label:qsTr("无")}, {id:"15",label:"Misc 1"},
+                          {id:"16",label:"R4"}, {id:"17",label:"L4"}, {id:"18",label:"R5"}, {id:"19",label:"L5"},
+                          {id:"21",label:"Misc 2"}, {id:"22",label:"Misc 3"}, {id:"23",label:"Misc 4"},
+                          {id:"24",label:"Misc 5"}, {id:"25",label:"Misc 6"}]
+                value: {
+                    const picked = Array.from(options).find(o => o.id === String(remap.motion.touchSource ?? -1))
+                    return picked ? picked.label : qsTr("无")
+                }
+                onPicked: id => remap.setMotion("touchSource", Number(id))
+            }
+        }
+        VRow {
+            label: qsTr("触摸板仅发送按下")
+            VSwitch { checked: remap.motion.clickOnly === true; onToggled: v => remap.setMotion("clickOnly", v) }
+        }
+        VRow {
+            label: qsTr("陀螺仪瞄准（映射右摇杆）")
+            VSelect {
+                objectName: "ps5-gyro-mode"
+                implicitWidth: 170
+                options: [{id:"0",label:qsTr("关闭")}, {id:"1",label:qsTr("仅按住 L2 瞄准")},
+                          {id:"2",label:qsTr("始终开启")}, {id:"3",label:qsTr("L2 瞄准或 R2 开火")}]
+                value: {
+                    const picked = Array.from(options).find(o => o.id === String(remap.motion.mode || 0))
+                    return picked ? picked.label : qsTr("关闭")
+                }
+                onPicked: id => remap.setMotion("mode", Number(id))
+            }
+        }
+        VRow {
+            visible: Number(remap.motion.mode || 0) > 0
+            label: qsTr("灵敏度")
+            VSeg {
+                options: [50, 100, 150, 200].map(v => ({ id: String(v), label: v + "%" }))
+                current: String(remap.motion.gain || 100)
+                onPicked: id => remap.setMotion("gain", Number(id))
+            }
+        }
+        VRow {
+            visible: Number(remap.motion.mode || 0) > 0
+            label: qsTr("反转 Y 轴")
+            VSwitch { checked: remap.motion.invertY === true; onToggled: v => remap.setMotion("invertY", v) }
+        }
+        VRow {
+            visible: Number(remap.motion.mode || 0) > 0
+            label: qsTr("摇杆死区")
+            VSeg {
+                options: [0, 6, 12, 18, 24].map(v => ({ id: String(v), label: v + "%" }))
+                current: String(remap.motion.deadzone ?? 12)
+                onPicked: id => remap.setMotion("deadzone", Number(id))
+            }
+        }
+    }
+
     actions: [{ label: qsTr("全部恢复") }, { label: qsTr("完成"), primary: true }]
     onActionTriggered: label => {
-        if (label === qsTr("全部恢复")) remap.save(Remap.reset(remap.cfg))
+        if (label === qsTr("全部恢复")) {
+            remap.save(Remap.reset(remap.cfg))
+            if (!remap.xbox) veyra.setPreference("pushPs5Motion", "{}")
+        }
         else remap.dialogHost.close()
     }
 }

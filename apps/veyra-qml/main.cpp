@@ -11,6 +11,7 @@
 // window to match. That keeps the layout in QML (where it belongs) and the
 // pixels in D3D12 (where the latency budget lives).
 #include <QApplication>
+#include "ProfileInstance.h"
 #include <QUrlQuery>
 #include <QProcess>
 #include <QIcon>
@@ -65,8 +66,8 @@
 #include "veyra/ui/QmlDiskCache.h"
 #include "veyra/ui/PlaybackServer.h"   // Custom: local HTTP endpoint for the browser extension
 #include "veyra/ui/QmlPlayerBridge.h"
+#include "veyra/ui/CaptureProbe.h"
 #include "../../src/ui/WinCaptionReader.h"
-#include "veyra/ui/StartupMusic.h"
 #include "veyra/ui/ThumbnailProvider.h"
 #include "veyra/ui/PushSourceImageProvider.h"
 
@@ -533,6 +534,24 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         if (SUCCEEDED(com)) CoUninitialize();
         return result;
     }
+    // Resolve a normal launch before touching the log or initializing any capture engine.
+    ui::ProfileInstance profileInstance;
+    int argumentCount = 0;
+    LPWSTR* raw = CommandLineToArgvW(GetCommandLineW(), &argumentCount);
+    if (!raw) return 2;
+    QStringList launchArguments;
+    for (int i = 1; i < argumentCount; ++i) launchArguments << QString::fromWCharArray(raw[i]);
+    LocalFree(raw);
+    const auto launch = ui::mediaLaunch(launchArguments, QString::fromStdWString(
+        (veyra::runtime::userDataDirectory() / L"user-data-2.0.0").wstring()));
+    if (launch.kind == ui::MediaLaunch::Invalid) return 2;
+    bool primary = false;
+    if (launch.kind == ui::MediaLaunch::Normal) {
+        const auto result = profileInstance.acquire(launch);
+        if (result == ui::ProfileInstance::Forwarded) return 0;
+        if (result == ui::ProfileInstance::Busy) return 3;
+        primary = result == ui::ProfileInstance::Owner;
+    }
     // A log file has to be opened explicitly; without this the QML app produced
     // no diagnostics at all, which made every failure look like a silent exit.
     // Same path and override as the Win32 build, so support instructions do not
@@ -872,15 +891,6 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             outcome.toStdString(), cache.digest.isEmpty() ? "none" : cache.digest.toStdString(), cache.files, cache.bytes, ms));
     }
 
-    // The 日落 startup music (StartupMusic.h): the user's file next to the program, if any.
-    // Declared before the engine, so it outlives every QML reference to it.
-    ui::StartupMusic startupMusic(updateProbe ? QString{} :
-        QCoreApplication::applicationDirPath() + QStringLiteral("/media/startup-music.mp3"));
-    QObject::connect(&bridge, &ui::QmlPlayerBridge::mediaOpenRequested, &startupMusic, &ui::StartupMusic::pause);
-    QObject::connect(&bridge, &ui::QmlPlayerBridge::preferencesChanged, &startupMusic, [&] {
-        if (bridge.preferences().value(QStringLiteral("introMusic")).isValid()
-            && !bridge.preferences().value(QStringLiteral("introMusic")).toBool()) startupMusic.pause();
-    });
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("vySoftwareUi"), softwareUi);
     auto* thumbnails = new ui::ThumbnailProvider;
@@ -891,7 +901,6 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                      [thumbnails](const QString& path) { thumbnails->setSource(path); });
     engine.addImportPath(QCoreApplication::applicationDirPath() + "/qml");
     engine.rootContext()->setContextProperty(QStringLiteral("veyra"), &bridge);
-    engine.rootContext()->setContextProperty(QStringLiteral("vyMusic"), &startupMusic);
     bridge.setQmlEngine(&engine);   // Qt.uiLanguage drives the per-language font (Theme.qml)
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
@@ -1073,12 +1082,18 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                                             testSize.width(), testSize.height()));
     veyra::log::info("qml-window", std::format("probe mode={}", videoProbeName()));
     engine.rootContext()->setContextProperty(QStringLiteral("vyTest"), testOptions);
+    if (launch.kind == ui::MediaLaunch::Normal)
+        openPath = protocolUrl.isEmpty() ? launch.target : QString{};
     if (openPath.startsWith(QLatin1String("frameinput:"))) {
         // PushFPS: "frameinput:<channel>" opens a Frame Input channel (docs/FRAME-INPUT-API.md), so a
         // sending app, or a test, can start PushFPS on its own picture.
         QTimer::singleShot(600, &bridge, [&bridge, openPath] { bridge.pushStartFrameInput(openPath.mid(11)); });
     } else if (!openPath.isEmpty()) {
-        QTimer::singleShot(600, &bridge, [&bridge, openPath] { bridge.openPath(openPath); });
+        QTimer::singleShot(600, &bridge, [&bridge, openPath] {
+            if (openPath.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive) ||
+                openPath.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive)) bridge.openNetworkAddress(openPath);
+            else bridge.openPath(openPath);
+        });
     } else if (!updateProbe) {
         QTimer::singleShot(600, &bridge, [&bridge] { bridge.autoResumeLastSource(); });
     }
@@ -1336,10 +1351,28 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                                             GetParent(g_video) != nullptr));
     });
 
-    // A file on the command line opens immediately. This exists so playback can
-    // be verified end to end by a test rather than by a person clicking around;
-    // it is not a user-facing feature.
+    bool queuedLaunch = false;
+    if (primary) {
+        // Finish scheduling the initial file before accepting another open. Only the
+        // existing bridge decides how the media is validated and played.
+        QTimer::singleShot(!protocolUrl.isEmpty() ? 1550 : !openPath.isEmpty() ? 650 : 0, &bridge, [&] {
+            if (!profileInstance.listen([&](const QString& target) {
+                if (queuedLaunch || (!target.isEmpty() && bridge.openingSource())) return false;
+                queuedLaunch = true;
+                QTimer::singleShot(0, &bridge, [&, target] {
+                    queuedLaunch = false;
+                    bridge.bringToFront();
+                    if (target.isEmpty()) return;
+                    if (target.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive) ||
+                        target.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive)) bridge.openNetworkAddress(target);
+                    else bridge.openPath(target);
+                });
+                return true;
+            })) veyra::log::warn("app-instance", "profile handoff window unavailable");
+        });
+    }
     const int rc = app.exec();
+    profileInstance.stopListening();
     if (rc == 42) {
         restartProgram = QCoreApplication::applicationFilePath();
         // Preserve the selected profile, not transient capture/open/test flags.
@@ -1359,6 +1392,10 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
 }
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::strcmp(argv[1], "--capture-query-worker") == 0) {
+        veyra::Logger::instance().setConsoleEnabled(false);
+        return veyra::ui::captureProbeMain(argc, argv);
+    }
     if (argc == 2 && std::strcmp(argv[1], "--read-live-captions") == 0)
         return veyra::ui::runLiveCaptionReader();
     // A child for the AMD HIP self-test (AmdHipPreflight.h): no Qt, no window and

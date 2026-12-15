@@ -12,6 +12,9 @@ import QtQuick.Effects
 
 Rectangle {
     id: bar
+    readonly property bool canZapChannel: typeof veyra !== "undefined" && veyra
+        && veyra.sourceKind === "url"
+        && veyra.playlist && veyra.playlist.count > 1 && veyra.playlist.currentIndex >= 0
     signal requestPage(string page)
     // Opens one of the main window's dialogs (字幕设置 / 音频设置).
     signal requestDialog(string key)
@@ -173,7 +176,11 @@ Rectangle {
                 // 载入 (field request 2026-10-02): the home page's sources without leaving 极简.
                 CBtn { objectName: "cine-load"; glyph: "folder"; tip: qsTr("载入片源"); onTapped: loadMenu.openAt(this, "up") }
                 CBtn { glyph: "cc"; onTapped: ccMenu.openAt(this, "up") }
-                CBtn { glyph: "back10"; onTapped: veyra.seekBy(-10) }
+                CBtn {
+                    glyph: bar.canZapChannel ? "left" : "back10"
+                    tip: bar.canZapChannel ? qsTr("上一频道") : ""
+                    onTapped: bar.canZapChannel ? veyra.playlist.previous() : veyra.seekBy(-10)
+                }
 
                 // .play: 40px white circle with the play/pause glyph.
                 Item {
@@ -196,7 +203,11 @@ Rectangle {
                     TapHandler { id: playTap; gesturePolicy: TapHandler.WithinBounds; onTapped: veyra.togglePlayPause() }
                 }
 
-                CBtn { glyph: "fwd10"; onTapped: veyra.seekBy(10) }
+                CBtn {
+                    glyph: bar.canZapChannel ? "right" : "fwd10"
+                    tip: bar.canZapChannel ? qsTr("下一频道") : ""
+                    onTapped: bar.canZapChannel ? veyra.playlist.next() : veyra.seekBy(10)
+                }
                 CBtn { glyph: "music"; onTapped: audioMenu.openAt(this, "up") }
                 PlaybackRateButton { id: playbackRate; objectName: "cine-playback-rate"; menuBottomLimit: bar.menuBottomLimit }
             }

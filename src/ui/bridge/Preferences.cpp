@@ -355,13 +355,12 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         // PushFPS vertical copy: 0 the whole picture with bars, 1 the picture fills it (sides cut).
         {"pushRecordVerticalFit", {0, 1}},
         {"canvasBackground", {0, 0xFFFFFF}}};
-    static const QStringList flags{"canvasStretch", "recordHevc", "recordAdvanced", "recordAudio", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
+    static const QStringList flags{"canvasStretch", "recordHevc", "recordCfr", "recordAdvanced", "recordAudio", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "fullscreenMemoryProtection", "prewarmEnhancement", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 (the dusk palette's intro, DuskIntro.qml); unset = on.
                                    "introAnimation",
-                                   // 设置 → 外观 → 启动音乐 and the music button (Main.qml); unset = off in PushFPS.
-                                   "introMusic", "exclusionOverlay",
+                                   "exclusionOverlay", "nodeHandPan",
                                    // PushFPS: on-screen latency readout, fullscreen on connect, window on top.
                                    "pushLatencyOverlay", "pushHudStill", "pushCrosshairHold", "pushSubtitleHold", "pushRecordAsk", "pushAutoFullscreen", "pushAlwaysOnTop", "pushSunset",
                                    // PushFPS ambient fill (engine/PushAmbient.h): the bars beside the picture.
@@ -426,6 +425,10 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         const QString dir = value.toString();
         if (!dir.isEmpty() && !QFileInfo(dir).isDir()) { emit notice(tr("截图目录不存在：%1").arg(dir), true); return false; }
         stored = dir;
+    } else if (key == QLatin1String("hdrScreenshotMode")) {
+        const QString mode = value.toString();
+        if (mode != QLatin1String("sdr") && mode != QLatin1String("both") && mode != QLatin1String("hdr")) return false;
+        stored = mode;
     } else if (key == QLatin1String("recordDir")) {
         const QString dir = value.toString();
         if (!dir.isEmpty() && !QFileInfo(dir).isDir()) { emit notice(tr("录制目录不存在：%1").arg(dir), true); return false; }
@@ -540,7 +543,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         const QJsonDocument doc = QJsonDocument::fromJson(v.toUtf8(), &error);
         if (error.error != QJsonParseError::NoError || !doc.isObject()) return false;
         stored = v;
-    } else if (key == QLatin1String("pushKbm")) {
+    } else if (key == QLatin1String("pushKbm") || key == QLatin1String("pushKbmDrive")) {
         // PushFPS: the keyboard and mouse as a controller (PushKbm.cpp reads it; remoteplay/PushKbm.h puts
         // every value back in its range). A JSON object, size-capped and parsed here.
         const QString v = value.toString();
@@ -549,7 +552,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         const QJsonDocument doc = QJsonDocument::fromJson(v.toUtf8(), &error);
         if (error.error != QJsonParseError::NoError || !doc.isObject()) return false;
         stored = v;
-    } else if (key == QLatin1String("pushPadRemap")) {
+    } else if (key == QLatin1String("pushPadRemap") || key == QLatin1String("pushPs5Motion")) {
         // PushFPS 4.6: the controller's buttons on other buttons (PushKbm.cpp reads it, remoteplay/PushPadRemap.h
         // applies it). A small JSON object, size-capped and parsed here.
         const QString v = value.toString();
@@ -693,11 +696,11 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     // PushFPS local control: listen, close, or move to another port (PushControl.cpp).
     if(key==QLatin1String("pushControl")||key==QLatin1String("pushControlPort"))pushApplyControl();
     // PushFPS: the keyboard and mouse as a controller (PushKbm.cpp).
-    if(key==QLatin1String("pushKbm")||key==QLatin1String("pushPadRemap"))pushApplyKbm();
+    if(key==QLatin1String("pushKbm")||key==QLatin1String("pushKbmDrive")||key==QLatin1String("pushPadRemap")||key==QLatin1String("pushPs5Motion"))pushApplyKbm();
     if(key==QLatin1String("captureAudioMonitor"))
         impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // The replay buffer re-arms with what a recording would use.
-    static const QStringList replayKeys{"replayEnabled", "replaySeconds", "recordBitrateMbps", "recordFps", "recordHevc",
+    static const QStringList replayKeys{"replayEnabled", "replaySeconds", "recordBitrateMbps", "recordFps", "recordHevc", "recordCfr",
                                         // PushFPS outputs and canvas
                                         "recordWidth", "recordHeight", "recordFit", "recordBitrateKbps", "pushRecordBitrateScale",
                                         "recordAudio", "recordMic", "recordMicDevice", "recordMicTrack",
@@ -972,6 +975,8 @@ const QVariantMap& shortcutDefaults() {
                                {"gamePanel", "Home"}, {"gameExit", "Ctrl+Alt+Home"},
                                // PushFPS (4.5.3): actions a player wants without leaving full screen. The two with a key
                                // take keys nothing had; frame generation and AI picture enhancement start unbound.
+                               {"presetNext", "Ctrl+Alt+PgDown"}, {"presetPrev", "Ctrl+Alt+PgUp"},
+                               {"fgMultiplierCycle", "Ctrl+Alt+G"}, {"srToggle", "Ctrl+Alt+S"},
                                {"latencyOverlay", "F3"}, {"compareClip", "Shift+F8"}, {"fgToggle", ""}, {"enhanceToggle", ""},
                                // PushFPS (4.5.6): PS5 voice chat's microphone. A function key, because those still reach
                                // PushFPS while the keyboard and mouse are handed to the console (ui/PushKbmCapture.h).
@@ -1024,7 +1029,8 @@ bool QmlPlayerBridge::setShortcut(const QString& action, const QString& sequence
     }
     // Keys the shell already owns cannot be taken over.
     static const QStringList reserved{"Esc", "F11", "Left", "Right", "Up", "Down", "Ctrl+O", "Ctrl+E",
-                                      "B", "Z", "X", "T", "Y", "Shift+Z", "Shift+X", "Alt+Return"};
+                                      "B", "Z", "X", "T", "Y", "Shift+Z", "Shift+X", "Alt+Return", "Alt+Enter", "Ctrl+U",
+                                      "Ctrl+Alt+Shift+S", "Ctrl+Alt+Shift+Z", "Alt+Up", "Alt+Down", "Alt+Left", "Alt+Right"};
     if (reserved.contains(text)) { emit notice(tr("%1 已被固定功能占用").arg(text), true); return false; }
     const auto current = shortcuts();
     for (auto it = current.begin(); it != current.end(); ++it)
@@ -1193,6 +1199,11 @@ QString QmlPlayerBridge::screenshotDirectory() const {
     if (!chosen.isEmpty()) return chosen;
     const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     return QDir(pictures.isEmpty() ? QDir::homePath() : pictures).filePath(QString::fromLatin1(veyra::brand::kProductName));
+}
+QString QmlPlayerBridge::hdrScreenshotMode() const {
+    const QString mode = impl_->prefString("hdrScreenshotMode");
+    if (mode == QLatin1String("both") || mode == QLatin1String("hdr")) return mode;
+    return QStringLiteral("sdr");
 }
 QString QmlPlayerBridge::lastScreenshot() const { return impl_->lastScreenshot; }
 QString QmlPlayerBridge::dataDirectory() const { return QString::fromStdWString(impl_->dataDir.wstring()); }

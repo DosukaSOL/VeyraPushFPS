@@ -31,6 +31,17 @@ VPage {
     }
     property real panX: 220
     property real panY: 0
+    // Saved so a trackpad or keyboard without a middle button keeps the alternative.
+    readonly property bool handMode: veyra.preferences.nodeHandPan === true
+    readonly property bool textEntryFocused: {
+        let item = Window.activeFocusItem
+        while (item) {
+            if (item instanceof TextInput || item instanceof TextEdit) return true
+            item = item.parent
+        }
+        return false
+    }
+    function panBy(dx, dy) { panX += dx; panY += dy }
     property real zoom: 1.0
     property int selectedNode: -1
     property int selectedId: -1
@@ -85,6 +96,7 @@ VPage {
         case "color": return "#E0C341"
         case "sr": return "#4F7BFF"
         case "aa": return "#7FD4FF"
+        case "video-denoise": return "#62CDB7"
         case "beauty": return "#FF8FBF"
         case "nr": return "#FF8A3D"
         case "protection": return "#8A8A96"
@@ -133,6 +145,11 @@ VPage {
         enabled: root.visible && (root.marked.length > 0 || root.selectedId > 1)
         onActivated: root.deleteSelected()
     }
+    // Plain arrows seek and change volume. Alt+arrows pan this canvas instead.
+    Shortcut { sequence: "Alt+Left"; enabled: root.visible && !root.textEntryFocused; onActivated: root.panBy(-72, 0) }
+    Shortcut { sequence: "Alt+Right"; enabled: root.visible && !root.textEntryFocused; onActivated: root.panBy(72, 0) }
+    Shortcut { sequence: "Alt+Up"; enabled: root.visible && !root.textEntryFocused; onActivated: root.panBy(0, -72) }
+    Shortcut { sequence: "Alt+Down"; enabled: root.visible && !root.textEntryFocused; onActivated: root.panBy(0, 72) }
     // One local Escape action: the old overlapping wire/selection shortcuts
     // became ambiguous. In fullscreen the shell arbitrates visible operations.
     Shortcut {
@@ -483,7 +500,8 @@ VPage {
                                 { k: qsTr("输入"), v: veyra.sourceSummary, hi: false },
                                 { k: qsTr("输出"), v: veyra.outputSummary.length > 0 ? veyra.outputSummary : qsTr("未测"), hi: false },
                                 { k: veyra.submitFpsLabel + " fps", v: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测"), hi: true },
-                                { k: qsTr("1% low"), v: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—", hi: false },
+                                { k: "DXGI fps", v: veyra.scanoutFps > 0 ? veyra.scanoutFps.toFixed(1) : "—", hi: false },
+                                { k: "DXGI " + qsTr("1% low"), v: veyra.scanoutLowFps > 0 ? veyra.scanoutLowFps.toFixed(1) : "—", hi: false },
                                 { k: qsTr("待呈现"), v: veyra.queuedFramesKnown ? veyra.queuedFrames.toFixed(0) + qsTr(" 帧") : qsTr("未测"), hi: false }
                             ]
                             delegate: RowLayout {
@@ -655,7 +673,7 @@ VPage {
                 anchors.topMargin: 10
                 z: 4
                 text: root.wireFrom >= 0 ? qsTr("请选择输入端口完成连接 · Esc 取消") :
-                      (veyra.chainValid ? qsTr("右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键平移 · 滚轮缩放") : veyra.chainError)
+                      (veyra.chainValid ? qsTr("右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键或 Ctrl+左键平移 · 无中键可开平移后左键拖动，或按 Alt 加方向键 · 滚轮缩放") : veyra.chainError)
                 color: Theme.t3
                 font.family: Theme.fontUi
                 font.pixelSize: 11
@@ -748,6 +766,27 @@ VPage {
                             visible: veyra.opticalFlowChoice === 1
                             NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 性能档（宽高减半）") }
                             VSwitch { objectName: "node-amd-half"; checked: veyra.amdFlowHalf; onToggled: checked => veyra.amdFlowHalf = checked }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 0
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("NVIDIA 光流网格") }
+                            VSeg {
+                                objectName: "node-nvof-grid"
+                                options: [4,2,1].map(n => ({id:String(n),label:n+"×"+n}))
+                                current: String(veyra.nvidiaFlowGrid || 4)
+                                onPicked: id => veyra.nvidiaFlowGrid = Number(id)
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 1
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 前景稳流（实验）") }
+                            VSwitch {
+                                objectName: "node-amd-foreground"
+                                checked: veyra.amdFlowObject
+                                onToggled: checked => veyra.amdFlowObject = checked
+                            }
                         }
                         DedupModeRow { backend: veyra; namePrefix: "node"; showHelp: false }
                         Text {
@@ -914,8 +953,9 @@ VPage {
                 }
             }
 
-            // Middle-button drag pans (user decision 2026-09-28): the left button
-            // only selects. The wheel zooms (clamped so a layout cannot vanish).
+            // Middle-button drag pans (user decision 2026-09-28): a plain left drag
+            // selects, while Ctrl+left drag or handMode left drag pans for trackpads.
+            // The wheel zooms (clamped so a layout cannot vanish).
             DragHandler {
                 objectName: "node-canvas-pan"
                 target: null
@@ -924,6 +964,27 @@ VPage {
                 property real originY: 0
                 onActiveChanged: if (active) { originX = root.panX; originY = root.panY }
                 onActiveTranslationChanged: {
+                    root.panX = originX + activeTranslation.x
+                    root.panY = originY + activeTranslation.y
+                }
+            }
+            // Issue #505: a trackpad with no middle button pans with the left button
+            // after 平移 is turned on. Cards and ports keep their own drag handlers.
+            DragHandler {
+                objectName: "node-canvas-hand-pan"
+                target: null
+                acceptedButtons: Qt.LeftButton
+                enabled: root.handMode
+                grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
+                property real originX: 0
+                property real originY: 0
+                property bool panning: false
+                onActiveChanged: {
+                    panning = active && root.wireFrom < 0 && !root.hitWorld(centroid.pressPosition)
+                    if (panning) { originX = root.panX; originY = root.panY }
+                }
+                onActiveTranslationChanged: {
+                    if (!panning) return
                     root.panX = originX + activeTranslation.x
                     root.panY = originY + activeTranslation.y
                 }
@@ -954,25 +1015,33 @@ VPage {
             }
 
             // Rubber band: a left drag that starts on empty canvas marks every
-            // card it touches; Delete then removes them.
+            // card it touches; Delete then removes them. With Ctrl held at the start
+            // the same drag pans instead, so no middle button is needed.
             DragHandler {
                 id: marquee
                 objectName: "node-canvas-marquee"
                 target: null
                 acceptedButtons: Qt.LeftButton
+                enabled: !root.handMode
                 // Never take a drag from a card, a port or a fixed box: those
                 // handlers sit deeper and must win; the band only gets drags
                 // nobody else wants (it was stealing the input box's drag).
                 grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
                 property bool live: false
+                property bool panning: false
+                property point panOrigin: Qt.point(0, 0)
                 property point from: Qt.point(0, 0)
                 property point to: Qt.point(0, 0)
                 onActiveChanged: {
                     if (active) {
-                        live = root.wireFrom < 0 && !root.hitWorld(centroid.pressPosition)
+                        const empty = !root.hitWorld(centroid.pressPosition)
+                        panning = empty && root.wireFrom < 0 && (centroid.modifiers & Qt.ControlModifier) !== 0
+                        panOrigin = Qt.point(root.panX, root.panY)
+                        live = !panning && empty && root.wireFrom < 0
                         from = centroid.pressPosition; to = from
                         return
                     }
+                    panning = false
                     if (!live) return
                     live = false
                     const a = world.mapFromItem(canvasCard, Math.min(from.x, to.x), Math.min(from.y, to.y))
@@ -988,6 +1057,11 @@ VPage {
                     veyra.logUi("ui-node", "marquee marked=" + picked.length)
                 }
                 onCentroidChanged: if (active && live) to = centroid.position
+                onActiveTranslationChanged: {
+                    if (!active || !panning) return
+                    root.panX = panOrigin.x + activeTranslation.x
+                    root.panY = panOrigin.y + activeTranslation.y
+                }
             }
             Rectangle {
                 objectName: "node-canvas-band"
@@ -1019,6 +1093,14 @@ VPage {
                     anchors.centerIn: parent
                     spacing: 2
                     VButton { objectName: "node-fit"; icon: true; ghost: true; iconName: "fit"; onClicked: root.fitView() }
+                    VButton {
+                        objectName: "node-hand-pan"
+                        ghost: !root.handMode
+                        primary: root.handMode
+                        text: qsTr("平移")
+                        tip: qsTr("没有中键时打开。左键拖动空白处平移，Ctrl+左键拖动或 Alt 加方向键也可以。")
+                        onClicked: veyra.setPreference("nodeHandPan", !root.handMode)
+                    }
                     VButton { objectName: "node-auto"; icon: true; ghost: true; iconName: "magnet"; onClicked: root.autoArrange() }
                     Rectangle { implicitWidth: 1; implicitHeight: 16; color: Theme.stroke2 }
                     VButton {
@@ -1064,7 +1146,7 @@ VPage {
                 radius: 5
                 color: Theme.shade(10, 10, 13, 0.85)
                 visible: segments.length > 0 && (!root.shortLayout || root.overlay)
-                readonly property var hues: ({ sr: "#6EA8FF", nr: "#FF8A3D", color: "#A8A8B8", "video-hdr": "#E58BD9", aa: "#7FD4FF",
+                readonly property var hues: ({ sr: "#6EA8FF", nr: "#FF8A3D", color: "#A8A8B8", "video-hdr": "#E58BD9", "video-denoise": "#62CDB7", aa: "#7FD4FF",
                                                "frame-generation": "#3DDC84", protection: "#E7B868" })
                 readonly property var segments: {
                     const timings = veyra.nodeTimings, chain = veyra.chain
@@ -1465,6 +1547,7 @@ VPage {
                                : card.node.type === "color" ? colourEditor
                                : card.node.type === "sr" ? srEditor
                                : card.node.type === "aa" ? aaEditor
+                               : card.node.type === "video-denoise" ? denoiseEditor
                                : card.node.type === "beauty" ? beautyEditor
                                : card.node.type === "video-hdr" ? hdrEditor
                                : card.node.type === "protection" ? protectionEditor
@@ -1551,7 +1634,7 @@ VPage {
                     label: qsTr("DLSS 模型")
                     hint: qsTr("K 保留原有模型；M、L 为 DLSS 4.5。L 针对较低输入分辨率，实际画质与耗时取决于片源。")
                     // Also the model of a DLSS SR second pass under double SR.
-                    visible: veyra.videoSrQuality === 0 || (veyra.dualSrEnabled && veyra.dualSrQuality === 0)
+                    visible: veyra.videoSrQuality === 0 || (veyra.srAlgorithmOf(veyra.videoSrQuality) !== "rtx-db" && veyra.dualSrEnabled && veyra.dualSrQuality === 0)
                     enabled: Support.available(veyra, "sr0")
                     VSelect {
                         objectName: "node-dlss-sr-model"
@@ -1572,6 +1655,15 @@ VPage {
                 namePrefix: "node-aa-" + card.node.id
                 params: (veyra.chain, veyra.antiAliasParams, veyra.antiAliasParamsAt(card.node.index))
                 onEdited: (key, amount) => veyra.setAntiAliasParameterAt(card.node.index, key, amount)
+            }
+        }
+        Component {
+            id: denoiseEditor
+            VideoDenoiseEditor {
+                namePrefix: "node-denoise"
+                params: veyra.videoDenoiseParams || ({})
+                enabled: !!card.node.enabled
+                onEdited: (channel, amount) => veyra.setVideoDenoiseStrength(channel, amount)
             }
         }
         Component {
@@ -1697,11 +1789,35 @@ VPage {
                     }
                 }
                 VRow {
+                    label: qsTr("VFG 渲染分辨率")
+                    visible: veyra.fgBackendName === "vfg" && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                    hint: qsTr("中档和含中档的混合模式使用此内部运动分辨率。默认 540p，较高设置可能增加耗时。加载失败会重试原档。")
+                    VSelect {
+                        objectName: "node-vfg-flow-resolution"
+                        options: [{id:"540",label:"540p"},{id:"720",label:"720p"},{id:"864",label:"864p"},{id:"1080",label:"1080p"}]
+                        value: String(veyra.vfgFlowResolution || 540) + "p"
+                        onPicked: id => veyra.vfgFlowResolution = Number(id)
+                    }
+                }
+                VRow {
+                    objectName: "node-fg-smooth"
+                    visible: veyra.fgBackendName === "vfg"
+                    enabled: veyra.fgMultiplier === 2
+                    opacity: enabled ? 1 : 0.5
+                    label: qsTr("补帧丝滑")
+                    hint: qsTr("默认关闭。与「60→30（智能兼容）」去重绑定，开启后自动切换；仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。")
+                    VSwitch {
+                        objectName: "node-fg-smooth-switch"
+                        checked: veyra.fgSmooth === true
+                        onToggled: checked => veyra.fgSmooth = checked
+                    }
+                }
+                VRow {
                     label: qsTr("VFG 自动调控")
                     visible: veyra.fgBackendName === "vfg"
-                    enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2
+                    enabled: (veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2) || (veyra.vfgQuality === 2 && veyra.fgMultiplier === 3)
                     opacity: enabled ? 1 : 0.5
-                    hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效")
+                    hint: veyra.fgMultiplier === 3 ? qsTr("3X 高档超出预算时改用高+中，稳定后重试高档。需要额外显存。") : qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效")
                     VSwitch { objectName: "node-vfg-auto-regulate"; checked: veyra.vfgAutoRegulate; onToggled: checked => veyra.vfgAutoRegulate = checked }
                 }
                 // PushFPS: adaptive multiplier, Frame Pacing Repair and Live HUD Lock, as in the list view (ProPage.qml).
@@ -1730,6 +1846,18 @@ VPage {
                             if (checked && Number(veyra.contentRate) === 0) veyra.contentRate = 1
                         }
                     }
+                }
+                VRow {
+                    visible: !veyra.presentationOwned
+                    label: qsTr("画面边缘修补")
+                    hint: qsTr("修补高速移动时进出画面的内容。PushFlow 预测模式下暂停。")
+                    VSwitch { objectName: "node-border-guard"; checked: veyra.edgeRepair; onToggled: checked => veyra.edgeRepair = checked }
+                }
+                VRow {
+                    visible: !veyra.presentationOwned
+                    label: qsTr("补帧防闪烁")
+                    hint: qsTr("减轻树叶和栅栏等细节在生成帧中的亮度跳动。PushFlow 预测模式下暂停。")
+                    VSwitch { objectName: "node-detail-guard"; checked: veyra.fgAntiFlicker; onToggled: checked => veyra.fgAntiFlicker = checked }
                 }
                 VRow {
                     label: qsTr("实时 HUD 锁定")

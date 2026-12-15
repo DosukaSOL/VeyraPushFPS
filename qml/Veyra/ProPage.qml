@@ -120,6 +120,17 @@ VPage {
     }
     Connections { target: Theme; function onModernChanged() { root.followDesign() } }
     property int selectedEffect: -1
+    // The list cards in processing order. Smart SR runs anti-aliasing behind the
+    // SR / NR / beauty group instead of in front of SR (compileChainExecutionPlan).
+    readonly property bool smartSrOrder: veyra.smartSrRunning === true && veyra.nodeMode !== 1
+    function processingOrder(chain, smartSr) {
+        if (!smartSr) return chain
+        const last = ["video-hdr", "exclusion", "frame-generation"]
+        const rest = chain.filter(n => n.type !== "aa")
+        let at = rest.findIndex(n => last.indexOf(n.type) >= 0)
+        if (at < 0) at = rest.length
+        return rest.slice(0, at).concat(chain.filter(n => n.type === "aa"), rest.slice(at))
+    }
     // 处理顺序 "点击定位": switch to the chip's tab, open its card and scroll
     // the inspector so the card sits at the top.
     function locateNode(chip) {
@@ -131,6 +142,7 @@ VPage {
             tab = "quality"
             if (chip.type === "sr") target = "list-sr"
             else if (chip.type === "aa") target = "list-anti-alias"
+            else if (chip.type === "video-denoise") target = "list-video-denoise"
             else if (chip.type === "video-hdr") target = "list-video-hdr"
             else if (chip.type === "protection") { nrStage.open = true; target = "list-global-protection" }
             else if (chip.type === "beauty") {
@@ -719,8 +731,18 @@ VPage {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.rightMargin: transport.compact ? 0 : playbackActions.width + 10
+                id: transportRow
+                readonly property bool canZapChannel: typeof veyra !== "undefined" && veyra
+                    && veyra.sourceKind === "url"
+                    && veyra.playlist && veyra.playlist.count > 1 && veyra.playlist.currentIndex >= 0
                 height: 34
                 spacing: 10
+                VButton {
+                    objectName: "pro-channel-prev"
+                    visible: transportRow.canZapChannel
+                    icon: true; iconName: "left"; tip: qsTr("上一频道")
+                    onClicked: veyra.playlist.previous()
+                }
                 Item {
                     implicitWidth: 28; implicitHeight: 28
                     VIcon {
@@ -730,6 +752,12 @@ VPage {
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: veyra.togglePlayPause() }
+                }
+                VButton {
+                    objectName: "pro-channel-next"
+                    visible: transportRow.canZapChannel
+                    icon: true; iconName: "right"; tip: qsTr("下一频道")
+                    onClicked: veyra.playlist.next()
                 }
                 Text {
                     text: veyra.positionText
@@ -1142,10 +1170,7 @@ VPage {
                         spacing: 6
                         VEyebrow { text: qsTr("帧率与节奏") }
 
-                        // The submit rate is the headline, as an overlay such as RTSS shows
-                        // it: both count Present calls. Panel scanout is not measured, so
-                        // there is no separate display rate (it only ever said 未测). The
-                        // 1% low is the 99th-percentile present interval of the last 10 s.
+                        // Display statistics are independent of the Present rate. No estimate on unsupported paths.
                         RowLayout {
                             spacing: 6
                             Text {
@@ -1160,7 +1185,8 @@ VPage {
                             Rectangle { implicitWidth: 1; implicitHeight: 12; color: Theme.stroke2 }
                             Text {
                                 objectName: "fps-low1"
-                                text: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—"
+                                text: "DXGI " + (veyra.scanoutFps > 0 ? veyra.scanoutFps.toFixed(1) : "—")
+                                      + " / " + (veyra.scanoutLowFps > 0 ? veyra.scanoutLowFps.toFixed(1) : "—")
                                 color: Theme.t1
                                 font.family: Theme.fontMono
                                 font.pixelSize: 13
@@ -1484,7 +1510,7 @@ VPage {
                             }
                         }
                         Repeater {
-                            model: veyra.chain
+                            model: root.processingOrder(veyra.chain, root.smartSrOrder)
                             delegate: Row {
                                 required property var modelData
                                 spacing: 2
@@ -1561,6 +1587,24 @@ VPage {
                         // The design builds the inspector from accordion cards, not
                         // flat rows: an icon, a title, a live summary line, a switch
                         // and a chevron, with nested groups inside.
+                        VAccordion {
+                            objectName: "list-video-denoise"
+                            Layout.fillWidth: true
+                            glyph: "sparkles"
+                            hue: "#62CDB7"
+                            title: qsTr("视频降噪")
+                            summary: veyra.videoDenoiseEnabled ? qsTr("已开启") : qsTr("已关闭")
+                            on: !!veyra.videoDenoiseEnabled
+                            onToggled: checked => veyra.videoDenoiseEnabled = checked
+
+                            VideoDenoiseEditor {
+                                Layout.fillWidth: true
+                                namePrefix: "list-denoise"
+                                params: veyra.videoDenoiseParams || ({})
+                                enabled: !!veyra.videoDenoiseEnabled
+                                onEdited: (channel, amount) => veyra.setVideoDenoiseStrength(channel, amount)
+                            }
+                        }
                         // Spatial anti-aliasing (#53) runs at source size right after the
                         // input conversion, in front of SR, so jaggies are never enlarged.
                         VAccordion {
@@ -1597,9 +1641,10 @@ VPage {
                             // Base target, then the supersample shrink (RTX Video SR), or the double SR
                             // reduction and second target while double SR is on (any algorithm), then the
                             // tier and the second algorithm. Each kept value is hidden while its mode is off.
+                            readonly property bool deblur: veyra.srAlgorithmOf(veyra.videoSrQuality) === "rtx-db"
                             readonly property bool rtxVideoSr: veyra.srAlgorithmOf(veyra.videoSrQuality).startsWith("rtx")
-                            readonly property bool supersampleShown: !veyra.dualSrEnabled && veyra.srOutput > 0 && rtxVideoSr
-                            readonly property bool dualShown: veyra.dualSrEnabled && veyra.srPrescale > 0
+                            readonly property bool supersampleShown: !deblur && !veyra.dualSrEnabled && veyra.srOutput > 0 && rtxVideoSr
+                            readonly property bool dualShown: !deblur && veyra.dualSrEnabled && veyra.srPrescale > 0
                             // "高码率 超高" for an RTX family, the algorithm name for DLSS SR / FSR.
                             readonly property string secondLabel: veyra.srQualityLabel(veyra.dualSrQuality, true)
                                 || veyra.srBackendChoices?.find(o => o.id === veyra.srAlgorithmOf(veyra.dualSrQuality))?.label || ""
@@ -1622,7 +1667,7 @@ VPage {
                                 label: qsTr("DLSS 模型")
                                 hint: qsTr("K 保留原有模型；M、L 为 DLSS 4.5。L 针对较低输入分辨率，实际画质与耗时取决于片源。")
                                 // Also the model of a DLSS SR second pass under double SR.
-                                visible: veyra.videoSrQuality === 0 || (veyra.dualSrEnabled && veyra.dualSrQuality === 0)
+                                visible: veyra.videoSrQuality === 0 || (veyra.srAlgorithmOf(veyra.videoSrQuality) !== "rtx-db" && veyra.dualSrEnabled && veyra.dualSrQuality === 0)
                                 enabled: Support.available(veyra, "sr0")
                                 VSelect {
                                     objectName: "list-dlss-sr-model"
@@ -2164,6 +2209,18 @@ VPage {
                                 }
                             }
                             VRow {
+                                visible: !veyra.presentationOwned
+                                label: qsTr("画面边缘修补")
+                                hint: qsTr("修补高速移动时进出画面的内容。PushFlow 预测模式下暂停。")
+                                VSwitch { objectName: "list-border-guard"; checked: veyra.edgeRepair; onToggled: checked => veyra.edgeRepair = checked }
+                            }
+                            VRow {
+                                visible: !veyra.presentationOwned
+                                label: qsTr("补帧防闪烁")
+                                hint: qsTr("减轻树叶和栅栏等细节在生成帧中的亮度跳动。PushFlow 预测模式下暂停。")
+                                VSwitch { objectName: "list-detail-guard"; checked: veyra.fgAntiFlicker; onToggled: checked => veyra.fgAntiFlicker = checked }
+                            }
+                            VRow {
                                 objectName: "list-fg-hudlock-row"
                                 label: qsTr("实时 HUD 锁定")
                                 visible: !veyra.presentationOwned
@@ -2376,11 +2433,35 @@ VPage {
                                 }
                             }
                             VRow {
+                                label: qsTr("VFG 渲染分辨率")
+                                visible: veyra.fgBackendName === "vfg" && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                                hint: qsTr("中档和含中档的混合模式使用此内部运动分辨率。默认 540p，较高设置可能增加耗时。加载失败会重试原档。")
+                                VSelect {
+                                    objectName: "list-vfg-flow-resolution"
+                                    options: [{id:"540",label:"540p"},{id:"720",label:"720p"},{id:"864",label:"864p"},{id:"1080",label:"1080p"}]
+                                    value: String(veyra.vfgFlowResolution || 540) + "p"
+                                    onPicked: id => veyra.vfgFlowResolution = Number(id)
+                                }
+                            }
+                            VRow {
+                                objectName: "list-fg-smooth"
+                                visible: veyra.fgBackendName === "vfg"
+                                enabled: veyra.fgMultiplier === 2
+                                opacity: enabled ? 1 : 0.5
+                                label: qsTr("补帧丝滑")
+                                hint: qsTr("默认关闭。与「60→30（智能兼容）」去重绑定，开启后自动切换；仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。")
+                                VSwitch {
+                                    objectName: "list-fg-smooth-switch"
+                                    checked: veyra.fgSmooth === true
+                                    onToggled: checked => veyra.fgSmooth = checked
+                                }
+                            }
+                            VRow {
                                 label: qsTr("VFG 自动调控")
                                 visible: veyra.fgBackendName === "vfg"
-                                enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2
+                                enabled: (veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2) || (veyra.vfgQuality === 2 && veyra.fgMultiplier === 3)
                                 opacity: enabled ? 1 : 0.5
-                                hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效")
+                                hint: veyra.fgMultiplier === 3 ? qsTr("3X 高档超出预算时改用高+中，稳定后重试高档。需要额外显存。") : qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效")
                                 VSwitch {
                                     objectName: "list-vfg-auto-regulate"
                                     checked: veyra.vfgAutoRegulate
@@ -2444,6 +2525,25 @@ VPage {
                                         objectName: "list-amd-half"
                                         checked: veyra.amdFlowHalf
                                         onToggled: checked => veyra.amdFlowHalf = checked
+                                    }
+                                }
+                                VRow {
+                                    visible: veyra.opticalFlowChoice === 0
+                                    label: qsTr("NVIDIA 光流网格")
+                                    VSeg {
+                                        objectName: "list-nvof-grid"
+                                        options: [4,2,1].map(n => ({id:String(n),label:n+"×"+n}))
+                                        current: String(veyra.nvidiaFlowGrid || 4)
+                                        onPicked: id => veyra.nvidiaFlowGrid = Number(id)
+                                    }
+                                }
+                                VRow {
+                                    visible: veyra.opticalFlowChoice === 1
+                                    label: qsTr("AMD 前景稳流（实验）")
+                                    VSwitch {
+                                        objectName: "list-amd-foreground"
+                                        checked: veyra.amdFlowObject
+                                        onToggled: checked => veyra.amdFlowObject = checked
                                     }
                                 }
                                 VRow {

@@ -129,6 +129,8 @@ QtObject {
     // PushFPS adaptive multiplier (QmlPlayerBridge::fgAdaptive) and duplicate removal (contentRate).
     property bool fgAdaptive: false
     property bool pacingRepair: false
+    property bool edgeRepair: false
+    property bool fgAntiFlicker: false
     property bool hudLock: false
     property int contentRate: 0
     property string version: ""
@@ -383,6 +385,16 @@ QtObject {
     property string sourceKind: ""
     // PushFPS Check my setup (PushDiagnoseDialog.qml): what the capture dialog knows of the card.
     property var captureSharperFormat: []
+    property var audioTracks: []
+    property var audioDevices: []
+    property string audioOutputStatus: ""
+    property string captureAudioInputStatus: ""
+    property int audioOffsetMs: 0
+    property bool audioSkewKnown: false
+    function refreshAudioDevices() {}
+    property var captureAudioInputs: []
+    property var captureAudioLayouts: []
+    property int captureAudioChannels: 0
     property int captureAudioChoice: -2
     property int captureAudioSuggestion: -1
     // PushFPS streaming mode scenes and video playback mode (tst_push_studio.qml, tst_push_watch.qml).
@@ -503,13 +515,15 @@ QtObject {
     property var lastSource: ({})
     property var moonlight: null
     property var xbox: null
+    property var xboxControlCalls: []
+    function xboxControl(enabled) { xboxControlCalls = xboxControlCalls.concat([enabled]) }
     property var ps5Control: ({enabled: false})
     // PushFPS mouse and keyboard (tst_push_kbm.qml). The maps are remoteplay/PushKbm.h's presets.
     property var pushKbm: ({built: true, on: false, available: false, captured: false, target: "", releaseName: "F12", waiting: "", waitingText: "", listenControl: -1, listenSlot: -1})
     // PushFPS Discord status (bridge/PushDiscord.cpp): the connection's state.
     property var pushDiscord: ({on: false, state: "off", showing: false, picture: false})
     property bool launchAtLogin: false
-    property bool iptvHlgCompatibility: false
+    property int iptvHlgMode: 0
     property string fileColorSource: ""
     function setLaunchAtLogin(v) { launchAtLogin = v }
     // PushFPS 4.7 Native mode (tst_push_native.qml): ui/PushNativeMode.h, every call kept in `calls`.
@@ -584,6 +598,14 @@ QtObject {
     function openCaptureDialog() { captureDialogs++ }
     function openMoonlightDialog() {}
     function openNetworkDialog() {}
+    property bool m3uBusy: false
+    property int m3uFileDialogs: 0
+    property var m3uUrlImports: []
+    property var playlist: ({count: 0, currentIndex: -1, groups: [], activeGroup: "", m3uSources: []})
+    function importM3uFileDialog() { ++m3uFileDialogs }
+    function importM3uUrl(url) { m3uUrlImports = m3uUrlImports.concat([url]); return true }
+    function refreshM3uSource(id) { return true }
+    function removeM3uSource(id) { return true }
     function openPs5Dialog() {}
     function ps5OpenAccountChecker() {}
     function ps5FinishSignIn(pasted) {}

@@ -50,11 +50,16 @@ bool sameSnapshot(const veyra::engine::PlayerSnapshot& a, const veyra::engine::P
         a.presentationRevision==b.presentationRevision&&a.presentationProviderOwned==b.presentationProviderOwned&&
         a.transport == b.transport && a.sessionId == b.sessionId && a.position == b.position &&
         a.duration == b.duration && a.frames == b.frames && a.generated == b.generated &&
-        a.status == b.status && a.savedFramePath == b.savedFramePath && a.backendWarning == b.backendWarning && a.sourceNotice == b.sourceNotice &&
+        a.status == b.status && a.savedFramePath == b.savedFramePath &&
+        a.savedFrameSecondaryPath == b.savedFrameSecondaryPath && a.savedFrameConvertedToSdr == b.savedFrameConvertedToSdr && a.backendWarning == b.backendWarning && a.sourceNotice == b.sourceNotice &&
         a.applying == b.applying && a.rejectedRevision == b.rejectedRevision &&
         a.desired == b.desired && a.applied == b.applied && a.nrActive == b.nrActive &&
         a.srActive == b.srActive && a.fgActive == b.fgActive && a.failed == b.failed &&
+        a.smartSrActive == b.smartSrActive && a.smartSrSettled == b.smartSrSettled && a.smartSrBlocked == b.smartSrBlocked &&
+        a.smartSrWidth == b.smartSrWidth && a.smartSrHeight == b.smartSrHeight &&
         a.volume == b.volume && a.muted == b.muted && a.selectedAudioTrack == b.selectedAudioTrack &&
+        a.captureAudio.inputChannels == b.captureAudio.inputChannels &&
+        a.captureAudio.inputBitstream == b.captureAudio.inputBitstream && a.captureAudio.error == b.captureAudio.error &&
         a.audioTracks.size() == b.audioTracks.size() && a.running == b.running &&
         a.sourceWidth == b.sourceWidth && a.sourceHeight == b.sourceHeight &&
         a.sourceDisplayAspect == b.sourceDisplayAspect && a.sourceRotationDegrees == b.sourceRotationDegrees &&
@@ -141,7 +146,9 @@ bool PlayerUiFacade::applySettings(const veyra::engine::EnhancementSettings& sav
     auto settings=savedSettings;
     settings.content=veyra::engine::currentContentRate(settings.content);
     uint64_t acceptedRevision=0;
-    if (!engine_.requestSettings(settings, order,&acceptedRevision)) return false;
+    bool changed=false;
+    if (!engine_.requestSettings(settings, order,&acceptedRevision,&changed)) return false;
+    if (!changed) return true;
     veyra::log::info("ui-settings-request", std::format(
         "accepted srTarget={} quality={} fgBackend={} flowBackend={} srPrescale={} srOutput={}",
         int(settings.srTarget), settings.videoSrQuality, int(settings.frameGenerationBackend), int(settings.opticalFlowBackend),

@@ -24,6 +24,10 @@ inline const char* traceKindName(TraceKind kind) {
     }
     return "Unknown";
 }
+// PushFPS report. These are observed scheduler decisions, not GPU failure codes.
+enum class TraceFgDecision : uint8_t {
+    None, Evaluated, HistoryReset, BudgetSeed, Reduced, BudgetFast, AdmissionDenied, Skipped
+};
 struct FrameTraceEvent {
     int64_t host100ns=0;
     uint64_t session=0;
@@ -47,6 +51,13 @@ struct FrameTraceEvent {
     int64_t providerScheduleBeginHost=0;
     bool providerFenceSampled=false;
     uint64_t providerFenceBefore=0,providerFenceAtDeadline=0,providerFenceTarget=0;
+    // Submitted: a capture callback, when available, is distinct from the
+    // decoded frame becoming ready. Present: the actual FrameKind.
+    int64_t captureHost=0;
+    float decodeMs=-1,slotWaitMs=-1;
+    uint32_t fgCandidates=0,fgResetSkipped=0;
+    TraceFgDecision fgDecision=TraceFgDecision::None;
+    bool generated=false;
 };
 // Owned by the logger, independent of the deduplicated error history. No
 // allocation, formatting or disk I/O occurs when an event is recorded.
@@ -59,10 +70,15 @@ public:
     }
     size_t size()const{return size_;}
     uint64_t overwritten()const{return overwritten_;}
+    void copyTail(std::vector<FrameTraceEvent>& result,size_t limit)const{
+        const auto count=std::min(size_,limit);
+        const auto first=(next_+capacity-count)%capacity;
+        result.clear();
+        for(size_t i=0;i<count;++i)result.push_back(events_[(first+i)%capacity]);
+    }
     std::vector<FrameTraceEvent> snapshot()const{
         std::vector<FrameTraceEvent> result;result.reserve(size_);
-        const auto first=(next_+capacity-size_)%capacity;
-        for(size_t i=0;i<size_;++i)result.push_back(events_[(first+i)%capacity]);
+        copyTail(result,size_);
         return result;
     }
 private:
