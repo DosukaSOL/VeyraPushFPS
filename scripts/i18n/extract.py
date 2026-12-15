@@ -118,11 +118,11 @@ def collect():
         if s and HAN.search(s):
             found.setdefault((s, ctx), where)
 
-    for f in sorted((ROOT / 'qml/Veyra').glob('*.qml')):
+    for f in sorted((ROOT / 'qml/Veyra').glob('*.qml'), key=lambda p: p.name):
         for s, ctx in qml_strings(f.read_text(encoding='utf-8')):
             add(s, 'qml/' + f.name, ctx)
     # PushFPS for Linux and macOS (portable/app) uses the same catalog.
-    for f in sorted((ROOT / 'portable/app/qml').glob('*.qml')):
+    for f in sorted((ROOT / 'portable/app/qml').glob('*.qml'), key=lambda p: p.name):
         for s, ctx in qml_strings(f.read_text(encoding='utf-8')):
             add(s, 'portable/app/qml/' + f.name, ctx)
     cpp = list((ROOT / 'src/ui').rglob('*.cpp')) + list((ROOT / 'apps/veyra-qml').glob('*.cpp'))
@@ -137,7 +137,9 @@ def collect():
         cpp += list((ROOT / 'src' / d).rglob('*.cpp'))
         # Default member values (a status set in a class body) live in the headers.
         cpp += list((ROOT / 'include/veyra' / d).rglob('*.h'))
-    for f in sorted(set(cpp)):
+    # A phrase can be declared in several files. Use the same first source
+    # on Windows and Linux so both generate the same catalog bytes.
+    for f in sorted(set(cpp), key=lambda p: p.relative_to(ROOT).as_posix()):
         rel = f.relative_to(ROOT).as_posix()
         source_text = f.read_text(encoding='utf-8', errors='replace')
         for m in CPP_DISAMBIGUATED.finditer(source_text):
@@ -188,7 +190,7 @@ def main():
     if '--check' in sys.argv:
         sys.exit(1 if problems else 0)
     CATALOG.parent.mkdir(exist_ok=True)
-    CATALOG.write_text(json.dumps({'entries': entries}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    CATALOG.write_bytes((json.dumps({'entries': entries}, ensure_ascii=False, indent=1) + '\n').encode('utf-8'))
 
 
 if __name__ == '__main__':
