@@ -42,6 +42,8 @@
 #include "veyra/gfx/FsrSrBackend.h"
 #include "veyra/gfx/XessSrBackend.h"
 #include "veyra/gfx/FsrFgPresenter.h"
+#include "BorderGuard.h"
+#include "FgAntiFlicker.h"
 #include "veyra/pipeline/AmdFlowPyramid.h"
 #include "veyra/gfx/AmfVideoSrBackend.h"
 #include "veyra/gfx/AmfFrcBackend.h"
@@ -1016,6 +1018,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc)
         if(finalTemporal&&!createSignedHdrRestore(srHdrRestore_,workW_,workH_))return false;
         if(firstTemporal&&!createSignedHdrRestore(firstSrHdrRestore_,desc_.firstSrWidth,desc_.firstSrHeight))return false;
     }
+    initGeneratedFrameFilters();
     if (!createComputePasses()) return false;
 
     initialized_ = true;
@@ -1798,6 +1801,32 @@ bool EnhanceGraph::initNis() {
 
 // PushFPS: Live HUD Lock (PushHudLock). Graph frame generation only (XeSS generates
 // inside its presenter); a pass that cannot be created leaves frame generation as it was.
+void EnhanceGraph::initGeneratedFrameFilters(){
+    borderGuard_.reset();fgAntiFlicker_.reset();
+    // Native XeSS owns its present frames. Predict extrapolates beyond B, so
+    // neither it nor the dual forecast can use an A-to-B interpolation filter.
+    if(desc_.stillImage||desc_.noFeatures||presentSinkFg()||!fgEnabled_||!fgCreated()||
+       desc_.pushFlowPredict||desc_.pushFlowDual)return;
+    const char* backend=engine::frameGenerationBackendName(desc_.frameGenerationBackend).data();
+    const auto outputMode=hdr10Output()?2u:desc_.hdrOutput?1u:0u;
+    if(desc_.fgBorderGuard){
+        auto edge=std::make_unique<BorderGuard>();
+        const char* cuts=vfgBackend_&&vfgBackend_->shotChangeResults()?"predicate":
+            !vfgBackend_&&!fsrFgBackend_&&!amfFrc_&&!pushFlow_?"disable-flag":"reset-only";
+        // Use the direct border-only optical flow. This preserves the user's
+        // guidance mode and does not take an extra NVOF session or a CPU wait.
+        if(edge->initialize(context_.device(),outputFormat(),workW_,workH_,nvofW_,nvofH_,
+                            outputMode,kGeneratedPoolSlots,backend,false,cuts,true))borderGuard_=std::move(edge);
+        else veyra::log::warn("fg-border","screen-edge repair unavailable; continuing frame generation");
+    }
+    if(desc_.fgAntiFlicker){
+        auto detail=std::make_unique<FgAntiFlicker>();
+        if(detail->initialize(context_.device(),outputFormat(),workW_,workH_,outputMode,
+                              kGeneratedPoolSlots,backend))fgAntiFlicker_=std::move(detail);
+        else veyra::log::warn("fg-antiflicker","detail filtering unavailable; continuing frame generation");
+    }
+}
+
 bool EnhanceGraph::initHudLock() {
     hudInpaint_.reset();
     hudLock_.reset();
@@ -1876,6 +1905,25 @@ ID3D12Resource* EnhanceGraph::fgInput(unsigned parity) const {
     return overlay_?overlay_->input(parity):subtitles_?subtitles_->input(parity):videoFrame_[parity].Get();
 }
 void EnhanceGraph::composeOverlay(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned parity,float t){
+    // Run on valid interpolations before PushFPS restores overlays and the HUD.
+    if(borderGuard_||fgAntiFlicker_){
+        auto* frame=genFrame_[generatedSlot].Get();
+        auto* cuts=vfgBackend_?vfgBackend_->shotChangeResults():nullptr;
+        const auto offset=UINT64(generatedSlot%2)*8u;
+        auto* disable=!vfgBackend_&&!fsrFgBackend_&&!amfFrc_&&!pushFlow_?fgDisable_[parity].Get():nullptr;
+        if(borderGuard_){
+            const auto stage=GpuStage(unsigned(GpuStage::BorderGuard1)+generatedSlot/2u);
+            gpuTimer_.mark(list,stage);
+            borderGuard_->compose(list,tracker_,generatedSlot,frame,parity,t,cuts,offset,disable,context_.fence());
+            gpuTimer_.mark(list,stage,true);
+        }
+        if(fgAntiFlicker_){
+            const auto stage=GpuStage(unsigned(GpuStage::FgAntiFlicker)+generatedSlot/2u);
+            gpuTimer_.mark(list,stage);
+            fgAntiFlicker_->compose(list,tracker_,generatedSlot,frame,parity,t,cuts,offset,disable);
+            gpuTimer_.mark(list,stage,true);
+        }
+    }
     if(overlay_&&overlay_->composes(generatedSlot)&&!overlay_->compose(list,tracker_,generatedSlot,parity,t))
         veyra::log::warn("crosshair-hold",std::format("compose skipped slot={} parity={}",generatedSlot,parity));
     if(subtitles_&&subtitles_->composes(generatedSlot)&&!subtitles_->compose(list,tracker_,generatedSlot,parity,t))
@@ -2678,6 +2726,7 @@ bool EnhanceGraph::createComputePasses()
 
 bool EnhanceGraph::submitGraph(uint32_t slot) {
     if(!ring_->submitAndSignal(slot))return false;
+    if(borderGuard_)borderGuard_->submitted(ring_->lastSignaledValue());
     for(auto& backend:amfSr_)if(backend&&!backend->retireSubmitted()){
         failedBackend_=engine::FailedBackend::Sr;
         return false;
@@ -2697,6 +2746,15 @@ bool EnhanceGraph::createViews()
         for(size_t i=0;i<kGeneratedPoolSlots;++i)generated[i]=genFrame_[i].Get();
         if(hudInpaint_)hudInpaint_->createViews(context_.device(),stager_,real,generated.data(),unsigned(generated.size()));
         if(hudLock_)hudLock_->createViews(context_.device(),stager_,real,generated.data(),unsigned(generated.size()));
+    }
+    if(borderGuard_||fgAntiFlicker_){
+        ID3D12Resource* const real[2]={fgInput(0),fgInput(1)};
+        std::array<ID3D12Resource*,kGeneratedPoolSlots> generated{};
+        for(size_t i=0;i<generated.size();++i)generated[i]=genFrame_[i].Get();
+        const bool flag=!vfgBackend_&&!fsrFgBackend_&&!amfFrc_&&!pushFlow_;
+        ID3D12Resource* const disables[2]={flag?fgDisable_[0].Get():nullptr,flag?fgDisable_[1].Get():nullptr};
+        if(borderGuard_)borderGuard_->createViews(context_.device(),stager_,nullptr,nullptr,real,generated.data(),disables);
+        if(fgAntiFlicker_)fgAntiFlicker_->createViews(context_.device(),stager_,real,generated.data(),disables);
     }
     if(overlay_){
         ID3D12Resource* const real[2]={videoFrame_[0].Get(),videoFrame_[1].Get()};
@@ -4877,6 +4935,18 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         veyra::log::error("hud-lock", "cannot prepare the current pair");
         return false;
     }
+    // Record every real frame, even on a skipped pair. Inputs are the same
+    // overlay-free surfaces used for interpolation.
+    if(borderGuard_){
+        gpuTimer_.mark(list,GpuStage::BorderFastFlow);
+        borderGuard_->recordFastFlow(list,tracker_,parity,reset||!prevValid_);
+        gpuTimer_.mark(list,GpuStage::BorderFastFlow,true);
+    }
+    if(fgAntiFlicker_){
+        gpuTimer_.mark(list,GpuStage::FgAntiFlickerReal);
+        fgAntiFlicker_->recordReal(list,tracker_,parity,reset||!prevValid_);
+        gpuTimer_.mark(list,GpuStage::FgAntiFlickerReal,true);
+    }
     if((runFg||vfgRecordOnly)&&vfgBackend_){
         // First timestamp precedes the producer signal/CUDA dependency wait;
         // the matching end follows the consumer copy. The direct-queue span
@@ -5160,7 +5230,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 failedBackend_=engine::FailedBackend::Fg;return false;
             }
         }else if(!fgBackend_->evaluate(flist,ngxParams_,fe,st)){failedBackend_=engine::FailedBackend::Fg;return false;}
-        if(desc_.exclusion.enabled&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr){
+        if((desc_.exclusion.enabled||borderGuard_||fgAntiFlicker_)&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr){
             // ANR's Vulkan bridge fulfills the recorded evaluation when this
             // list is submitted. Post-generation composition in the same list
             // runs before that output exists and is then overwritten. Submit
@@ -5325,6 +5395,8 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s){
         ?engine::OpticalFlowBackend::AmdFidelityFx:s.opticalFlowBackend;
     const bool usesSharedFlow=dlaaRequested()||nvofStandalone_||(desc_.enableFg&&desc_.fgUsesFlow())||
         (srEnabled_&&desc_.srUsesFlow()&&temporalSrPass(desc_));
+    if(fgEnabled_&&!presentSinkFg()&&!desc_.pushFlowPredict&&!desc_.pushFlowDual&&
+       (s.fgBorderGuard!=desc_.fgBorderGuard||s.fgAntiFlicker!=desc_.fgAntiFlicker))return false;
     if(usesSharedFlow&&((nvof_&&s.nvidiaFlowGrid!=desc_.nvidiaFlowGrid)||
        (amdOf_&&s.amdFlowObject!=desc_.amdFlowObject)))return false;
     if(usesSharedFlow&&(requestedFlow!=desc_.opticalFlowBackend||s.amdFlowHalfResolution!=desc_.amdFlowHalfResolution))return false;
@@ -5651,7 +5723,7 @@ void EnhanceGraph::shutdown()
     // dereference resources from a still executing command list. Never reuse
     // that context. Normal shutdown and device removal still free everything.
     if(deferBusyGpuTeardown){
-        (void)gpuDis_.release(); (void)amdOf_.release(); (void)amdPyr_.release();
+        (void)gpuDis_.release(); (void)borderGuard_.release(); (void)fgAntiFlicker_.release(); (void)amdOf_.release(); (void)amdPyr_.release();
         (void)fsrSrBackend_.release(); (void)firstFsrSrBackend_.release();
         for(auto& b:amfSr_)(void)b.release();
         (void)xessSrBackend_.release(); (void)firstXessSrBackend_.release();
@@ -5817,6 +5889,7 @@ void EnhanceGraph::shutdown()
     proxyTex_.Reset();
     exclusionPass_={};exclusionScratch_.Reset();
     hudInpaint_.reset();
+    borderGuard_.reset();fgAntiFlicker_.reset();
     hudLock_.reset();
     subtitles_.reset();
     overlay_.reset();

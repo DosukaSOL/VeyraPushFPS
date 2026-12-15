@@ -2209,6 +2209,18 @@ VPage {
                                 }
                             }
                             VRow {
+                                visible: !veyra.presentationOwned
+                                label: qsTr("画面边缘修补")
+                                hint: qsTr("修补高速移动时进出画面的内容。PushFlow 预测模式下暂停。")
+                                VSwitch { objectName: "list-border-guard"; checked: veyra.edgeRepair; onToggled: checked => veyra.edgeRepair = checked }
+                            }
+                            VRow {
+                                visible: !veyra.presentationOwned
+                                label: qsTr("补帧防闪烁")
+                                hint: qsTr("减轻树叶和栅栏等细节在生成帧中的亮度跳动。PushFlow 预测模式下暂停。")
+                                VSwitch { objectName: "list-detail-guard"; checked: veyra.fgAntiFlicker; onToggled: checked => veyra.fgAntiFlicker = checked }
+                            }
+                            VRow {
                                 objectName: "list-fg-hudlock-row"
                                 label: qsTr("实时 HUD 锁定")
                                 visible: !veyra.presentationOwned

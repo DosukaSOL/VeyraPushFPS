@@ -51,6 +51,7 @@ public:
     // automatic detection is used instead). Between captures it is in
     // D3D12_RESOURCE_STATE_PREDICATION; uint32 layout: cut flag per parity at
     // 0/2, last SAD/histogram/compare per parity at 4/8, cut count at 12.
+    ID3D12Resource* shotChangeResults() const;
     ID3D12Resource* shotChangeResultsForTest() const;
     void shutdown();
 private:

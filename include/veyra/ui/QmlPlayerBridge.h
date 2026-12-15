@@ -514,6 +514,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int flowQuality READ flowQuality WRITE setFlowQuality NOTIFY settingsChanged)
     Q_PROPERTY(bool amdFlowObject READ amdFlowObject WRITE setAmdFlowObject NOTIFY settingsChanged)
     Q_PROPERTY(int nvidiaFlowGrid READ nvidiaFlowGrid WRITE setNvidiaFlowGrid NOTIFY settingsChanged)
+    Q_PROPERTY(bool edgeRepair READ edgeRepair WRITE setEdgeRepair NOTIFY settingsChanged)
+    Q_PROPERTY(bool fgAntiFlicker READ fgAntiFlicker WRITE setFgAntiFlicker NOTIFY settingsChanged)
     Q_PROPERTY(bool amdFlowHalf READ amdFlowHalf WRITE setAmdFlowHalf NOTIFY settingsChanged)
     // 边缘神盾: refined optical-flow motion for XeSS (EnhancementSettings::fgMotionRefine).
     Q_PROPERTY(bool edgeAegis READ edgeAegis WRITE setEdgeAegis NOTIFY settingsChanged)
@@ -1293,6 +1295,10 @@ public:
     void setNvidiaFlowGrid(int value);
     bool amdFlowObject() const;
     void setAmdFlowObject(bool value);
+    bool edgeRepair() const;
+    void setEdgeRepair(bool value);
+    bool fgAntiFlicker() const;
+    void setFgAntiFlicker(bool value);
     bool amdFlowHalf() const;
     void setAmdFlowHalf(bool value);
     bool edgeAegis() const;

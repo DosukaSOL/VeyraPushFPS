@@ -129,6 +129,8 @@ QtObject {
     // PushFPS adaptive multiplier (QmlPlayerBridge::fgAdaptive) and duplicate removal (contentRate).
     property bool fgAdaptive: false
     property bool pacingRepair: false
+    property bool edgeRepair: false
+    property bool fgAntiFlicker: false
     property bool hudLock: false
     property int contentRate: 0
     property string version: ""

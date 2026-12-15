@@ -1463,3 +1463,4 @@ Ported from [Likely7/Veyra-NRVideo](https://github.com/Likely7/Veyra-NRVideo) un
 - Select FidelityFX SR providers and expose optional SDK RCAS (`df8af568`, `e2da5a4c`).
 - Add per-layer NR residual controls with switchable recipes and undo (`dbb1ed8e`).
 - Negotiate NVOF grids and opt into AMD foreground motion refinement (`2f8125de`, `54f1fc41`, `dbb1ed8e`).
+- Repair generated frame borders and reduce flicker with separate opt-in filters (`fa020ac4`, `104089a5`, `59b5c4b9`, `720af91a`, `079b7f62`).

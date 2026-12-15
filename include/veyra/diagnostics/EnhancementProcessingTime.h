@@ -19,7 +19,11 @@ inline std::optional<double> enhancementProcessingMs(const GpuFrameTiming& frame
     constexpr GpuStage stages[]={GpuStage::Flow,GpuStage::Sr,GpuStage::Nr,GpuStage::NrLayer0,GpuStage::NrLayer1,
         GpuStage::NrLayer2,GpuStage::NrLayer3,GpuStage::Residual,GpuStage::FgBatch,GpuStage::AaNode0,GpuStage::AaNode1,
         GpuStage::BeautyNode0,GpuStage::BeautyNode1,GpuStage::BeautyNode2,GpuStage::BeautyNode3,GpuStage::BeautyNode4,
-        GpuStage::BeautyNode5,GpuStage::BeautyDetect};
+        GpuStage::BeautyNode5,GpuStage::BeautyDetect,
+        GpuStage::BorderFastFlow,GpuStage::FgAntiFlickerReal,GpuStage::BorderGuard1,GpuStage::BorderGuard2,
+        GpuStage::BorderGuard3,GpuStage::BorderGuard4,GpuStage::BorderGuard5,GpuStage::BorderGuard6,
+        GpuStage::BorderGuard7,GpuStage::FgAntiFlicker,GpuStage::FgAntiFlicker2,GpuStage::FgAntiFlicker3,
+        GpuStage::FgAntiFlicker4,GpuStage::FgAntiFlicker5,GpuStage::FgAntiFlicker6,GpuStage::FgAntiFlicker7};
     struct Interval {uint64_t begin,end;};
     std::array<Interval,std::size(stages)> intervals{};
     size_t count=0;uint64_t frequency=0;

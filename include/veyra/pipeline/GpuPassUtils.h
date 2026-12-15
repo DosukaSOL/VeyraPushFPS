@@ -261,19 +261,29 @@ struct ComputePass {
     void bind(ID3D12GraphicsCommandList* list, const float* constants,
               uint64_t srvGpu, uint64_t uavGpu, uint64_t extraSrvGpu = 0) const
     {
+        bindPipelineAndTables(list, srvGpu, uavGpu, extraSrvGpu);
+        setConstants(list, constants);
+    }
+
+    // Border bands share the same pipeline and descriptors. Only their
+    // dispatch constants change between the four non-overlapping strips.
+    void bindPipelineAndTables(ID3D12GraphicsCommandList* list,
+                               uint64_t srvGpu, uint64_t uavGpu, uint64_t extraSrvGpu = 0) const
+    {
         ID3D12DescriptorHeap* heaps[] = { heap.Get() };
         list->SetDescriptorHeaps(1, heaps);
         list->SetComputeRootSignature(rootSig.Get());
         list->SetPipelineState(pso.Get());
-        list->SetComputeRoot32BitConstants(0, constantCount, constants, 0);
-        const D3D12_GPU_DESCRIPTOR_HANDLE srv{ srvGpu };
-        const D3D12_GPU_DESCRIPTOR_HANDLE uav{ uavGpu };
-        list->SetComputeRootDescriptorTable(1, srv);
-        list->SetComputeRootDescriptorTable(2, uav);
-        if(hasExtraSrv){
-            const D3D12_GPU_DESCRIPTOR_HANDLE extra{ extraSrvGpu };
-            list->SetComputeRootDescriptorTable(3, extra);
+        list->SetComputeRootDescriptorTable(1, D3D12_GPU_DESCRIPTOR_HANDLE{ srvGpu });
+        list->SetComputeRootDescriptorTable(2, D3D12_GPU_DESCRIPTOR_HANDLE{ uavGpu });
+        if (hasExtraSrv) {
+            list->SetComputeRootDescriptorTable(3, D3D12_GPU_DESCRIPTOR_HANDLE{ extraSrvGpu });
         }
+    }
+
+    void setConstants(ID3D12GraphicsCommandList* list, const float* constants) const
+    {
+        list->SetComputeRoot32BitConstants(0, constantCount, constants, 0);
     }
 };
 

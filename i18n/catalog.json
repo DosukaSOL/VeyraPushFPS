@@ -18235,6 +18235,24 @@
    "ru": "Изменено: сначала старые"
   },
   {
+   "zh": "修补高速移动时进出画面的内容。PushFlow 预测模式下暂停。",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "修補高速移動時進出畫面的內容。PushFlow 預測模式下暫停。",
+   "en": "Repairs objects entering and leaving the frame during fast motion. Paused with PushFlow prediction.",
+   "ja": "高速移動で画面の端を出入りする物体を補修します。PushFlow の予測モードでは一時停止します。",
+   "ko": "빠르게 움직이며 화면에 들어오고 나가는 물체를 보정합니다. PushFlow 예측 모드에서는 중지됩니다.",
+   "nl": "Herstelt objecten die bij snelle beweging in en uit beeld gaan. Pauzeert bij PushFlow-voorspelling.",
+   "de": "Korrigiert Objekte, die sich schnell ins Bild oder aus dem Bild bewegen. Pausiert bei PushFlow-Vorhersage.",
+   "es": "Repara los objetos que entran y salen del encuadre con movimientos rápidos. Se pausa con la predicción de PushFlow.",
+   "fr": "Corrige les objets qui entrent ou sortent rapidement du cadre. Désactivé pendant la prédiction PushFlow.",
+   "it": "Corregge gli oggetti che entrano ed escono rapidamente dall’inquadratura. In pausa con la previsione PushFlow.",
+   "pt-BR": "Corrige objetos que entram e saem do quadro em movimentos rápidos. Pausa com a previsão do PushFlow.",
+   "tr": "Hızlı hareketlerde kareye giren ve kareden çıkan nesneleri düzeltir. PushFlow tahmin modunda duraklatılır.",
+   "ar": "يصلح الأجسام التي تدخل الإطار وتخرج منه أثناء الحركة السريعة. يتوقف مؤقتًا عند استخدام التنبؤ في PushFlow.",
+   "pl": "Koryguje obiekty szybko wchodzące w kadr i z niego wychodzące. Wstrzymane podczas predykcji PushFlow.",
+   "ru": "Корректирует быстрое появление и исчезновение объектов на границах кадра. При прогнозировании PushFlow приостанавливается."
+  },
+  {
    "zh": "倍数",
    "src": "qml/WatchPage.qml",
    "zh-TW": "倍數",
@@ -21042,6 +21060,24 @@
    "ar": "الحد من مزيد من الظلام مع الاحتفاظ بتفصيل أكثر إشراقا",
    "pl": "Ograniczenie dalszego zaciemniania cienia przy zachowaniu jaśniejszych szczegółów",
    "ru": "Уменьшите дальнейшее затемнение тени, сохраняя более яркие детали"
+  },
+  {
+   "zh": "减轻树叶和栅栏等细节在生成帧中的亮度跳动。PushFlow 预测模式下暂停。",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "減少樹葉和柵欄等細節在生成影格中的亮度跳動。PushFlow 預測模式下暫停。",
+   "en": "Reduces flicker in fine details like foliage and fences in generated frames. Paused with PushFlow prediction.",
+   "ja": "生成フレームの葉や柵など細部のちらつきを抑えます。PushFlow の予測モードでは一時停止します。",
+   "ko": "생성된 프레임에서 나뭇잎이나 울타리 같은 세부 요소의 깜박임을 줄입니다. PushFlow 예측 모드에서는 중지됩니다.",
+   "nl": "Vermindert flikkering van kleine details zoals bladeren en hekken in gegenereerde frames. Pauzeert bij PushFlow-voorspelling.",
+   "de": "Reduziert Flimmern feiner Details wie Laub und Zäunen in generierten Bildern. Pausiert bei PushFlow-Vorhersage.",
+   "es": "Reduce el parpadeo de detalles como hojas y vallas en los fotogramas generados. Se pausa con la predicción de PushFlow.",
+   "fr": "Réduit le scintillement des détails fins comme les feuilles et les clôtures dans les images générées. Désactivé pendant la prédiction PushFlow.",
+   "it": "Riduce lo sfarfallio dei dettagli fini come foglie e recinzioni nei fotogrammi generati. In pausa con la previsione PushFlow.",
+   "pt-BR": "Reduz a cintilação de detalhes como folhas e cercas nos quadros gerados. Pausa com a previsão do PushFlow.",
+   "tr": "Üretilen karelerde yaprak ve çit gibi ince ayrıntıların titremesini azaltır. PushFlow tahmin modunda duraklatılır.",
+   "ar": "يقلّل وميض التفاصيل الدقيقة مثل أوراق الشجر والأسوار في الإطارات المولّدة. يتوقف مؤقتًا عند استخدام التنبؤ في PushFlow.",
+   "pl": "Ogranicza migotanie detali, takich jak liście i ogrodzenia, w generowanych klatkach. Wstrzymane podczas predykcji PushFlow.",
+   "ru": "Уменьшает мерцание мелких деталей, например листвы и оград, в сгенерированных кадрах. При прогнозировании PushFlow приостанавливается."
   },
   {
    "zh": "几乎看不出和原画的差别。文件很大（4K 每分钟可达数 GB），建议录到固态硬盘",
@@ -39260,6 +39296,24 @@
    "ru": "Двигатель не принял режим; текущая конфигурация не изменилась"
   },
   {
+   "zh": "引擎未接受画面边缘修补，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "引擎未接受畫面邊緣修補，已保留原設定",
+   "en": "The engine did not accept screen-edge repair; the previous setting is kept",
+   "ja": "エンジンが画面端の補修を受け付けませんでした。元の設定を保持します",
+   "ko": "엔진이 화면 가장자리 보정을 적용하지 않았습니다. 이전 설정을 유지합니다",
+   "nl": "De engine weigerde randherstel. De vorige instelling blijft behouden.",
+   "de": "Die Engine hat die Bildrand-Reparatur nicht übernommen; die vorherige Einstellung bleibt erhalten",
+   "es": "El motor no aceptó la reparación de bordes; se mantiene el ajuste anterior",
+   "fr": "Le moteur n’a pas accepté la réparation des bords ; le réglage précédent est conservé",
+   "it": "Il motore ha rifiutato la correzione dei bordi. Resta attiva l’impostazione precedente.",
+   "pt-BR": "O mecanismo não aceitou o reparo de bordas; a configuração anterior foi mantida",
+   "tr": "Motor ekran kenarı onarımını kabul etmedi; önceki ayar korundu",
+   "ar": "لم يقبل المحرّك إصلاح الحواف. تم الاحتفاظ بالإعداد السابق.",
+   "pl": "Silnik odrzucił korekcję krawędzi. Zachowano poprzednie ustawienie.",
+   "ru": "Движок не принял исправление краёв кадра; сохранена прежняя настройка"
+  },
+  {
    "zh": "引擎未接受自适应倍率，原设置保留",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "引擎未接受自適應倍率，原設定保留",
@@ -39294,6 +39348,24 @@
    "ar": "رفض المحرك إعداد سلاسة الإطارات. تم الاحتفاظ بالإعداد السابق.",
    "pl": "Silnik odrzucił zmianę płynności. Zachowano poprzednie ustawienie.",
    "ru": "Движок не принял настройку плавной генерации кадров; сохранена предыдущая настройка"
+  },
+  {
+   "zh": "引擎未接受补帧防闪烁，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "引擎未接受補幀防閃爍，原設定保留",
+   "en": "The engine did not accept Frame Generation Anti-Flicker; previous setting kept",
+   "ja": "エンジンがフレーム補間ちらつき防止を受け付けなかったため、元の設定を維持しました",
+   "ko": "엔진이 프레임 보간 깜빡임 방지를 적용하지 않아 기존 설정을 유지했습니다",
+   "nl": "De engine weigerde de antiknipperfilter. De vorige instelling blijft behouden.",
+   "de": "Die Engine hat den Flimmerschutz nicht übernommen; vorherige Einstellung beibehalten",
+   "es": "El motor no aceptó el antiparpadeo de generación de fotogramas; se mantiene el ajuste anterior",
+   "fr": "Le moteur n'a pas accepté l'antiscintillement ; réglage précédent conservé",
+   "it": "Il motore ha rifiutato il filtro antisfarfallio. Resta attiva l’impostazione precedente.",
+   "pt-BR": "O mecanismo não aceitou a anticintilação; configuração anterior mantida",
+   "tr": "Motor Kare Oluşturma Titreşim Önlemeyi kabul etmedi; önceki ayar korundu",
+   "ar": "لم يقبل المحرّك منع الوميض. تم الاحتفاظ بالإعداد السابق.",
+   "pl": "Silnik odrzucił ograniczenie migotania. Zachowano poprzednie ustawienie.",
+   "ru": "Движок не принял защиту от мерцания; сохранена прежняя настройка"
   },
   {
    "zh": "引擎未接受设置，已保留原状态",
@@ -63564,6 +63636,24 @@
    "ru": "Недействительное имя канала ввода кадра"
   },
   {
+   "zh": "画面边缘修补",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "畫面邊緣修補",
+   "en": "Screen-edge repair",
+   "ja": "画面端の補修",
+   "ko": "화면 가장자리 보정",
+   "nl": "Randen herstellen",
+   "de": "Bildrand-Reparatur",
+   "es": "Reparación de bordes",
+   "fr": "Réparation des bords",
+   "it": "Correzione bordi",
+   "pt-BR": "Reparo de bordas",
+   "tr": "Ekran kenarı onarımı",
+   "ar": "إصلاح حواف الصورة",
+   "pl": "Korekcja krawędzi obrazu",
+   "ru": "Исправление краёв кадра"
+  },
+  {
    "zh": "画面锐化（FSR 内置）",
    "src": "qml/SrStageEditor.qml",
    "zh-TW": "畫面銳化（FSR 內建）",
@@ -72491,6 +72581,24 @@
    "ar": "The frame generation choice was not accepted; previous setting kept. Check the multiplier and backend capability",
    "pl": "Wybór generatora ramek nie został zaakceptowany; poprzednie ustawienie zostało zachowane. Sprawdź mnożnik i funkcję backend",
    "ru": "Выбор поколения кадров не был принят; предыдущая настройка сохранена. Проверьте множитель и возможность backend"
+  },
+  {
+   "zh": "补帧防闪烁",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "補幀防閃爍",
+   "en": "Frame Generation Anti-Flicker",
+   "ja": "フレーム補間ちらつき防止",
+   "ko": "프레임 보간 깜빡임 방지",
+   "nl": "Minder flikkering bij framegeneratie",
+   "de": "Frame-Generation-Flimmerschutz",
+   "es": "Antiparpadeo de generación de fotogramas",
+   "fr": "Antiscintillement de génération d'images",
+   "it": "Antisfarfallio dei fotogrammi generati",
+   "pt-BR": "Anticintilação de geração de quadros",
+   "tr": "Kare Üretimi Titreşim Önleme",
+   "ar": "منع وميض الإطارات المولّدة",
+   "pl": "Ogranicz migotanie generowanych klatek",
+   "ru": "Защита от мерцания при генерации кадров"
   },
   {
    "zh": "补帧：在视频的帧之间生成新帧，24 或 30 FPS 的视频看起来像 60 或 120 FPS",
